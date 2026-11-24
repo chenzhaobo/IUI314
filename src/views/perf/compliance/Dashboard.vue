@@ -564,6 +564,9 @@ interface RowScope {
   app_number?: string
   form_id?: string
   control_name?: string
+  customer?: string
+  product_version?: string
+  cosmic_version?: string
 }
 
 const UNATTRIBUTED_CONTROL = '__unattributed__'
@@ -574,6 +577,9 @@ const rowScope = (record: DrillRow): RowScope => {
     if (level === 'cloud') scope.cloud_number = code
     else if (level === 'app') scope.app_number = code
     else if (level === 'form') scope.form_id = code
+    else if (level === 'customer') scope.customer = code
+    else if (level === 'product_version') scope.product_version = code
+    else if (level === 'cosmic_version') scope.cosmic_version = code
     // 按钮级 code 是操作名；「未归因操作」用同名文案，慢日志页按它筛出没有按钮名的请求
     else if (level === 'button') scope.control_name = code === UNATTRIBUTED_CONTROL ? '未归因操作' : (name || code)
   }
@@ -611,6 +617,10 @@ const gotoSlowLogs = (record: DrillRow) => {
   const formNode = selectedPath.find(n => n.level === 'form') || findTreeNode(treeData.value, `form:${scope.form_id}`)
   const formRowName = record.level === 'form' ? record.name : (formNode?.title || '')
   const label = periodOptions.value.find((p: { period: string }) => p.period === selectedPeriod.value)?.label || selectedPeriod.value
+  // 看板筛选优先；没有筛选时用选中树节点/行自带的客户、版本上下文。
+  const customers = customer.value.length ? customer.value : (scope.customer ? [scope.customer] : [])
+  const productVersions = productVersion.value.length ? productVersion.value : (scope.product_version ? [scope.product_version] : [])
+  const cosmicVersions = cosmicVersion.value.length ? cosmicVersion.value : (scope.cosmic_version ? [scope.cosmic_version] : [])
   router.push({
     name: ComplianceSlowLogsRouteName,
     query: {
@@ -621,6 +631,9 @@ const gotoSlowLogs = (record: DrillRow) => {
       form_id: scope.form_id,
       form_name: formRowName,
       ...(scope.control_name ? { control_name: scope.control_name } : {}),
+      ...(customers.length ? { customer: customers.join(',') } : {}),
+      ...(productVersions.length ? { product_version: productVersions.join(',') } : {}),
+      ...(cosmicVersions.length ? { cosmic_version: cosmicVersions.join(',') } : {}),
     },
   })
 }

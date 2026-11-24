@@ -13,9 +13,10 @@ import { fetchSlowLogs, slowLogFilePath, slowLogZipPath } from '@/views/perf/com
 export interface SlowLogFilters {
   date: string
   control: string
-  tenant: string
-  productVersion: string
-  cosmicVersion: string
+  /** 客户名称（可多选；看板客户条件带过来） */
+  customer: string[]
+  productVersion: string[]
+  cosmicVersion: string[]
   /** trace id 过滤（支持报告里的缩写形态，见 traceIdMatches） */
   trace: string
 }
@@ -95,12 +96,11 @@ function versionOption(value: string | null | undefined): Option {
   return v ? { value: v, label: v } : { value: UNKNOWN_VERSION_CODE, label: UNKNOWN_VERSION_LABEL }
 }
 
-function versionMatches(actual: string | null | undefined, wanted: string): boolean {
-  if (!wanted)
+function versionsMatch(actual: string | null | undefined, wanted: string[]): boolean {
+  if (!wanted.length)
     return true
-  if (wanted === UNKNOWN_VERSION_CODE)
-    return !(actual ?? '').trim()
-  return actual === wanted
+  const value = (actual ?? '').trim()
+  return wanted.some(item => item === UNKNOWN_VERSION_CODE ? !value : value === item)
 }
 
 function distinctOptions(files: SlowLogFile[], pick: (f: SlowLogFile) => Option): Option[] {
@@ -118,7 +118,7 @@ export function useFormSlowLogs() {
   const zipping = ref(false)
   const result = ref<SlowLogList | null>(null)
   const query = ref<SlowLogQuery | null>(null)
-  const filters = reactive<SlowLogFilters>({ date: '', control: '', tenant: '', productVersion: '', cosmicVersion: '', trace: '' })
+  const filters = reactive<SlowLogFilters>({ date: '', control: '', customer: [], productVersion: [], cosmicVersion: [], trace: '' })
   const { downloadWithTip } = useDownload()
 
   const files = computed<SlowLogFile[]>(() => result.value?.files ?? [])
@@ -126,9 +126,9 @@ export function useFormSlowLogs() {
   const filteredFiles = computed(() => files.value.filter(f =>
     (!filters.date || f.date === filters.date)
     && (!filters.control || operationKey(f) === filters.control)
-    && (!filters.tenant || f.tenant_key === filters.tenant)
-    && versionMatches(f.product_version, filters.productVersion)
-    && versionMatches(f.cosmic_version, filters.cosmicVersion)
+    && (!filters.customer.length || filters.customer.includes(f.customer_name || f.tenant_key))
+    && versionsMatch(f.product_version, filters.productVersion)
+    && versionsMatch(f.cosmic_version, filters.cosmicVersion)
     && (!filters.trace.trim() || traceIdMatches(filters.trace, f.trace_id)),
   ))
 
@@ -136,19 +136,24 @@ export function useFormSlowLogs() {
   const controlOptions = computed(() => distinctOptions(files.value, f => ({ value: operationKey(f), label: operationLabel(f) })))
   /** 是否全部是记录了逐条按钮名的新日志 */
   const allHaveRequestControl = computed(() => files.value.every(hasRequestControl))
-  const tenantOptions = computed(() => distinctOptions(files.value, f => ({
-    value: f.tenant_key,
-    label: f.customer_name ? `${f.customer_name}（${f.tenant_key}）` : f.tenant_key,
-  })))
+  const customerOptions = computed(() => distinctOptions(files.value, (f) => {
+    const name = (f.customer_name || '').trim()
+    const value = name || f.tenant_key
+    return {
+      value,
+      label: name ? (f.tenant_key ? `${name}（${f.tenant_key}）` : name) : f.tenant_key,
+    }
+  }))
   const productVersionOptions = computed(() => distinctOptions(files.value, f => versionOption(f.product_version)))
   const cosmicVersionOptions = computed(() => distinctOptions(files.value, f => versionOption(f.cosmic_version)))
 
-  async function load(next: SlowLogQuery) {
+  async function load(next: SlowLogQuery, initialFilters: Partial<SlowLogFilters> = {}) {
     query.value = next
-    Object.assign(filters, { date: '', control: '', tenant: '', productVersion: '', cosmicVersion: '', trace: '' })
+    Object.assign(filters, { date: '', control: '', customer: [], productVersion: [], cosmicVersion: [], trace: '' })
     loading.value = true
     try {
       result.value = await fetchSlowLogs(next)
+      Object.assign(filters, initialFilters)
     }
     finally {
       loading.value = false
@@ -167,9 +172,9 @@ export function useFormSlowLogs() {
       ...query.value,
       date: filters.date,
       control_name: filters.control,
-      tenant_key: filters.tenant,
-      product_version: filters.productVersion,
-      cosmic_version: filters.cosmicVersion,
+      customer_name: filters.customer.join(','),
+      product_version: filters.productVersion.join(','),
+      cosmic_version: filters.cosmicVersion.join(','),
       trace_id: filters.trace.trim(),
     }
     const suffix = filters.date || `${result.value?.period_start ?? ''}~${result.value?.period_end ?? ''}`
@@ -191,7 +196,7 @@ export function useFormSlowLogs() {
     dateOptions,
     controlOptions,
     allHaveRequestControl,
-    tenantOptions,
+    customerOptions,
     productVersionOptions,
     cosmicVersionOptions,
     load,

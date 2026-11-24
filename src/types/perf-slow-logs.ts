@@ -12,7 +12,9 @@ export interface SlowLogQuery {
   date?: string
   control_name?: string
   tenant_key?: string
-  /** 版本筛选；`__unknown_version__` 表示未匹配版本 */
+  /** 客户名称筛选；支持逗号分隔多值（看板客户条件带过来） */
+  customer_name?: string
+  /** 版本筛选；支持逗号分隔多值，`__unknown_version__` 表示未匹配版本 */
   product_version?: string
   cosmic_version?: string
   /** trace id 过滤：项目组从缺陷报告里抄 id 来找日志，支持 `3eab…6028` 缩写形态 */

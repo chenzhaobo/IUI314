@@ -16,11 +16,16 @@ const router = useRouter()
 const tableWrap = ref<HTMLElement>()
 const { tableHeight } = useTableAutoHeight(tableWrap)
 
-const { loading, zipping, result, filters, filteredFiles, dateOptions, controlOptions, allHaveRequestControl, tenantOptions, productVersionOptions, cosmicVersionOptions, load, downloadFile, downloadZip } = useFormSlowLogs()
+const { loading, zipping, result, filters, filteredFiles, dateOptions, controlOptions, allHaveRequestControl, customerOptions, productVersionOptions, cosmicVersionOptions, load, downloadFile, downloadZip } = useFormSlowLogs()
 
 function queryText(key: string): string {
   const v = route.query[key]
   return typeof v === 'string' ? v : ''
+}
+
+/** 看板带过来的客户/版本是逗号分隔多值 */
+function queryList(key: string): string[] {
+  return queryText(key).split(',').map(v => v.trim()).filter(Boolean)
 }
 
 // ── 查询条件：从看板带过来，也可以在本页直接改，不必回看板重新跳 ──────────────
@@ -54,6 +59,10 @@ function search() {
       // 换了表单，看板带来的名称与操作就不再适用
       ...(sameForm && queryText('form_name') ? { form_name: queryText('form_name') } : {}),
       ...(sameForm && queryText('control_name') ? { control_name: queryText('control_name') } : {}),
+      // 本页筛选（含看板带过来的客户/版本）继续保留在 URL 里
+      ...(filters.customer.length ? { customer: filters.customer.join(',') } : {}),
+      ...(filters.productVersion.length ? { product_version: filters.productVersion.join(',') } : {}),
+      ...(filters.cosmicVersion.length ? { cosmic_version: filters.cosmicVersion.join(',') } : {}),
     },
   })
 }
@@ -62,9 +71,9 @@ function resetQuery() {
   form.formId = ''
   filters.date = ''
   filters.control = ''
-  filters.tenant = ''
-  filters.productVersion = ''
-  filters.cosmicVersion = ''
+  filters.customer = []
+  filters.productVersion = []
+  filters.cosmicVersion = []
   filters.trace = ''
 }
 
@@ -101,7 +110,14 @@ async function reload() {
     result.value = null
     return
   }
-  await load({ product_line: productLine.value, period_type: form.periodType, period: form.period, form_id: form.formId })
+  await load(
+    { product_line: productLine.value, period_type: form.periodType, period: form.period, form_id: form.formId },
+    {
+      customer: queryList('customer'),
+      productVersion: queryList('product_version'),
+      cosmicVersion: queryList('cosmic_version'),
+    },
+  )
   // 从看板按钮级行进入时预选对应操作
   const control = queryText('control_name')
   if (!control)
@@ -200,8 +216,8 @@ watch(() => route.query, () => {
           </a-select>
         </a-col>
         <a-col :span="5">
-          <a-select v-model="filters.tenant" placeholder="客户" allow-clear allow-search>
-            <a-option v-for="o in tenantOptions" :key="o.value" :value="o.value">
+          <a-select v-model="filters.customer" placeholder="客户（可多选）" multiple :max-tag-count="2" allow-clear allow-search>
+            <a-option v-for="o in customerOptions" :key="o.value" :value="o.value">
               {{ o.label }}
             </a-option>
           </a-select>
@@ -227,14 +243,14 @@ watch(() => route.query, () => {
 
       <a-row v-if="productVersionOptions.length || cosmicVersionOptions.length" :gutter="12" align="center" style="margin-bottom: 12px">
         <a-col :span="4">
-          <a-select v-model="filters.productVersion" placeholder="产品版本" allow-clear allow-search>
+          <a-select v-model="filters.productVersion" placeholder="产品版本（可多选）" multiple :max-tag-count="2" allow-clear allow-search>
             <a-option v-for="o in productVersionOptions" :key="o.value" :value="o.value">
               {{ o.label }}
             </a-option>
           </a-select>
         </a-col>
         <a-col :span="4">
-          <a-select v-model="filters.cosmicVersion" placeholder="苍穹版本" allow-clear allow-search>
+          <a-select v-model="filters.cosmicVersion" placeholder="苍穹版本（可多选）" multiple :max-tag-count="2" allow-clear allow-search>
             <a-option v-for="o in cosmicVersionOptions" :key="o.value" :value="o.value">
               {{ o.label }}
             </a-option>
