@@ -31,7 +31,7 @@ interface Props {
   initialScope?: IssueScopeFilter | null
 }
 
-type ScopeMode = 'menu' | 'project_group' | 'business_area' | 'product_domain' | 'customer' | 'version'
+type ScopeMode = 'menu' | 'project_group' | 'business_area' | 'product_domain' | 'customer' | 'version' | 'customer_form' | 'version_form'
 
 const props = withDefaults(defineProps<Props>(), {
   filters: () => ({}),
@@ -52,6 +52,7 @@ const ROOT_KEY = 'root:all'
 const isPattern = computed(() => props.source === 'pattern')
 const treeEndpoint = computed(() => (isPattern.value ? ApiPerfPatternLedger.scopeTree : ApiPerfIssue.scopeTree))
 const drillEndpoint = computed(() => (isPattern.value ? ApiPerfPatternLedger.formDrill : ApiPerfIssue.formDrill))
+const mode = ref<ScopeMode>('menu')
 /** 只有台账有按钮层：问题单只有单个按钮字段，表单已足够定位 */
 const leafLevel = computed(() => {
   if (!isPattern.value)
@@ -60,11 +61,11 @@ const leafLevel = computed(() => {
     return 'version'
   if (mode.value === 'version')
     return 'customer'
+  // 客户/表单、版本/表单：客户或版本下懒加载云→应用→表单，表单下再懒加载按钮
   return 'control'
 })
 
 const productLine = ref('星瀚')
-const mode = ref<ScopeMode>('menu')
 const keyword = ref('')
 const showCode = ref(false)
 const selectedKeys = ref<string[]>([ROOT_KEY])
@@ -223,13 +224,34 @@ async function reloadTree(resetSelection: boolean, emitReset = true) {
 
 /** 懒加载：应用展开出表单；台账的表单再展开出按钮。 */
 async function fetchChildren(node: any): Promise<any[] | null> {
+  const customerFormMode = mode.value === 'customer_form' || mode.value === 'version_form'
+  // 客户/版本节点下展开「云 → 应用 → 表单」子树；表单归属来自 meta 实体表
+  if (customerFormMode && (node.level === 'customer' || node.level === 'version')) {
+    drillPayload.value = {
+      product_line: productLine.value,
+      ...props.filters,
+      customer_key: node.scope?.customer_key,
+      customer_name: node.scope?.customer_name,
+      product_version: node.scope?.product_version,
+    }
+    await drillRequest.execute()
+    return Array.isArray(drillRequest.data.value) ? drillRequest.data.value : []
+  }
   if (node.level === 'app') {
     drillPayload.value = { app_number: node.code, product_line: productLine.value, ...props.filters }
     await drillRequest.execute()
     return Array.isArray(drillRequest.data.value) ? drillRequest.data.value : []
   }
   if (node.level === 'form' && isPattern.value) {
-    controlPayload.value = { app_number: node.scope?.app_number, form_id: node.code, product_line: productLine.value, ...props.filters }
+    controlPayload.value = {
+      app_number: node.scope?.app_number,
+      form_id: node.code,
+      product_line: productLine.value,
+      ...props.filters,
+      customer_key: node.scope?.customer_key,
+      customer_name: node.scope?.customer_name,
+      product_version: node.scope?.product_version,
+    }
     await controlRequest.execute()
     return Array.isArray(controlRequest.data.value) ? controlRequest.data.value : []
   }
@@ -438,6 +460,12 @@ onUnmounted(() => {
           </a-option>
           <a-option value="version">
             版本 / 客户
+          </a-option>
+          <a-option value="customer_form">
+            客户 / 表单
+          </a-option>
+          <a-option value="version_form">
+            版本 / 表单
           </a-option>
         </template>
       </a-select>
