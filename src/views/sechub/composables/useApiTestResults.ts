@@ -1,9 +1,11 @@
-import type { SummaryCardKey, TestStatusFilter } from './testResultsRules'
+import type { ScopeSeedKey, SummaryCardKey, TestStatusFilter } from './testResultsRules'
 /**
  * 「API 测试结果」页状态：按接口列表 + 筛选 + 详情抽屉 + 执行记录筛选。
  *
  * 取数走 service（页面不直接请求）；执行记录列表本身由 `ApiRunListPanel` 负责，
  * 这里只保存它的筛选条件与「查询 / 重置」触发。
+ * 矩阵下钻的范围种子（product_line / iteration_id / project_group 等）以 tag 展示，
+ * 左树点选接管归属筛选；verdict 种子直接落进判定下拉。
  */
 import type {
   ApiResultDetailQuery,
@@ -15,14 +17,17 @@ import { computed, reactive, ref } from 'vue'
 
 import { useRoute } from 'vue-router'
 import { fetchApiResults } from '../services/testResultsService'
+import { firstQueryText } from './secNavigation'
 import {
   apiDetailSeed,
   nextStatusFilter,
   scopeQuery,
+  seedQueryParams,
   summaryCards,
   tabFromQuery,
   testTypeOptions,
 } from './testResultsRules'
+import { useResultsScopeSeeds } from './useResultsScopeSeeds'
 
 export type ApiResultTab = 'apis' | 'runs'
 
@@ -36,9 +41,15 @@ export function useApiTestResults() {
   const activeTab = ref<ApiResultTab>(tabFromQuery(route.query as Record<string, unknown>))
   const dimension = ref('app')
   const scope = ref<TestResultTreeScope | null>(null)
+  const seedState = useResultsScopeSeeds(route.query as Record<string, unknown>)
 
   // ── 按接口 ────────────────────────────────────
-  const filters = reactive({ test_status: '' as TestStatusFilter, test_type: '', verdict: '', keyword: '' })
+  const filters = reactive({
+    test_status: '' as TestStatusFilter,
+    test_type: '',
+    verdict: firstQueryText(route.query.verdict),
+    keyword: '',
+  })
   const pageNum = ref(1)
   const pageSize = ref(20)
   const loading = ref(false)
@@ -61,6 +72,7 @@ export function useApiTestResults() {
     loading.value = true
     try {
       const data = await fetchApiResults({
+        ...seedQueryParams(seedState.seeds),
         ...scopeFilters.value,
         test_status: filters.test_status || undefined,
         test_type: filters.test_type || undefined,
@@ -83,6 +95,8 @@ export function useApiTestResults() {
   /** 左树每次刷新都会 emit 一次 all，这也是首屏列表的加载入口 */
   function handleTreeSelect(selected: TestResultTreeScope) {
     scope.value = selected
+    if (selected.kind !== 'all')
+      seedState.clearStructuralSeeds()
     pageNum.value = 1
     void load()
   }
@@ -97,7 +111,22 @@ export function useApiTestResults() {
     filters.test_type = ''
     filters.verdict = ''
     filters.keyword = ''
+    seedState.clearAllSeeds()
     handleSearch()
+  }
+
+  /** 清除单个范围 tag；产品线交给左树 watch 重拉（emit all 会触发 load），避免双请求 */
+  function clearScopeSeed(key: ScopeSeedKey) {
+    seedState.clearSeed(key)
+    if (key !== 'product_line')
+      handleSearch()
+  }
+
+  function clearAllScopeSeeds() {
+    const hadProductLine = Boolean(seedState.seeds.product_line)
+    seedState.clearAllSeeds()
+    if (!hadProductLine)
+      handleSearch()
   }
 
   function handlePageChange(page: number) {
@@ -159,6 +188,10 @@ export function useApiTestResults() {
     summaryCardList,
     typeOptions,
     pagination,
+    scopeSeeds: seedState.seeds,
+    scopeTags: seedState.tags,
+    clearScopeSeed,
+    clearAllScopeSeeds,
     handleTreeSelect,
     handleSearch,
     handleReset,

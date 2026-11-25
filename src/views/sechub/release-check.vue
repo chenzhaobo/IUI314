@@ -2,8 +2,8 @@
 /**
  * 发版质量 → 发版检查（菜单 sys_menu.component = 'sechub/release-check'）。
  *
- * 检查计划 + 一键检查；套件信息 / 最近运行 / 最近快照折叠保留。
- * 取数与轮询在 `useReleaseCheck`，本页只做组装、确认框与提示。
+ * 顶部 API / 表单测试矩阵（回答「各项目组两域测试是否通过」）+ 检查计划 + 一键检查；
+ * 套件信息 / 最近运行 / 最近快照折叠保留。取数与轮询在 `useReleaseCheck`，本页只做组装、确认框与提示。
  */
 import type { ReleaseSuiteRun } from '@/types/sechub-release'
 import { Message, Modal } from '@arco-design/web-vue'
@@ -14,9 +14,10 @@ import CheckPlanPanel from './components/release/check/CheckPlanPanel.vue'
 import CheckRunsTable from './components/release/check/CheckRunsTable.vue'
 import CheckSnapshotPanel from './components/release/check/CheckSnapshotPanel.vue'
 import CheckSuitePanel from './components/release/check/CheckSuitePanel.vue'
+import ReleaseCheckMatrix from './components/release/check/ReleaseCheckMatrix.vue'
 import { confirmLines } from './composables/releaseCheckPlanRules'
 import { conclusionMeta } from './composables/releaseDashboardRules'
-import { toRunResults } from './composables/secNavigation'
+import { toReleaseDashboard, toRunResults } from './composables/secNavigation'
 import { useReleaseCheck } from './composables/useReleaseCheck'
 
 // 组件名必须与路由 name（= sys_menu.path）一致，keep-alive :include 按它对上缓存
@@ -41,6 +42,9 @@ const {
   productLine,
   productLineOptions,
   handleProductLineChange,
+  matrixLoading,
+  matrixGroups,
+  matrixIterationId,
   refresh,
   triggerCheck,
   triggerReview,
@@ -107,6 +111,17 @@ async function handleGenerate() {
 function openScanRuns(run: ReleaseSuiteRun) {
   router.push(toRunResults(run.id))
 }
+
+/** 矩阵点项目组名：去质量看板按组筛选（本页无范围条，不做就地筛选） */
+function openGroupInDashboard(code: string) {
+  if (!code)
+    return
+  void router.push(toReleaseDashboard({
+    product_line: productLine.value,
+    iteration_id: matrixIterationId.value,
+    project_group: code,
+  }))
+}
 </script>
 
 <template>
@@ -133,6 +148,17 @@ function openScanRuns(run: ReleaseSuiteRun) {
           </a-button>
         </a-space>
       </div>
+    </a-card>
+
+    <a-card :bordered="false">
+      <ReleaseCheckMatrix
+        :groups="matrixGroups"
+        :iteration-id="matrixIterationId"
+        :loading="matrixLoading"
+        :product-line="productLine"
+        @retry="refresh"
+        @select-group="openGroupInDashboard"
+      />
     </a-card>
 
     <a-card :bordered="false">

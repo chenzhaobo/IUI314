@@ -14,7 +14,12 @@ import {
   formNumberFromEntityNumber,
   isFormCaseType,
   toApiResult,
+  toApiResults,
+  toFormOverview,
   toFormResult,
+  toFormResults,
+  toReleaseCoverage,
+  toReleaseDashboard,
   toRunResults,
   toSuite,
   toSuiteRuns,
@@ -94,4 +99,44 @@ test('firstQueryText 兼容数组并裁剪空白', () => {
   assert.equal(firstQueryText(['a', 'b']), 'a')
   assert.equal(firstQueryText(undefined), '')
   assert.equal(firstQueryText(123), '')
+})
+
+test('toReleaseCoverage name-based，空值省略，支持 tag/status', () => {
+  assert.deepEqual(toReleaseCoverage(), { name: 'release-coverage', query: {} })
+  assert.deepEqual(
+    toReleaseCoverage({ product_line: '星瀚', iteration_id: 'it-1', project_group: 'GL', tag: 'new', status: 'not_covered' }),
+    { name: 'release-coverage', query: { product_line: '星瀚', iteration_id: 'it-1', project_group: 'GL', tag: 'new', status: 'not_covered' } },
+  )
+  assert.deepEqual(toReleaseCoverage({ product_line: '  ', project_group: '' }), { name: 'release-coverage', query: {} })
+})
+
+test('toApiResults 带范围与 verdict 种子', () => {
+  assert.deepEqual(
+    toApiResults({ product_line: '星瀚', iteration_id: 'it-1', project_group: 'GL', verdict: 'FAIL' }),
+    { name: 'api-test-results', query: { product_line: '星瀚', iteration_id: 'it-1', project_group: 'GL', verdict: 'FAIL' } },
+  )
+  assert.deepEqual(toApiResults({ verdict: '' }), { name: 'api-test-results', query: {} })
+})
+
+test('toFormResults 未分类行带 unclassified=true 而非项目组', () => {
+  assert.deepEqual(
+    toFormResults({ product_line: '星瀚', iteration_id: 'it-1', unclassified: true, verdict: 'FAIL' }),
+    { name: 'form-results', query: { product_line: '星瀚', iteration_id: 'it-1', unclassified: 'true', verdict: 'FAIL' } },
+  )
+  assert.deepEqual(
+    toFormResults({ project_group: 'GL', form_number: 'bd_bill' }),
+    { name: 'form-results', query: { project_group: 'GL', form_number: 'bd_bill' } },
+  )
+  assert.deepEqual(toFormResults({ unclassified: false }), { name: 'form-results', query: {} })
+})
+
+test('toReleaseDashboard / toFormOverview 只保留各自有意义的键', () => {
+  assert.deepEqual(
+    toReleaseDashboard({ product_line: '星瀚', iteration_id: 'it-1', project_group: 'GL' }),
+    { name: 'release-dashboard', query: { product_line: '星瀚', iteration_id: 'it-1', project_group: 'GL' } },
+  )
+  assert.deepEqual(
+    toFormOverview({ product_line: '星瀚', app_number: 'gl', form_number: 'bd_bill' }),
+    { name: 'form-overview', query: { product_line: '星瀚', app_number: 'gl', form_number: 'bd_bill' } },
+  )
 })

@@ -34,11 +34,11 @@ type TrendOption = ComposeOption<
 /** 后端最多返回 7 个点（当前 + 6 个更早），页面按任务卡只展示近 6 个 */
 const points = computed<ReleaseTrendPoint[]>(() => (props.trend?.list ?? []).slice(-6))
 
-/** 比率折线：缺失点为 `-`（ECharts 断点），按百分比数值展示 */
-function rateSeries(key: 'coverage_rate' | 'new_coverage_rate' | 'pass_rate'): Array<number | string> {
+/** 比率折线：缺失点为 `-`（ECharts 断点），按百分比数值展示；旧快照无表单字段同样断点 */
+function rateSeries(key: 'coverage_rate' | 'new_coverage_rate' | 'pass_rate' | 'form_pass_rate'): Array<number | string> {
   return points.value.map((point) => {
     const value = point[key]
-    return value === null ? '-' : Math.round(value * 1000) / 10
+    return value === null || value === undefined ? '-' : Math.round(value * 1000) / 10
   })
 }
 
@@ -55,6 +55,7 @@ const option = computed<TrendOption>(() => ({
     { name: '覆盖率', type: 'line', data: rateSeries('coverage_rate') },
     { name: '新增覆盖率', type: 'line', data: rateSeries('new_coverage_rate') },
     { name: '通过率', type: 'line', data: rateSeries('pass_rate') },
+    { name: '表单通过率', type: 'line', data: rateSeries('form_pass_rate') },
   ],
 }))
 
@@ -96,6 +97,16 @@ function isMissing(point: ReleaseTrendPoint): boolean {
           <a-table-column title="通过率" :width="100">
             <template #cell="{ record }">
               {{ isMissing(record) ? '-' : rateText(record.pass_rate) }}
+            </template>
+          </a-table-column>
+          <a-table-column title="表单执行" :width="100">
+            <template #cell="{ record }">
+              {{ isMissing(record) ? '-' : (record.form_executed ?? '--') }}
+            </template>
+          </a-table-column>
+          <a-table-column title="表单通过率" :width="110">
+            <template #cell="{ record }">
+              {{ isMissing(record) ? '-' : rateText(record.form_pass_rate) }}
             </template>
           </a-table-column>
           <a-table-column title="新增缺陷" :width="100">

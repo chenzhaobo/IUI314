@@ -14,8 +14,11 @@ const ROUTES = {
   runs: 'scan-runs',
   tasks: 'scan-task-list',
   suites: 'regression-suites',
+  dashboard: 'release-dashboard',
+  coverage: 'release-coverage',
   apiResults: 'api-test-results',
   formResults: 'form-results',
+  formOverview: 'form-overview',
 } as const
 
 /** 表单域用例前缀：表单权限/注入/URL 直达 + 元数据静态检查 */
@@ -69,6 +72,70 @@ export function toTask(taskId?: string | null): RouteLocationRaw {
 /** 回归套件页：按套件编码过滤 */
 export function toSuite(suiteCode?: string | null): RouteLocationRaw {
   return { name: ROUTES.suites, query: compactQuery({ suite_code: suiteCode }) }
+}
+
+/**
+ * 矩阵 / 汇总下钻的共享范围键（snake_case，与接收页的路由预填一致：
+ * 发版范围页走 releaseScopeRoute.selectionFromRoute，结果页走各自的种子解析）。
+ */
+export interface DrillScopeQuery {
+  product_line?: string | null
+  iteration_id?: string | null
+  project_group?: string | null
+  business_area?: string | null
+  product_domain?: string | null
+  app_number?: string | null
+  form_number?: string | null
+  /** 只看「未分类」表单（无应用归属）；仅表单结果页有意义 */
+  unclassified?: boolean
+}
+
+function drillEntries(query: DrillScopeQuery): Record<string, string | null | undefined> {
+  return {
+    product_line: query.product_line,
+    iteration_id: query.iteration_id,
+    project_group: query.project_group,
+    business_area: query.business_area,
+    product_domain: query.product_domain,
+    app_number: query.app_number,
+    form_number: query.form_number,
+    unclassified: query.unclassified ? 'true' : undefined,
+  }
+}
+
+/** 质量看板：范围预填（发版检查矩阵点项目组名按组筛选） */
+export function toReleaseDashboard(query: Omit<DrillScopeQuery, 'form_number' | 'unclassified'> = {}): RouteLocationRaw {
+  return { name: ROUTES.dashboard, query: compactQuery(drillEntries(query)) }
+}
+
+/** 接口覆盖页（已移入 API测试组）：范围预填 + 可选明细筛选 tag/status */
+export function toReleaseCoverage(
+  query: Omit<DrillScopeQuery, 'form_number' | 'unclassified'> & { tag?: string | null, status?: string | null } = {},
+): RouteLocationRaw {
+  return {
+    name: ROUTES.coverage,
+    query: compactQuery({ ...drillEntries(query), tag: query.tag, status: query.status }),
+  }
+}
+
+/** API 测试结果页：范围预填 + 可选判定筛选（矩阵「执行 / FAIL」单元格下钻） */
+export function toApiResults(
+  query: Omit<DrillScopeQuery, 'form_number' | 'unclassified'> & { verdict?: string | null } = {},
+): RouteLocationRaw {
+  return {
+    name: ROUTES.apiResults,
+    query: compactQuery({ ...drillEntries(query), verdict: query.verdict }),
+  }
+}
+
+/** 表单测试结果页：范围预填（矩阵「表单」单元格下钻；未分类行带 unclassified=true） */
+export function toFormResults(query: DrillScopeQuery & { verdict?: string | null } = {}): RouteLocationRaw {
+  return { name: ROUTES.formResults, query: compactQuery({ ...drillEntries(query), verdict: query.verdict }) }
+}
+
+/** 表单概览页：按应用 / 表单定位 */
+export function toFormOverview(query: Pick<DrillScopeQuery, 'product_line' | 'app_number' | 'form_number'> = {}): RouteLocationRaw {
+  return { name: ROUTES.formOverview, query: compactQuery(drillEntries(query)) }
 }
 
 /** API 测试结果页：直接打开某接口详情；缺路径时没有可跳目标 */

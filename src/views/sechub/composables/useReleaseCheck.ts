@@ -22,6 +22,7 @@ import {
   runReleaseCheck,
   startRunReview,
 } from '../services/releaseDashboardService'
+import { useReleaseCheckMatrix } from './useReleaseCheckMatrix'
 import { useReleaseCheckPlan } from './useReleaseCheckPlan'
 import { useReleaseScope } from './useReleaseScope'
 
@@ -50,6 +51,7 @@ export function useReleaseCheck() {
     handleChange: handleScopeChange,
   } = scope
   const planState = useReleaseCheckPlan(productLine)
+  const matrix = useReleaseCheckMatrix(productLine)
 
   const suite = computed(() => data.value?.suite ?? null)
   const suiteCode = computed(() => suite.value?.suite_code ?? data.value?.suite_code ?? '')
@@ -130,7 +132,7 @@ export function useReleaseCheck() {
   }
 
   async function refresh() {
-    await Promise.all([loadStatus(), planState.load()])
+    await Promise.all([loadStatus(), planState.load(), matrix.refresh()])
     syncStatusPolling()
     loadMissingReviews()
   }
@@ -194,8 +196,10 @@ export function useReleaseCheck() {
     generating.value = true
     try {
       const result = await generateReleaseSnapshot(lineQuery())
-      if (result)
+      if (result) {
         await loadStatus()
+        void matrix.refresh()
+      }
       return result
     }
     finally {
@@ -253,6 +257,9 @@ export function useReleaseCheck() {
     productLine,
     productLineOptions,
     handleProductLineChange,
+    matrixLoading: matrix.loading,
+    matrixGroups: matrix.groups,
+    matrixIterationId: matrix.iterationId,
     refresh,
     triggerCheck,
     triggerReview,

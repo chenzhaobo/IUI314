@@ -169,6 +169,14 @@ export const CASE_TYPE_OPTIONS = [
   { label: '静态匿名访问', value: 'meta_anon_check' },
 ]
 
+/** 归属左树维度下拉（EntityMetaTree / ApiInventoryTree 同域） */
+export const TREE_DIMENSION_OPTIONS = [
+  { value: 'app', label: '按应用' },
+  { value: 'project_group', label: '按项目组' },
+  { value: 'business_area', label: '按业务领域' },
+  { value: 'product_domain', label: '按产品领域' },
+]
+
 export function caseTypeLabel(code?: string | null): string {
   if (!code)
     return '--'
@@ -178,4 +186,141 @@ export function caseTypeLabel(code?: string | null): string {
 /** 未关闭缺陷 → 发版缺陷页（按编号检索） */
 export function defectLink(defectCode: string): string {
   return `/sechub/release/release-defects?keyword=${encodeURIComponent(defectCode)}`
+}
+
+// ── 矩阵 / 跨页下钻的范围种子 ─────────────────────────────
+
+/** 下钻范围种子（snake_case 路由 query → 列表查询参数；与发版范围路由键一致） */
+export interface ResultsScopeSeeds {
+  product_line: string
+  iteration_id: string
+  project_group: string
+  business_area: string
+  product_domain: string
+  app_number: string
+  form_number: string
+  unclassified: boolean
+}
+
+export function emptyScopeSeeds(): ResultsScopeSeeds {
+  return {
+    product_line: '',
+    iteration_id: '',
+    project_group: '',
+    business_area: '',
+    product_domain: '',
+    app_number: '',
+    form_number: '',
+    unclassified: false,
+  }
+}
+
+export function scopeSeedsFromQuery(query: Record<string, unknown>): ResultsScopeSeeds {
+  const unclassified = queryText(query.unclassified)
+  return {
+    product_line: queryText(query.product_line),
+    iteration_id: queryText(query.iteration_id),
+    project_group: queryText(query.project_group),
+    business_area: queryText(query.business_area),
+    product_domain: queryText(query.product_domain),
+    app_number: queryText(query.app_number),
+    form_number: queryText(query.form_number),
+    unclassified: unclassified === 'true' || unclassified === '1',
+  }
+}
+
+export type ScopeSeedKey = keyof ResultsScopeSeeds
+
+export interface ScopeSeedTag {
+  key: ScopeSeedKey
+  label: string
+}
+
+const SEED_STRING_KEYS = ['product_line', 'project_group', 'business_area', 'product_domain', 'app_number', 'form_number'] as const
+type SeedStringKey = typeof SEED_STRING_KEYS[number]
+
+const SEED_LABEL_PREFIXES: Record<SeedStringKey, string> = {
+  product_line: '产品线',
+  project_group: '项目组',
+  business_area: '业务领域',
+  product_domain: '产品领域',
+  app_number: '应用',
+  form_number: '表单',
+}
+
+/** 范围 tag 文案（迭代窗口不暴露 id，未分类单独成 tag） */
+export function scopeSeedTags(seeds: ResultsScopeSeeds): ScopeSeedTag[] {
+  const tags: ScopeSeedTag[] = []
+  for (const key of SEED_STRING_KEYS) {
+    if (seeds[key])
+      tags.push({ key, label: `${SEED_LABEL_PREFIXES[key]}：${seeds[key]}` })
+  }
+  if (seeds.iteration_id)
+    tags.push({ key: 'iteration_id', label: '迭代窗口' })
+  if (seeds.unclassified)
+    tags.push({ key: 'unclassified', label: '未分类表单' })
+  return tags
+}
+
+/** 种子 → 查询参数（空值省略）；与左树参数合并时由调用方决定覆盖顺序 */
+export interface ResultsScopeParams {
+  product_line?: string
+  iteration_id?: string
+  project_group?: string
+  business_area?: string
+  product_domain?: string
+  app_number?: string
+  form_number?: string
+  unclassified?: boolean
+}
+
+export function seedQueryParams(seeds: ResultsScopeSeeds): ResultsScopeParams {
+  const params: ResultsScopeParams = {}
+  for (const key of SEED_STRING_KEYS) {
+    if (seeds[key])
+      params[key] = seeds[key]
+  }
+  if (seeds.iteration_id)
+    params.iteration_id = seeds.iteration_id
+  if (seeds.unclassified)
+    params.unclassified = true
+  return params
+}
+
+/** 与左树 / 后端一致的「未分类」哨兵 */
+export const UNCLASSIFIED_FILTER = '__unclassified__'
+
+/**
+ * EntityMetaTree 选中 → 表单列表范围参数（form-overview 同款语义）：
+ * group 按维度键（app 维度归 app_number）；「未分类」组 → unclassified=true；
+ * app → app_number；menu → form_number；应用下「未归类」叶子退化为按应用过滤。
+ */
+export function formTreeScopeParams(
+  dimension: string,
+  scope?: { kind: string, code: string } | null,
+): ResultsScopeParams {
+  const code = (scope?.code || '').trim()
+  if (!scope || !code || scope.kind === 'all')
+    return {}
+  if (scope.kind === 'app')
+    return { app_number: code }
+  if (scope.kind === 'menu')
+    return { form_number: code }
+  if (scope.kind === 'unclassified')
+    return { app_number: code }
+  if (scope.kind === 'group') {
+    if (code === UNCLASSIFIED_FILTER)
+      return { unclassified: true }
+    switch (dimension) {
+      case 'project_group':
+        return { project_group: code }
+      case 'business_area':
+        return { business_area: code }
+      case 'product_domain':
+        return { product_domain: code }
+      default:
+        return { app_number: code }
+    }
+  }
+  return {}
 }

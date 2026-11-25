@@ -12,6 +12,7 @@ import { useRouter } from 'vue-router'
 import { formatTime } from '@/hooks'
 import AiEfficiencyPanel from './components/release/dashboard/AiEfficiencyPanel.vue'
 import ConclusionCard from './components/release/dashboard/ConclusionCard.vue'
+import FormSummaryPanel from './components/release/dashboard/FormSummaryPanel.vue'
 import GroupMatrixTable from './components/release/dashboard/GroupMatrixTable.vue'
 import IssueDistribution from './components/release/dashboard/IssueDistribution.vue'
 import KpiCards from './components/release/dashboard/KpiCards.vue'
@@ -19,6 +20,7 @@ import TrendPanel from './components/release/dashboard/TrendPanel.vue'
 import UncoveredTopPanel from './components/release/dashboard/UncoveredTopPanel.vue'
 import ReleaseScopeBar from './components/release/ReleaseScopeBar.vue'
 import { conclusionMeta } from './composables/releaseDashboardRules'
+import { toReleaseCoverage } from './composables/secNavigation'
 import { useReleaseDashboard } from './composables/useReleaseDashboard'
 
 // 组件名必须与路由 name（= sys_menu.path）一致，keep-alive :include 按它对上缓存
@@ -76,10 +78,7 @@ async function handleGenerate() {
 }
 
 function goUncovered() {
-  void router.push({
-    path: '/sechub/release/release-coverage',
-    query: { ...scopeQuery.value, tag: 'new', status: 'not_covered' },
-  })
+  void router.push(toReleaseCoverage({ ...scopeQuery.value, tag: 'new', status: 'not_covered' }))
 }
 
 onMounted(() => {
@@ -135,6 +134,13 @@ onMounted(() => {
             :targets="data.targets"
           />
 
+          <FormSummaryPanel
+            v-if="data.form_summary"
+            :form="data.form_summary"
+            :iteration-id="iterationId"
+            :product-line="productLine"
+          />
+
           <a-card :bordered="false">
             <div class="new-uncovered">
               <div>
@@ -156,7 +162,7 @@ onMounted(() => {
 
           <a-card :bordered="false">
             <div class="section-title">
-              项目组矩阵（点击项目组名按组筛选，右侧「看接口」跳覆盖页）
+              项目组矩阵（API / 表单双域；点项目组名按组筛选，点数字下钻对应结果页）
             </div>
             <GroupMatrixTable
               :iteration-id="iterationId"

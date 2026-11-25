@@ -874,6 +874,25 @@ export interface ReleaseTargetCheck {
   met: boolean | null
 }
 
+/** 表单维度项目组指标（form_metrics::FormGroupMetrics；旧快照无此字段） */
+export interface ReleaseFormMetrics {
+  /** 表单宇宙数（实体 ∪ 用例表单） */
+  universe: number
+  /** 有有效用例的表单数 */
+  covered: number
+  /** 窗口内执行过的表单数 */
+  executed: number
+  /** 最新判定全 PASS 的表单数 */
+  pass: number
+  /** 存在 FAIL 的表单数 */
+  fail: number
+  pass_rate: number | null
+  /** 原始 FAIL 且未复核的用例数 */
+  unreviewed_fail: number
+  /** 无项目组归属的表单数（仅未分类桶非零） */
+  unclassified: number
+}
+
 /** 项目组矩阵行（metrics::GroupRow） */
 export interface ReleaseGroupRow {
   project_group_code: string
@@ -882,6 +901,8 @@ export interface ReleaseGroupRow {
   coverage: ReleaseCoverageMetrics
   execution: ReleaseExecutionMetrics
   issues: ReleaseIssueInputs
+  /** 表单维度；null / 缺失 = 无表单数据，显示 '--' */
+  form?: ReleaseFormMetrics | null
   conclusion: ReleaseConclusion
 }
 
@@ -909,6 +930,8 @@ export interface ReleaseDashboardData {
   issues: ReleaseIssueInputs
   targets: ReleaseTargetCheck[]
   groups: ReleaseGroupRow[]
+  /** 表单维度合计；null / 缺失 = 无表单数据（旧快照兼容） */
+  form_summary?: ReleaseFormMetrics | null
   /** 未覆盖 / 待评审，已按新增 > 高风险 > 变更 > 路径排序，最多 20 条 */
   uncovered_top: ReleaseApi[]
   ai: ReleaseAiMetrics
@@ -932,6 +955,11 @@ export interface ReleaseTrendPoint {
   pass_rate: number | null
   new_defects: number
   high_config_open: number
+  /** 表单维度（旧快照指针缺失时为 0 / null） */
+  form_universe?: number
+  form_executed?: number
+  form_pass_rate?: number | null
+  form_unreviewed_fail?: number
 }
 
 /** `GET /sechub/release/trend` */

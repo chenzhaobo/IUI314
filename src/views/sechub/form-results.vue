@@ -1,24 +1,25 @@
 <script setup lang="ts">
 /**
- * 表单测试结果（安全测试 → 表单测试）
- *
- * 两个 Tab：
- *   · 按表单（默认）：GET /sechub/test-results/forms —— 一行一个表单编码，
- *     带各用例类型（含 F4 form_url）的最新判定；
- *   · 结果流水：原先的原始结果列表（GET /sechub/form-test/results）。
- * 路由 query `form_number` 存在时直接打开该表单的详情抽屉。
+ * 表单测试结果（安全测试 → 表单测试）：左侧归属树（与表单概览同一套）+ 两个 Tab。
+ * 按表单 = GET /sechub/test-results/forms（各用例类型最新判定，含 F4 form_url）；
+ * 结果流水 = 原始结果列表。路由 query `form_number` 直接开详情；
+ * 矩阵下钻的范围种子以可清除 tag 展示。
  */
 import type { TableColumnData } from '@arco-design/web-vue'
 import { onMounted } from 'vue'
 
 import ListPage from '@/components/common/ListPage.vue'
 import { formatTime } from '@/hooks'
+import EntityMetaTree from '@/views/metadata/components/EntityMetaTree.vue'
 import FormResultDetailDrawer from './components/FormResultDetailDrawer.vue'
 import FormResultFlowPanel from './components/FormResultFlowPanel.vue'
+import ResultsScopeTags from './components/ResultsScopeTags.vue'
+import ScanEntryLinks from './components/ScanEntryLinks.vue'
 import {
   CASE_TYPE_OPTIONS,
   caseTypeLabel,
   RESULT_VERDICT_OPTIONS,
+  TREE_DIMENSION_OPTIONS,
   verdictColor,
 } from './composables/testResultsRules'
 import { useFormTestResults } from './composables/useFormTestResults'
@@ -29,12 +30,17 @@ defineOptions({ name: 'form-results' })
 
 const {
   activeTab,
+  dimension,
   filters,
   loading,
   rows,
   total,
   pagination,
-  load,
+  scopeSeeds,
+  scopeTags,
+  clearScopeSeed,
+  clearAllScopeSeeds,
+  handleTreeSelect,
   handleSearch,
   handleReset,
   handlePageChange,
@@ -58,15 +64,29 @@ const columns: TableColumnData[] = [
   { title: '操作', slotName: 'actions', width: 80, fixed: 'right' },
 ]
 
+// 首屏列表由左树加载完成后的 select('all') 触发（与 API 测试结果页一致）
 onMounted(() => {
-  void load()
   openSeedDetail()
 })
 </script>
 
 <template>
   <div class="form-results">
-    <ListPage>
+    <ListPage :aside-width="300" aside-resizable :aside-max-width="520">
+      <template #aside-title>
+        <div class="aside-title-row">
+          <span>归属维度</span>
+          <a-select v-model="dimension" size="small" class="dimension-select">
+            <a-option v-for="d in TREE_DIMENSION_OPTIONS" :key="d.value" :value="d.value">
+              {{ d.label }}
+            </a-option>
+          </a-select>
+        </div>
+      </template>
+      <template #aside>
+        <EntityMetaTree :dimension="dimension" :product-line="scopeSeeds.product_line" @select="handleTreeSelect" />
+      </template>
+
       <template #filter>
         <div class="filter-bar">
           <a-radio-group v-model="activeTab" type="button" size="small">
@@ -150,7 +170,14 @@ onMounted(() => {
               重置
             </a-button>
           </template>
+          <ScanEntryLinks />
         </div>
+        <ResultsScopeTags
+          v-if="activeTab === 'forms'"
+          :tags="scopeTags"
+          @clear="clearScopeSeed"
+          @clear-all="clearAllScopeSeeds"
+        />
       </template>
 
       <template #toolbar>
@@ -257,6 +284,15 @@ onMounted(() => {
 }
 
 .toolbar-spacer { flex: 1; }
+
+.aside-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dimension-select { width: 128px; font-weight: 400; }
 
 .form-number { word-break: break-all; }
 .form-name { color: var(--color-text-3); font-size: 12px; }

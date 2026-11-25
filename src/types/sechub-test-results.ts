@@ -64,6 +64,11 @@ export interface ApiResultQuery {
   project_group?: string
   business_area?: string
   product_domain?: string
+  /** 产品线（矩阵下钻带入，解析默认环境） */
+  product_line?: string
+  /** 迭代窗口：只保留窗口内有结果的接口 */
+  iteration_id?: string
+  app_number?: string
   test_status?: string
   test_type?: string
   verdict?: string
@@ -176,6 +181,17 @@ export interface FormResultQuery {
   keyword?: string
   case_type?: string
   verdict?: string
+  /** 范围键（矩阵 / 左树下钻）：任一非空即触发归属过滤 */
+  env_id?: string
+  product_line?: string
+  iteration_id?: string
+  project_group?: string
+  business_area?: string
+  product_domain?: string
+  app_number?: string
+  form_number?: string
+  /** 只看无项目组归属的表单（与左树「未分类」节点同语义） */
+  unclassified?: boolean
   page_num?: number
   page_size?: number
 }

@@ -7,7 +7,8 @@
  *     左树按 project_group / business_area / product_domain / app 过滤；
  *   · 执行记录：原运行列表（GET /sechub/scan/runs）+ 运行结果抽屉。
  * 路由 query 支持 E09 穿透：`api_path` / `http_method` / `env_id` 直接开详情，
- * `tab=runs` 切到执行记录。
+ * `tab=runs` 切到执行记录；矩阵下钻的范围种子（product_line / iteration_id /
+ * project_group / verdict 等）以可清除 tag 展示，verdict 落进判定下拉。
  */
 import { onMounted } from 'vue'
 
@@ -16,19 +17,14 @@ import ApiInventoryTree from '@/views/metadata/components/ApiInventoryTree.vue'
 import ApiResultDetailDrawer from './components/ApiResultDetailDrawer.vue'
 import ApiResultTable from './components/ApiResultTable.vue'
 import ApiRunListPanel from './components/ApiRunListPanel.vue'
-import { RESULT_VERDICT_OPTIONS, TEST_STATUS_META } from './composables/testResultsRules'
+import ResultsScopeTags from './components/ResultsScopeTags.vue'
+import ScanEntryLinks from './components/ScanEntryLinks.vue'
+import { RESULT_VERDICT_OPTIONS, TEST_STATUS_META, TREE_DIMENSION_OPTIONS } from './composables/testResultsRules'
 import { useApiTestResults } from './composables/useApiTestResults'
 
 // 组件名必须与路由 name（= sys_menu.path）一致，keep-alive :include 按它对上缓存
 // eslint-disable-next-line vue/component-definition-name-casing
 defineOptions({ name: 'api-test-results' })
-
-const DIMENSION_OPTIONS = [
-  { value: 'app', label: '按应用' },
-  { value: 'project_group', label: '按项目组' },
-  { value: 'business_area', label: '按业务领域' },
-  { value: 'product_domain', label: '按产品领域' },
-]
 
 const RUN_STATUS_OPTIONS = [
   { value: 'pending', label: '待执行' },
@@ -49,6 +45,10 @@ const {
   summaryCardList,
   typeOptions,
   pagination,
+  scopeSeeds,
+  scopeTags,
+  clearScopeSeed,
+  clearAllScopeSeeds,
   handleTreeSelect,
   handleSearch,
   handleReset,
@@ -77,14 +77,20 @@ onMounted(() => {
         <div class="aside-title-row">
           <span>归属维度</span>
           <a-select v-model="dimension" size="small" class="dimension-select">
-            <a-option v-for="d in DIMENSION_OPTIONS" :key="d.value" :value="d.value">
+            <a-option v-for="d in TREE_DIMENSION_OPTIONS" :key="d.value" :value="d.value">
               {{ d.label }}
             </a-option>
           </a-select>
         </div>
       </template>
       <template #aside>
-        <ApiInventoryTree :dimension="dimension" depth="api" source="results" @select="handleTreeSelect" />
+        <ApiInventoryTree
+          :dimension="dimension"
+          :product-line="scopeSeeds.product_line"
+          depth="api"
+          source="results"
+          @select="handleTreeSelect"
+        />
       </template>
 
       <template #filter>
@@ -161,7 +167,14 @@ onMounted(() => {
               重置
             </a-button>
           </template>
+          <ScanEntryLinks />
         </div>
+        <ResultsScopeTags
+          v-if="activeTab === 'apis'"
+          :tags="scopeTags"
+          @clear="clearScopeSeed"
+          @clear-all="clearAllScopeSeeds"
+        />
       </template>
 
       <template #toolbar>
