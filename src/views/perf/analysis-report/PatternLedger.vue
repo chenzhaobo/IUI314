@@ -255,8 +255,24 @@
               </a-table-column>
               <a-table-column title="回归分类" data-index="regression_type" :width="120" :filterable="enumFilterable(regressionOptions, searchForm.regression_type)">
                 <template #cell="{ record }">
-                  <a-tag v-if="record.regression_type" :color="regressionColor(record.regression_type)" size="small">{{ regressionText(record.regression_type) }}</a-tag>
-                  <span v-else style="color: #86909c">未分类</span>
+                  <a-tooltip v-if="record.regression_type" placement="top">
+                    <template #content>
+                      <div v-if="record.version_matrix?.classification?.reason">
+                        分类依据：{{ record.version_matrix.classification.reason }}
+                        （{{ regressionReasonText(record.version_matrix.classification.reason) }}）
+                      </div>
+                      <div v-else>
+                        分类依据：未记录
+                      </div>
+                      <div v-if="record.regression_type === 'insufficient'" style="margin-top: 4px">
+                        证据不足表示平台无法确定版本/客户范围，不参与版本结论；不代表报告缺失或归因失败。
+                      </div>
+                    </template>
+                    <a-tag :color="regressionColor(record.regression_type)" size="small">{{ regressionText(record.regression_type) }}</a-tag>
+                  </a-tooltip>
+                  <a-tooltip v-else content="尚未完成回归分类；不代表报告缺失或归因失败">
+                    <span style="color: #86909c">未分类</span>
+                  </a-tooltip>
                 </template>
               </a-table-column>
               <a-table-column title="维度" data-index="dimension_value" :width="150" :filterable="filterableOf('dimension_value')">
@@ -1384,6 +1400,17 @@ const regressionOptions = computed(() => {
 })
 function regressionText(value: string | null | undefined) {
   return regressionOptions.value.find(o => o.value === value)?.label || value || '未分类'
+}
+const REGRESSION_REASON_TEXT: Record<string, string> = {
+  coverage_incomplete: '受影响客户成功样本不足（少于 3 条），不能证明其他版本无慢问题',
+  no_affected_customer: '版本矩阵未识别出受影响客户',
+  single_version_no_comparison: '只有一个受影响版本，没有可对比版本',
+  version_fallback: '历史日期没有版本快照，当前版本回落不能作为证据',
+}
+function regressionReasonText(reason: string | null | undefined) {
+  if (!reason)
+    return '未记录'
+  return REGRESSION_REASON_TEXT[reason] || reason
 }
 function regressionColor(value: string | null | undefined) {
   return ({ cross_version: 'arcoblue', new_version: 'orangered', old_version_only: 'orange', customer_specific: 'purple', customer_customized: 'magenta', insufficient: 'gray' } as Record<string, string>)[value || ''] || 'gray'
