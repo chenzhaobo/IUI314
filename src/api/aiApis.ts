@@ -19,6 +19,46 @@ export enum ApiAiAgent {
   queueClear = '/ai/agent/queue/clear',
 }
 
+// ── CLI 账号管理 ──────────────────────────────────────
+export enum ApiAiAccount {
+  getList = '/ai/account/list',
+  /** 业务页面选择账号用；登录即可读，不挂 AI 管理菜单权限 */
+  options = '/ai/account/options',
+  getById = '/ai/account/get_by_id',
+  add = '/ai/account/add',
+  edit = '/ai/account/edit',
+  delete = '/ai/account/delete',
+  healthCheck = '/ai/account/health_check',
+}
+
+export interface AiCliAccount {
+  id: string
+  account_code: string
+  account_name: string
+  cli_kind: string
+  credential_mode: 'pat' | 'oauth' | string
+  state_dir: string | null
+  credential_hint: string | null
+  owner_user_id: string | null
+  dept_id: string | null
+  max_concurrent: number
+  status: string
+  last_health_at: string | null
+  last_health_ok: boolean | null
+  last_health_error: string | null
+  remark: string | null
+  create_by: string | null
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface AiCliAccountOption {
+  account_code: string
+  account_name: string
+  cli_kind: string
+  status: string
+}
+
 // ── Skill 管理 ──────────────────────────────────────
 export enum ApiAiSkill {
   getList = '/ai/skill/list',
@@ -161,6 +201,8 @@ export interface AiAgent {
   invoke_template: string
   supported_models_json: string | null
   default_model: string | null
+  /** 未显式指定账号时的兜底 CLI 账号 */
+  default_account_code: string | null
   max_timeout_secs: number
   max_concurrent: number
   health_check_cmd: string | null
@@ -217,6 +259,8 @@ export interface AiExecution {
   duration_ms: number | null
   /** 本次实际使用的模型 */
   model: string | null
+  /** 本次实际使用的 CLI 账号 */
+  account_code: string | null
   input_tokens: number | null
   output_tokens: number | null
   total_tokens: number | null

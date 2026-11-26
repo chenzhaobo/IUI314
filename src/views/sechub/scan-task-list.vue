@@ -14,6 +14,8 @@ import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { ApiSecScan, ApiSecTestEnv, resolveStaticScanApi } from '@/api/sechubApis'
+import { ApiAiAccount } from '@/api/aiApis'
+import type { AiCliAccountOption } from '@/api/aiApis'
 import ListPage from '@/components/common/ListPage.vue'
 import { formatTime, postAction, putAction, useGet } from '@/hooks'
 import { validateCron } from '@/utils/cron'
@@ -161,7 +163,11 @@ const form = reactive({
   scope: '',
   schedule_enabled: false,
   schedule_cron: '',
+  ai_account_code: '',
 })
+
+const { data: accountData } = useGet<AiCliAccountOption[]>(ApiAiAccount.options, undefined, { immediate: true })
+const accountOptions = computed<AiCliAccountOption[]>(() => (Array.isArray(accountData.value) ? accountData.value : []))
 
 function openAdd() {
   editingId.value = ''
@@ -173,6 +179,7 @@ function openAdd() {
   form.scope = ''
   form.schedule_enabled = false
   form.schedule_cron = ''
+  form.ai_account_code = ''
   modalVisible.value = true
 }
 
@@ -185,6 +192,7 @@ function openEdit(record: any) {
   form.scope = record.scope || ''
   form.schedule_enabled = record.schedule_enabled === '1'
   form.schedule_cron = record.schedule_cron || ''
+  form.ai_account_code = record.ai_account_code || ''
   try {
     const arr = JSON.parse(record.test_types || '[]')
     form.test_types = Array.isArray(arr) ? arr : []
@@ -217,6 +225,7 @@ async function handleSubmit() {
     scope: form.scope || null,
     schedule_enabled: form.schedule_enabled ? '1' : '0',
     schedule_cron: form.schedule_cron.trim() || null,
+    ai_account_code: form.ai_account_code || null,
   }
 
   modalLoading.value = true
@@ -235,6 +244,7 @@ async function handleSubmit() {
         ...base,
         id: '',
         account_overrides: null,
+        ai_account_code: null,
         status: 'active',
         last_run_id: null,
         last_run_status: null,
@@ -513,6 +523,16 @@ function handlePageSizeChange(size: number) {
             placeholder="可选：限定要扫描的项目组 / 应用 / 表单，留空表示全部范围"
             :auto-size="{ minRows: 2, maxRows: 4 }"
           />
+        </a-form-item>
+        <a-form-item label="AI CLI 账号">
+          <a-select v-model="form.ai_account_code" placeholder="留空：Agent 默认 > 全局默认" allow-clear allow-search>
+            <a-option v-for="a in accountOptions" :key="a.account_code" :value="a.account_code">
+              {{ a.account_name || a.account_code }}（{{ a.account_code }} · {{ a.status }}）
+            </a-option>
+          </a-select>
+          <template #extra>
+            API-Agent 主会话与后续评审/修复/审计都继承该账号；定时触发同样生效。
+          </template>
         </a-form-item>
         <a-form-item label="定时执行">
           <TaskScheduleFields

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { DimensionOptionItem, DimensionSelectOption } from './taskDimension'
 import type { TaskRunRow } from './taskTrigger'
-import type { AiAgentOption } from '@/api/aiApis'
+import type { AiAgentOption, AiCliAccountOption } from '@/api/aiApis'
 import { Message, Modal } from '@arco-design/web-vue'
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'
-import { ApiAiAgent } from '@/api/aiApis'
+import { ApiAiAccount, ApiAiAgent } from '@/api/aiApis'
 import { ApiPerfCompliance, ApiPerfReportTask } from '@/api/perfApis'
 import { formatTime, postAction, useGet, usePost, useTableAutoHeight } from '@/hooks'
 import { mergeTargetDimensions, normalizeFormTags, tagsToTargetDimensions, targetDimensionsToTags, toDimensionSelectOptions } from './taskDimension'
@@ -38,6 +38,8 @@ const originalTargetDimensions = ref<unknown>(null)
 // 用 options：getList 受 AI 管理菜单权限控制，没有该权限的用户会弹「无权访问」
 const { data: agentData } = useGet<AiAgentOption[]>(ApiAiAgent.options, undefined, { immediate: true })
 const agents = computed<AiAgentOption[]>(() => (Array.isArray(agentData.value) ? agentData.value : []))
+const { data: accountData } = useGet<AiCliAccountOption[]>(ApiAiAccount.options, undefined, { immediate: true })
+const accountOptions = computed<AiCliAccountOption[]>(() => (Array.isArray(accountData.value) ? accountData.value : []))
 
 const form = reactive<any>({
   task_name: '',
@@ -60,6 +62,7 @@ const form = reactive<any>({
   push_enabled: false,
   work_dir: '',
   agent_code: '',
+  ai_account_code: '',
   model: '',
   enabled: true,
   attr_scope: 'pending',
@@ -159,6 +162,7 @@ function openAddModal() {
     push_enabled: false,
     work_dir: '',
     agent_code: '',
+    ai_account_code: '',
     model: '',
     enabled: true,
     attr_scope: 'pending',
@@ -207,6 +211,7 @@ function openEditModal(record: any) {
     push_enabled: record.push_enabled ?? false,
     work_dir: record.work_dir || '',
     agent_code: record.agent_code || '',
+    ai_account_code: record.ai_account_code || '',
     model: record.model || '',
     enabled: !!record.enabled,
     attr_scope: record.attr_scope || 'pending',
@@ -248,6 +253,7 @@ function buildPayload(base: any) {
     yzj_chat_id: base.yzj_chat_id || undefined,
     work_dir: base.work_dir || undefined,
     agent_code: base.agent_code || undefined,
+    ai_account_code: base.ai_account_code || undefined,
     model: base.model || undefined,
     enabled: base.enabled,
     // 后端更新时整列覆盖：不传就会把已配的指定表单清空（启用开关切换也走这里）
@@ -911,6 +917,16 @@ function fmtDuration(seconds?: number) {
               </a-form-item>
             </a-col>
           </a-row>
+          <a-form-item label="CLI 账号">
+            <a-select v-model="form.ai_account_code" allow-clear allow-search placeholder="留空：Agent 默认 > 全局默认 > ~/.qoder">
+              <a-option v-for="a in accountOptions" :key="a.account_code" :value="a.account_code">
+                {{ a.account_name || a.account_code }}（{{ a.account_code }} · {{ a.status }}）
+              </a-option>
+            </a-select>
+            <template #extra>
+              <span>归因与周期报告共用该账号；定时链路没有用户身份，账号必须配在任务上。</span>
+            </template>
+          </a-form-item>
         </template>
 
         <!-- 周期报告 -->

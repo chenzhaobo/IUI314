@@ -27,6 +27,7 @@ export interface PrescanTaskRow {
   ai_mode: string
   ai_model?: string | null
   ai_agent_code?: string | null
+  ai_account_code?: string | null
   /** 任务状态：'0' 停用 | '1' 启用 */
   status: string
   last_scheduled_at?: string | null
@@ -75,6 +76,7 @@ export interface PrescanTaskSavePayload {
   ai_mode: string
   ai_model?: string | null
   ai_agent_code?: string | null
+  ai_account_code?: string | null
   status: string
 }
 

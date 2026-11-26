@@ -1,8 +1,8 @@
 <script lang="ts" setup>
-import type { AgentModelSyncResult, AiAgent, AiAgentQueueRow, AiAgentQueueStat, AiListResult } from '@/api/aiApis'
+import type { AgentModelSyncResult, AiAgent, AiAgentQueueRow, AiAgentQueueStat, AiCliAccountOption, AiListResult } from '@/api/aiApis'
 import { Message, Modal } from '@arco-design/web-vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { ApiAiAgent, ApiAiExecution } from '@/api/aiApis'
+import { ApiAiAccount, ApiAiAgent, ApiAiExecution } from '@/api/aiApis'
 import { ErrorFlag } from '@/api/apis'
 import { postAction, useDelete, useGet, usePost, usePut, useTableAutoHeight, withTableDefaults } from '@/hooks'
 
@@ -27,11 +27,18 @@ const isEdit = ref(false)
 const form = ref<Partial<AiAgent>>({})
 const submitting = ref(false)
 
+const { data: accountOptionData } = useGet<AiCliAccountOption[]>(ApiAiAccount.options, undefined, { immediate: true })
+const accountOptions = computed<AiCliAccountOption[]>(() => (Array.isArray(accountOptionData.value) ? accountOptionData.value : []))
+
+function onDefaultAccountChange(value: unknown) {
+  form.value.default_account_code = typeof value === 'string' && value.trim() ? value : null
+}
+
 function handleAdd() {
   isEdit.value = false
   form.value = {
     agent_code: '', agent_name: '', executable_path: '', invoke_template: '["chat", "{prompt}", "--no-interactive", "--trust-all-tools", "-f", "json", "--model", "{model}"]',
-    supported_models_json: '[]', default_model: 'auto', max_timeout_secs: 300, max_concurrent: 2, health_check_cmd: '--help', skill_mount_path: '.qoder/skills/{skill_code}', mcp_mode: 'none', status: 'active', remark: '',
+    supported_models_json: '[]', default_model: 'auto', default_account_code: '', max_timeout_secs: 300, max_concurrent: 2, health_check_cmd: '--help', skill_mount_path: '.qoder/skills/{skill_code}', mcp_mode: 'none', status: 'active', remark: '',
   }
   modalVisible.value = true
 }
@@ -475,6 +482,20 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
             <a-option value="dsh">DSH（dsh-mcp-client patch）</a-option>
           </a-select>
           <template #extra>由 AI 中心声明注入方式；业务只提供 mcpServers 定义。dsh 需配合 dsh-mcp-client。</template>
+        </a-form-item>
+        <a-form-item label="默认 CLI 账号">
+          <a-select
+            :model-value="form.default_account_code ?? undefined"
+            allow-clear
+            allow-search
+            placeholder="留空不指定；由全局默认或 ~/.qoder 兜底"
+            @update:model-value="onDefaultAccountChange"
+          >
+            <a-option v-for="a in accountOptions" :key="a.account_code" :value="a.account_code">
+              {{ a.account_name || a.account_code }}（{{ a.account_code }} · {{ a.status }}）
+            </a-option>
+          </a-select>
+          <template #extra>任务未显式指定账号时使用；账号停用会导致该 Agent 调用失败，不会静默换号。</template>
         </a-form-item>
         <a-form-item label="健康检查命令"><a-input :model-value="form.health_check_cmd ?? undefined" placeholder="如：--help 或 --version" @update:model-value="(value: string) => { form.health_check_cmd = value }" /></a-form-item>
         <a-form-item label="技能挂载路径">

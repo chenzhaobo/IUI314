@@ -297,6 +297,7 @@ const columns = withTableDefaults([
   { title: 'Agent', dataIndex: 'agent_code', width: 150, slotName: 'agent' },
   { title: '调用人', dataIndex: 'created_by', width: 110, slotName: 'created_by' },
   { title: '调用模块', dataIndex: 'caller_module', width: 110 },
+  { title: '账号', dataIndex: 'account_code', width: 130 },
   { title: '状态', dataIndex: 'status', width: 90, slotName: 'status' },
   { title: 'Token / 积分', dataIndex: 'total_tokens', width: 140, slotName: 'usage' },
   { title: '复盘', dataIndex: 'feedback_status', width: 100, slotName: 'feedback' },
@@ -544,6 +545,9 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
           </a-descriptions-item>
           <a-descriptions-item label="模型">
             {{ detail.model || '-' }}
+          </a-descriptions-item>
+          <a-descriptions-item label="CLI 账号">
+            {{ detail.account_code || '（进程默认 ~/.qoder）' }}
           </a-descriptions-item>
           <a-descriptions-item label="轮次">
             {{ detail.num_turns ?? '-' }}

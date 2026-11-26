@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { AiAgentOption } from '@/api/aiApis'
+import type { AiAgentOption, AiCliAccountOption } from '@/api/aiApis'
 import type { ModuleWithRepository } from '@/types/static-scan'
 import type { PrescanTaskRecordRow, PrescanTaskRow, PrescanTaskSavePayload, PrescanTaskTriggerResponse } from '@/types/static-scan-task'
 import { Message, Modal } from '@arco-design/web-vue'
 import { computed, reactive, ref, watch } from 'vue'
-import { ApiAiAgent } from '@/api/aiApis'
+import { ApiAiAccount, ApiAiAgent } from '@/api/aiApis'
 import { ApiSecModuleRepository, ApiSecPrescan } from '@/api/sechubApis'
 import { formatTime, postAction, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
 import { validateCron } from '@/utils/cron'
@@ -140,6 +140,9 @@ const agentOptions = computed(() => agentRows.value.map(a => ({
   label: `${a.agent_name}（${a.agent_code}）`,
 })))
 
+const { data: accountOptionData } = useGet<AiCliAccountOption[]>(ApiAiAccount.options, undefined, { immediate: true })
+const accountOptions = computed(() => (Array.isArray(accountOptionData.value) ? accountOptionData.value : []))
+
 // ═══════════════════════════════════════════════════════════
 //  工具函数
 // ═══════════════════════════════════════════════════════════
@@ -225,6 +228,7 @@ const form = reactive<{
   ai_mode: string
   ai_model: string
   ai_agent_code: string
+  ai_account_code: string
   status: boolean
 }>({
   id: '',
@@ -242,6 +246,7 @@ const form = reactive<{
   ai_mode: 'batch',
   ai_model: '',
   ai_agent_code: '',
+  ai_account_code: '',
   status: true,
 })
 
@@ -410,6 +415,7 @@ function openEditModal(record: PrescanTaskRow) {
   form.ai_mode = record.ai_mode || 'batch'
   form.ai_model = record.ai_model ?? ''
   form.ai_agent_code = record.ai_agent_code ?? ''
+  form.ai_account_code = record.ai_account_code ?? ''
   form.status = record.status === '1'
   repoSearchKeyword.value = ''
   modalVisible.value = true
@@ -433,6 +439,7 @@ function buildPayload(): PrescanTaskSavePayload {
     ai_mode: form.ai_mode,
     ai_model: form.ai_model.trim() || null,
     ai_agent_code: form.ai_agent_code.trim() || null,
+    ai_account_code: form.ai_account_code.trim() || null,
     status: form.status ? '1' : '0',
   }
 }
@@ -1143,6 +1150,25 @@ const columns = withTableDefaults([
           <template #extra>
             留空则使用默认 Agent：当前模式下为 <strong>{{ fallbackAgentCode }}</strong>。
             选定 Agent 后，下方模型下拉只列该 Agent 支持的模型。
+          </template>
+        </a-form-item>
+
+        <!-- CLI 账号（任务级覆盖；留空按仓库绑定/引擎默认） -->
+        <a-form-item label="CLI 账号">
+          <a-select
+            v-model="form.ai_account_code"
+            placeholder="留空：按仓库绑定 > Agent 默认 > 全局默认"
+            allow-clear
+            allow-search
+            :disabled="!form.auto_confirm"
+            style="width: 100%"
+          >
+            <a-option v-for="a in accountOptions" :key="a.account_code" :value="a.account_code">
+              {{ a.account_name || a.account_code }}（{{ a.account_code }} · {{ a.status }}）
+            </a-option>
+          </a-select>
+          <template #extra>
+            任务级账号优先于仓库默认；停用账号会让该任务执行失败，不会静默换号。
           </template>
         </a-form-item>
 
