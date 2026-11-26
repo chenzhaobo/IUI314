@@ -4,7 +4,8 @@
  *
  * 布局与「测试用例」（./api-test-cases.vue）一致：左树 + 筛选 + 工具栏 + 列表。
  * - 右侧列表：自定义API测试任务（GET /sechub/custom-api-task/list）；
- * - 「导入API信息」：粘贴调用路径（每行一个）→ 后端在 API 资产里逐条精确匹配（自动补 /kapi 前缀）→ 生成一个任务；
+ * - 「新建任务」：从 API 资产勾选（选环境 + 左树筛选 + 跨页多选）或粘贴调用路径 → 生成一个任务
+ *   （弹窗见 CustomApiCreateModal / useCustomApiCreate）；
  * - 左树：初始为空；点选列表中的任务后，按归属维度展示该任务里的 API
  *   （GET /sechub/custom-api-task/tree?task_id=，结构与 API 资产树一致，展开到 API）。
  * - 「运行」：选 Agent / 模型，并按应用各选一个代码库（默认各应用的反编译源码库）→ 后端在各库里定位 API 实现代码
@@ -13,8 +14,7 @@
  * - 「扫描结果」：报告（Markdown）+ 逐条结论（未找到API / 已排除 / 确认问题）；
  * - 「删除」：软删除任务（运行中不可删）。
  */
-import type { AiAgentOption } from '@/api/aiApis'
-import type { ModuleWithRepository } from '@/types/static-scan'
+import type { CustomApiTaskRow, ImplTarget, ImportResult, TaskDetail, TaskItem } from '@/views/sechub/composables/customApiTaskTypes'
 import { Message, Modal } from '@arco-design/web-vue'
 import { MdPreview } from 'md-editor-v3'
 import { computed, onActivated, onDeactivated, onUnmounted, reactive, ref, watch } from 'vue'
@@ -23,9 +23,10 @@ import { ApiSecCustomApiTask } from '@/api/sechubApis'
 import ListPage from '@/components/common/ListPage.vue'
 import { formatTime, getAction, postAction, useGet } from '@/hooks'
 import ApiInventoryTree from '@/views/metadata/components/ApiInventoryTree.vue'
+import CustomApiCreateModal from '@/views/sechub/components/CustomApiCreateModal.vue'
+import CustomApiRunModal from '@/views/sechub/components/CustomApiRunModal.vue'
 import CustomApiScanDetailDrawer from '@/views/sechub/components/CustomApiScanDetailDrawer.vue'
 import { customApiReportOverview } from '@/views/sechub/composables/customApiScanReport'
-import { fetchAgents, fetchRepositories } from '@/views/sechub/static-scan/new-scan/service'
 import 'md-editor-v3/lib/style.css'
 
 // 组件名必须与路由 name（= sys_menu.path）一致，keep-alive :include 按它对上缓存
@@ -63,60 +64,6 @@ const ROLE_LABELS: Record<string, string> = {
 }
 /** 运行状态轮询间隔 */
 const POLL_MS = 5000
-
-interface ImplTarget {
-  role: string
-  class_name: string
-  method?: string
-  operation?: string
-  file?: string | null
-}
-
-interface TaskItem {
-  id: string
-  call_path: string
-  http_method: string | null
-  api_name: string | null
-  api_number: string | null
-  app_number: string | null
-  app_name: string | null
-  dev_mode?: string | null
-  locate_status?: string | null
-  locate_note: string | null
-  impl_json: ImplTarget[] | null
-  verdict: string | null
-  severity: string | null
-  ai_summary: string | null
-}
-
-/** 任务内的一个应用（运行弹窗按应用选代码库） */
-interface AppRepoOption {
-  /** 空串 = 未归属应用 */
-  app_number: string
-  app_name?: string | null
-  api_count: number
-  /** 上次运行为该应用选的代码库 */
-  selected_repository_id?: string | null
-  /** 该应用的反编译源码库 */
-  suggested_repository_id?: string | null
-}
-
-interface TaskDetail {
-  task: any
-  items: TaskItem[]
-  repositories: { id: string, name: string, default_branch: string, apps: string[] }[]
-  repository_name?: string | null
-  apps: AppRepoOption[]
-}
-
-/** 运行弹窗里一行：应用 → 代码库（'' = 不选） */
-interface AppRepoRow {
-  appNumber: string
-  label: string
-  apiCount: number
-  suggested: boolean
-  repositoryId: string
-}
 
 // ── 左树：跟随选中的任务 ───────────────────────────
 const dimension = ref('app')
@@ -187,175 +134,37 @@ function rowClass(record: any) {
   return String(record.id).trim() === selectedTaskId.value ? 'row-selected' : ''
 }
 
-// ── 导入API信息 ────────────────────────────────────
-const importVisible = ref(false)
-const importing = ref(false)
-const importForm = reactive({ text: '', name: '' })
-const inputLineCount = computed(() => importForm.text.split(/\r?\n/).filter(line => line.trim()).length)
+// ── 新建任务（资产选择 / 粘贴导入，弹窗组件承载）────
+const createModalRef = ref<InstanceType<typeof CustomApiCreateModal>>()
 
-function openImport() {
-  importForm.text = ''
-  importForm.name = ''
-  importVisible.value = true
+function openCreate() {
+  createModalRef.value?.open()
 }
 
-async function handleImport() {
-  if (!importForm.text.trim()) {
-    Message.warning('请输入要测试的 API 调用路径（每行一个）')
-    return false
-  }
-  importing.value = true
-  try {
-    const res = await postAction<any>(ApiSecCustomApiTask.import, {
-      text: importForm.text,
-      name: importForm.name.trim() || undefined,
-    })
-    if (res === null)
-      return false
-    importVisible.value = false
-    pageNum.value = 1
-    await fetchList()
-    selectTask(res.task)
-    if (res.unmatched?.length) {
-      Modal.warning({
-        title: `已生成任务，${res.unmatched.length} 行未在 API 资产中找到`,
-        content: `匹配到 ${res.api_count} 个 API（命中 ${res.matched_lines}/${res.input_count} 行）。未找到：\n${res.unmatched.join('\n')}`,
-      })
-    }
-    else {
-      Message.success(`已生成任务「${res.task.name}」：${res.input_count} 行全部匹配，共 ${res.api_count} 个 API`)
-    }
-    return true
-  }
-  finally {
-    importing.value = false
-  }
-}
-
-// ── 运行 ───────────────────────────────────────────
-const runVisible = ref(false)
-const runSubmitting = ref(false)
-const runTask = ref<any>(null)
-const runForm = reactive({ agentCode: '', model: '' })
-const appRepoRows = ref<AppRepoRow[]>([])
-const runDetailLoading = ref(false)
-const unassignedApiCount = computed(() => appRepoRows.value.filter(row => !row.repositoryId).reduce((sum, row) => sum + row.apiCount, 0))
-const agentList = ref<AiAgentOption[]>([])
-const repoList = ref<ModuleWithRepository[]>([])
-const runLookupsLoading = ref(false)
-
-/** 同一仓库可能绑在多个模块下：按仓库去重 */
-const repoOptions = computed(() => {
-  const seen = new Set<string>()
-  const out: { value: string, label: string }[] = []
-  for (const repo of repoList.value) {
-    const id = String(repo.repository_id || '').trim()
-    if (!id || seen.has(id))
-      continue
-    seen.add(id)
-    out.push({ value: id, label: `${repo.repository_name || repo.repository_code}（${repo.default_branch || '-'}）` })
-  }
-  return out
-})
-
-const modelOptions = computed(() => {
-  const agent = agentList.value.find(a => a.agent_code === runForm.agentCode)
-  const defaultLabel = `Agent 默认模型（${agent?.default_model || 'auto'}）`
-  const options = [{ label: defaultLabel, value: '' }]
-  try {
-    const models: string[] = agent?.supported_models_json ? JSON.parse(agent.supported_models_json) : []
-    for (const model of models) {
-      if (model && model !== 'auto')
-        options.push({ label: model, value: model })
-    }
-  }
-  catch { /* 配置串损坏时只留默认模型 */ }
-  return options
-})
-
-watch(() => runForm.agentCode, () => {
-  if (!modelOptions.value.some(option => option.value === runForm.model))
-    runForm.model = ''
-})
-
-/** Agent 列表缓存；代码库每次打开都重新拉（刚反编译、刚登记的库要能马上选到） */
-async function ensureRunLookups() {
-  runLookupsLoading.value = true
-  try {
-    const [agents, repos] = await Promise.all([agentList.value.length ? Promise.resolve(null) : fetchAgents(), fetchRepositories()])
-    if (agents)
-      agentList.value = agents
-    if (repos)
-      repoList.value = repos
-  }
-  finally {
-    runLookupsLoading.value = false
-  }
-}
-
-function appLabel(app: AppRepoOption): string {
-  if (!app.app_number)
-    return '未归属应用'
-  return app.app_name ? `${app.app_number} ${app.app_name}` : app.app_number
-}
-
-async function openRun(record: any) {
-  runTask.value = record
-  appRepoRows.value = []
-  runVisible.value = true
-  runDetailLoading.value = true
-  try {
-    await ensureRunLookups()
-    const detail = await getAction<TaskDetail>(ApiSecCustomApiTask.detail, { task_id: String(record.id).trim() })
-    const agents = agentList.value.map(a => a.agent_code)
-    runForm.agentCode = [record.agent_code, 'qoder-cli-scan', agents[0]].find(code => code && agents.includes(code)) || ''
-    runForm.model = record.model && modelOptions.value.some(option => option.value === record.model) ? record.model : ''
-    const repoIds = repoOptions.value.map(option => option.value)
-    // 每个应用：上次所选 > 该应用的反编译源码库；都不在可选列表里就留空
-    appRepoRows.value = (detail?.apps || []).map((app) => {
-      const selected = String(app.selected_repository_id || '').trim()
-      const suggested = String(app.suggested_repository_id || '').trim()
-      const repositoryId = [selected, suggested].find(id => id && repoIds.includes(id)) || ''
-      return {
-        appNumber: app.app_number,
-        label: appLabel(app),
-        apiCount: app.api_count,
-        suggested: !!suggested && repositoryId === suggested,
-        repositoryId,
-      }
+async function onCreated(res: ImportResult) {
+  pageNum.value = 1
+  await fetchList()
+  selectTask(res.task)
+  if (res.unmatched?.length) {
+    Modal.warning({
+      title: `已生成任务，${res.unmatched.length} 行未在 API 资产中找到`,
+      content: `匹配到 ${res.api_count} 个 API（命中 ${res.matched_lines}/${res.input_count} 行）。未找到：\n${res.unmatched.join('\n')}`,
     })
   }
-  finally {
-    runDetailLoading.value = false
+  else {
+    Message.success(`已生成任务「${res.task.name}」：${res.input_count} 行全部匹配，共 ${res.api_count} 个 API`)
   }
 }
 
-async function handleRun() {
-  if (!appRepoRows.value.some(row => row.repositoryId)) {
-    Message.warning('请至少为一个应用选择代码库')
-    return false
-  }
-  if (!runForm.agentCode) {
-    Message.warning('请选择 Agent')
-    return false
-  }
-  runSubmitting.value = true
-  try {
-    const res = await postAction<any>(ApiSecCustomApiTask.run, {
-      task_id: String(runTask.value.id).trim(),
-      repositories: appRepoRows.value.map(row => ({ app_number: row.appNumber, repository_id: row.repositoryId || undefined })),
-      agent_code: runForm.agentCode,
-      model: runForm.model || undefined,
-    })
-    if (res === null)
-      return false
-    Message.success('已开始运行：先在代码库中定位 API 代码，再由 AI 扫描，完成后可在「扫描结果」查看报告')
-    await fetchList()
-    return true
-  }
-  finally {
-    runSubmitting.value = false
-  }
+// ── 运行（弹窗组件承载：Agent / 模型 / 按应用选代码库）──
+const runModalRef = ref<InstanceType<typeof CustomApiRunModal>>()
+
+function openRun(record: CustomApiTaskRow) {
+  runModalRef.value?.open(record)
+}
+
+function onRan() {
+  void fetchList()
 }
 
 // ── 扫描结果 ───────────────────────────────────────
@@ -517,8 +326,8 @@ async function handleDelete(record: any) {
         </a-tag>
         <span v-else-if="selectedTask" class="scope-hint">已选任务：{{ selectedTask.name }}</span>
         <div class="toolbar-spacer" />
-        <a-button type="primary" @click="openImport">
-          导入API信息
+        <a-button type="primary" @click="openCreate">
+          新建任务
         </a-button>
       </template>
 
@@ -605,76 +414,8 @@ async function handleDelete(record: any) {
       </template>
     </ListPage>
 
-    <a-modal
-      v-model:visible="importVisible"
-      title="导入API信息"
-      :width="640"
-      :ok-loading="importing"
-      ok-text="生成任务"
-      :on-before-ok="handleImport"
-    >
-      <a-form :model="importForm" layout="vertical">
-        <a-form-item label="要测试的 API（每行一个调用路径）" required>
-          <a-textarea
-            v-model="importForm.text"
-            :auto-size="{ minRows: 8, maxRows: 16 }"
-            placeholder="/v2/pom/mftOrderTransmit&#10;/v2/iscc/getQueryBillInfo"
-          />
-          <template #extra>
-            已输入 {{ inputLineCount }} 行。在 API 资产中按调用路径精确匹配，不带 /kapi 前缀时自动补上；也可以带 HTTP 方法或完整 URL。
-          </template>
-        </a-form-item>
-        <a-form-item label="任务名称">
-          <a-input v-model="importForm.name" placeholder="留空自动生成" :max-length="200" allow-clear />
-        </a-form-item>
-      </a-form>
-    </a-modal>
-
-    <a-modal
-      v-model:visible="runVisible"
-      :title="`运行：${runTask?.name || ''}`"
-      :width="680"
-      :ok-loading="runSubmitting"
-      ok-text="开始运行"
-      :on-before-ok="handleRun"
-    >
-      <a-spin :loading="runLookupsLoading || runDetailLoading" style="display: block">
-        <a-form :model="runForm" layout="vertical">
-          <a-form-item label="代码库（按应用选择）" required>
-            <div class="app-repo-list">
-              <div v-for="row in appRepoRows" :key="row.appNumber" class="app-repo-row">
-                <div class="app-repo-label">
-                  <span>{{ row.label }}</span>
-                  <span class="muted">{{ row.apiCount }} 个 API</span>
-                </div>
-                <div class="app-repo-select">
-                  <a-select v-model="row.repositoryId" :options="repoOptions" placeholder="未选择（该应用的 API 判为未找到API）" allow-search allow-clear />
-                </div>
-                <a-tag v-if="row.suggested" size="small" color="green">
-                  反编译源码库
-                </a-tag>
-              </div>
-              <a-empty v-if="!appRepoRows.length && !runDetailLoading" description="任务里没有 API" />
-            </div>
-            <template #extra>
-              默认选中各应用的反编译源码库。平台在每个应用的代码库里按 API 定义登记的实现类定位代码，找不到的判为「未找到API」；
-              每个代码库各调用一次 AI，依次执行。
-              <span v-if="unassignedApiCount" class="warn-text">当前有 {{ unassignedApiCount }} 个 API 所属应用未选择代码库。</span>
-            </template>
-          </a-form-item>
-          <a-form-item label="Agent" required>
-            <a-select v-model="runForm.agentCode" placeholder="选择 AI Agent">
-              <a-option v-for="agent in agentList" :key="agent.agent_code" :value="agent.agent_code">
-                {{ agent.agent_name || agent.agent_code }}（{{ agent.agent_code }}）
-              </a-option>
-            </a-select>
-          </a-form-item>
-          <a-form-item label="模型">
-            <a-select v-model="runForm.model" :options="modelOptions" allow-search />
-          </a-form-item>
-        </a-form>
-      </a-spin>
-    </a-modal>
+    <CustomApiCreateModal ref="createModalRef" @created="onCreated" />
+    <CustomApiRunModal ref="runModalRef" @ran="onRan" />
 
     <a-modal
       v-model:visible="resultVisible"
@@ -871,37 +612,6 @@ async function handleDelete(record: any) {
 
 .target-line {
   line-height: 18px;
-}
-
-.app-repo-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-}
-
-.app-repo-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.app-repo-label {
-  display: flex;
-  flex-direction: column;
-  width: 180px;
-  flex: none;
-  word-break: break-all;
-}
-
-/* 宽度落在包裹 div 上：Arco 的 Select 是 inheritAttrs: false */
-.app-repo-select {
-  flex: 1;
-  min-width: 0;
-}
-
-.warn-text {
-  color: rgb(var(--orangered-6));
 }
 
 .result-desc {
