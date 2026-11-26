@@ -23,9 +23,6 @@ const {
   mode,
   name,
   submitting,
-  envId,
-  envOptions,
-  envLoading,
   dimension,
   keyword,
   rows,
@@ -36,7 +33,6 @@ const {
   text,
   inputLineCount,
   open,
-  handleEnvChange,
   handleTreeSelect,
   handleSearch,
   handlePageChange,
@@ -67,27 +63,12 @@ defineExpose({ open })
       </a-radio>
     </a-radio-group>
 
-    <a-form :model="{ name, text, envId }" layout="vertical">
+    <a-form :model="{ name, text }" layout="vertical">
       <a-form-item label="任务名称">
         <a-input v-model="name" placeholder="留空自动生成" :max-length="200" allow-clear />
       </a-form-item>
 
       <template v-if="mode === 'inventory'">
-        <a-form-item label="测试环境" required>
-          <a-select
-            v-model="envId"
-            placeholder="选择 API 资产所属环境"
-            allow-search
-            :loading="envLoading"
-            @change="handleEnvChange"
-          >
-            <a-option v-for="e in envOptions" :key="e.id" :value="e.id">
-              {{ e.env_name }}<template v-if="e.env_code">
-                （{{ e.env_code }}）
-              </template>
-            </a-option>
-          </a-select>
-        </a-form-item>
         <div class="picker">
           <div class="picker-tree">
             <a-select v-model="dimension" size="small" class="dimension-select">
@@ -98,8 +79,7 @@ defineExpose({ open })
             <ApiInventoryTree
               :dimension="dimension"
               depth="app"
-              :env-id="envId"
-              :idle="!envId"
+              :idle="!visible"
               empty-text="暂无 API 资产"
               @select="handleTreeSelect"
             />
@@ -152,7 +132,7 @@ defineExpose({ open })
                 </a-table-column>
               </template>
               <template #empty>
-                <a-empty description="当前环境/筛选下没有 API 资产" />
+                <a-empty description="当前筛选下没有 API 资产" />
               </template>
             </a-table>
           </div>

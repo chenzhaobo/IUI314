@@ -287,11 +287,12 @@ async function handleDelete(record: any) {
       </template>
       <template #aside>
         <div v-if="selectedTask" class="aside-task">
-          任务：{{ selectedTask.name }}
+          任务「{{ selectedTask.name }}」· 任务内接口（{{ selectedTask.api_count }}）
         </div>
         <ApiInventoryTree
           :dimension="dimension"
           depth="api"
+          root-label="任务内接口"
           :endpoint="ApiSecCustomApiTask.tree"
           :extra-params="treeParams"
           :idle="!selectedTaskId"
@@ -324,7 +325,7 @@ async function handleDelete(record: any) {
         <a-tag v-if="selectedApiPath" color="arcoblue">
           已选 API：{{ selectedApiPath }}
         </a-tag>
-        <span v-else-if="selectedTask" class="scope-hint">已选任务：{{ selectedTask.name }}</span>
+        <span v-else-if="selectedTask" class="scope-hint">已选任务「{{ selectedTask.name }}」· 左树为其包含的 {{ selectedTask.api_count }} 个接口（非全局资产）</span>
         <div class="toolbar-spacer" />
         <a-button type="primary" @click="openCreate">
           新建任务

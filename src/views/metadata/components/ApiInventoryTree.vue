@@ -47,7 +47,9 @@ const props = withDefaults(defineProps<{
   /** 空闲：不请求、清空树，只显示 emptyText（如「未选任务」） */
   idle?: boolean
   emptyText?: string
-}>(), { depth: 'app', source: '', envId: '', productLine: '', productDomain: '', businessArea: '', endpoint: '', extraParams: () => ({}), idle: false, emptyText: '暂无数据' })
+  /** 根节点标题（默认「全部接口」）；任务内树传「任务内接口」以区分全局口径 */
+  rootLabel?: string
+}>(), { depth: 'app', source: '', envId: '', productLine: '', productDomain: '', businessArea: '', endpoint: '', extraParams: () => ({}), idle: false, emptyText: '暂无数据', rootLabel: '全部接口' })
 
 const emit = defineEmits<{
   (e: 'select', scope: TreeScope): void
@@ -101,7 +103,7 @@ function buildAppNode(a: any, prefix: string) {
 const treeData = computed(() => {
   const root: any = {
     key: 'all',
-    title: `全部接口（${totalApis.value}）`,
+    title: `${props.rootLabel}（${totalApis.value}）`,
     children: [] as any[],
   }
   for (const g of groups.value) {

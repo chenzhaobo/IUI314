@@ -1,8 +1,9 @@
 /**
  * 新建自定义API测试任务：从 API 资产选择（默认）/ 粘贴导入，两模式互斥。
  *
- * 资产选择：环境必选 + 左树（depth=app）筛选 + 资产表受控多选；
- * 勾选跨页/跨筛选保留（只随环境切换清空），提交传 inventory_ids + env_id。
+ * 资产选择：左树（depth=app）筛选 + 资产表受控多选；环境不暴露给用户——
+ * 树/表 env_id 留空由后端挑「已同步环境」（与 API 资产页同口径），提交传 inventory_ids，
+ * 后端从命中资产行自身推导任务环境。勾选跨页/跨筛选保留（只随弹窗重开清空）。
  * 粘贴导入：每行一个调用路径，后端在资产里精确匹配（自动补 /kapi），提交传 text。
  * 列表刷新由左树 select 事件驱动（与 ApiInventoryView 同范式），避免树/表重复请求。
  */
@@ -11,17 +12,10 @@ import { Message } from '@arco-design/web-vue'
 import { computed, ref } from 'vue'
 
 import { ApiMetadataInventory } from '@/api/metadataApis'
-import { ApiPerfEnv } from '@/api/perfApis'
 import { ApiSecCustomApiTask } from '@/api/sechubApis'
-import { getAction, postAction, useGet } from '@/hooks'
+import { postAction, useGet } from '@/hooks'
 
 export type CreateMode = 'inventory' | 'text'
-
-export interface EnvOption {
-  id: string
-  env_name: string
-  env_code?: string | null
-}
 
 /** API 资产行（/metadata/api-inventory/list，勾选提交只用 id） */
 export interface InventoryRow {
@@ -50,10 +44,6 @@ interface InventoryListData {
   total: number
 }
 
-interface EnvListData {
-  list: EnvOption[]
-}
-
 /** 「未分类」哨兵：与后端 UNCLASSIFIED_FILTER 一致 */
 const UNCLASSIFIED_FILTER = '__unclassified__'
 
@@ -67,10 +57,7 @@ export function useCustomApiCreate(onCreated: (res: ImportResult) => void) {
   const name = ref('')
   const submitting = ref(false)
 
-  // ── 资产选择：环境 / 左树 / 资产表 ─────────────────
-  const envId = ref('')
-  const envOptions = ref<EnvOption[]>([])
-  const envLoading = ref(false)
+  // ── 资产选择：左树 / 资产表（环境由后端挑已同步环境，不暴露）──
   const dimension = ref('app')
   const scope = ref<InventoryTreeScope>(allScope('app'))
   const keyword = ref('')
@@ -108,7 +95,6 @@ export function useCustomApiCreate(onCreated: (res: ImportResult) => void) {
 
   const queryParams = computed(() => ({
     ...scopeParams.value,
-    env_id: envId.value || undefined,
     page_num: pageNum.value,
     page_size: pageSize.value,
     keyword: keyword.value || undefined,
@@ -131,34 +117,16 @@ export function useCustomApiCreate(onCreated: (res: ImportResult) => void) {
   const text = ref('')
   const inputLineCount = computed(() => text.value.split(/\r?\n/).filter(line => line.trim()).length)
 
-  async function open() {
+  function open() {
     mode.value = 'inventory'
     name.value = ''
     text.value = ''
     keyword.value = ''
     pageNum.value = 1
     selectedRows.value = []
-    envId.value = ''
     scope.value = allScope(dimension.value)
     visible.value = true
-    envLoading.value = true
-    try {
-      const res = await getAction<EnvListData>(ApiPerfEnv.getList, { page_num: 1, page_size: 100 })
-      envOptions.value = res?.list ?? []
-      if (envOptions.value.length)
-        envId.value = envOptions.value[0].id
-    }
-    finally {
-      envLoading.value = false
-    }
-  }
-
-  /** 换环境：清空勾选与筛选；树随 envId 重拉后 emit select('all') 刷新列表 */
-  function handleEnvChange() {
-    selectedRows.value = []
-    keyword.value = ''
-    pageNum.value = 1
-    scope.value = allScope(dimension.value)
+    // 树随 visible（idle=!visible）重拉「已同步环境」→ emit select('all') 刷新表
   }
 
   function handleTreeSelect(s: InventoryTreeScope) {
@@ -198,10 +166,6 @@ export function useCustomApiCreate(onCreated: (res: ImportResult) => void) {
 
   async function handleSubmit(): Promise<boolean> {
     if (mode.value === 'inventory') {
-      if (!envId.value) {
-        Message.warning('请选择测试环境')
-        return false
-      }
       if (!selectedRows.value.length) {
         Message.warning('请至少勾选一个 API')
         return false
@@ -214,7 +178,7 @@ export function useCustomApiCreate(onCreated: (res: ImportResult) => void) {
     submitting.value = true
     try {
       const payload = mode.value === 'inventory'
-        ? { inventory_ids: selectedRows.value.map(row => row.id), env_id: envId.value, name: name.value.trim() || undefined }
+        ? { inventory_ids: selectedRows.value.map(row => row.id), name: name.value.trim() || undefined }
         : { text: text.value, name: name.value.trim() || undefined }
       const res = await postAction<ImportResult>(ApiSecCustomApiTask.import, payload)
       if (res === null)
@@ -233,9 +197,6 @@ export function useCustomApiCreate(onCreated: (res: ImportResult) => void) {
     mode,
     name,
     submitting,
-    envId,
-    envOptions,
-    envLoading,
     dimension,
     keyword,
     rows,
@@ -246,7 +207,6 @@ export function useCustomApiCreate(onCreated: (res: ImportResult) => void) {
     text,
     inputLineCount,
     open,
-    handleEnvChange,
     handleTreeSelect,
     handleSearch,
     handlePageChange,
