@@ -213,3 +213,56 @@ export interface TestResultTreeScope {
   kind: 'all' | 'group' | 'app' | 'api'
   code: string
 }
+
+/** 自定义 API 扫描任务（列表不携带长报告与导入原文） */
+export type CustomApiScanDetailItem = Pick<CustomApiScanItem, 'id' | 'call_path' | 'http_method' | 'api_name' | 'api_number' | 'app_number' | 'app_name' | 'verdict' | 'severity' | 'ai_summary' | 'locate_note' | 'impl_json'>
+
+export interface CustomApiScanTask {
+  id: string
+  name: string
+  status: string
+  api_count: number
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
+  /** 完整扫描报告；仅任务详情返回，列表接口为空 */
+  report_md?: string | null
+}
+
+export interface CustomApiScanTaskListResponse {
+  list: CustomApiScanTask[]
+  total: number
+}
+
+export interface CustomApiImplTarget {
+  role: string
+  class_name: string
+  method?: string
+  operation?: string
+  file?: string | null
+}
+
+/** 一个 API 的代码定位与 AI 扫描结论 */
+export interface CustomApiScanItem {
+  id: string
+  task_id: string
+  call_path: string
+  http_method: string | null
+  api_number: string | null
+  api_name: string | null
+  app_number: string | null
+  app_name: string | null
+  locate_status: string | null
+  locate_note: string | null
+  impl_json: CustomApiImplTarget[] | null
+  verdict: string | null
+  severity: string | null
+  ai_summary: string | null
+  updated_at: string | null
+}
+
+export interface CustomApiScanTaskDetail {
+  task: CustomApiScanTask
+  items: CustomApiScanItem[]
+  repository_name: string | null
+}

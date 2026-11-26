@@ -29,7 +29,7 @@ import {
 } from './testResultsRules'
 import { useResultsScopeSeeds } from './useResultsScopeSeeds'
 
-export type ApiResultTab = 'apis' | 'runs'
+export type ApiResultTab = 'apis' | 'runs' | 'custom'
 
 export interface RunListQuery {
   keyword: string
