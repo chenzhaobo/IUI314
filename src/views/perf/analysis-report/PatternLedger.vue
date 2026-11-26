@@ -275,6 +275,28 @@
                   </a-tooltip>
                 </template>
               </a-table-column>
+              <!-- 客户×版本摘要：一条台账可能跨多个客户/版本，列表只给汇总；详情展开每日事实 -->
+              <a-table-column title="客户 / 版本" :width="170">
+                <template #cell="{ record }">
+                  <template v-if="record.scope_summary">
+                    <a-tooltip>
+                      <template #content>
+                        <div v-for="(item, idx) in record.scope_summary.top || []" :key="idx">
+                          {{ item.customer_name || '未知客户' }} / {{ item.product_version }} · {{ versionStateText(item.state) }}
+                        </div>
+                      </template>
+                      <span>{{ record.scope_summary.customer_count }} 客户 / {{ record.scope_summary.version_count }} 版本</span>
+                    </a-tooltip>
+                    <a-tag v-if="record.scope_summary.inherited" color="orange" size="small" style="margin-left: 4px" title="客户升级后尚未在新版本观测到复现">
+                      继承 {{ record.scope_summary.inherited }}
+                    </a-tag>
+                    <a-tag v-if="record.scope_summary.not_observed" color="green" size="small" style="margin-left: 4px" title="有足够成功样本且未命中，不等于人工确认已修复">
+                      未命中 {{ record.scope_summary.not_observed }}
+                    </a-tag>
+                  </template>
+                  <span v-else class="muted">--</span>
+                </template>
+              </a-table-column>
               <a-table-column title="维度" data-index="dimension_value" :width="150" :filterable="filterableOf('dimension_value')">
                 <template #cell="{ record }">
                   <span>{{ dimensionTypeText(record.dimension_type) }} / {{ record.dimension_value }}</span>
@@ -301,28 +323,6 @@
               <a-table-column title="应用" data-index="app_number" :width="90" :filterable="filterableOf('app_number')">
                 <template #cell="{ record }">
                   {{ record.app_number || '--' }}
-                </template>
-              </a-table-column>
-              <!-- 客户×版本摘要：一条台账可能跨多个客户/版本，列表只给汇总；详情展开每日事实 -->
-              <a-table-column title="客户 / 版本" :width="170">
-                <template #cell="{ record }">
-                  <template v-if="record.scope_summary">
-                    <a-tooltip>
-                      <template #content>
-                        <div v-for="(item, idx) in record.scope_summary.top || []" :key="idx">
-                          {{ item.customer_name || '未知客户' }} / {{ item.product_version }} · {{ versionStateText(item.state) }}
-                        </div>
-                      </template>
-                      <span>{{ record.scope_summary.customer_count }} 客户 / {{ record.scope_summary.version_count }} 版本</span>
-                    </a-tooltip>
-                    <a-tag v-if="record.scope_summary.inherited" color="orange" size="small" style="margin-left: 4px" title="客户升级后尚未在新版本观测到复现">
-                      继承 {{ record.scope_summary.inherited }}
-                    </a-tag>
-                    <a-tag v-if="record.scope_summary.not_observed" color="green" size="small" style="margin-left: 4px" title="有足够成功样本且未命中，不等于人工确认已修复">
-                      未命中 {{ record.scope_summary.not_observed }}
-                    </a-tag>
-                  </template>
-                  <span v-else class="muted">--</span>
                 </template>
               </a-table-column>
               <a-table-column title="产品线" data-index="product_line" :width="80" ellipsis tooltip :filterable="enumFilterable(productLineOptions, searchForm.product_line)" />

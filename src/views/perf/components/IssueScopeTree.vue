@@ -57,11 +57,8 @@ const mode = ref<ScopeMode>('menu')
 const leafLevel = computed(() => {
   if (!isPattern.value)
     return 'form'
-  if (mode.value === 'customer')
-    return 'version'
-  if (mode.value === 'version')
-    return 'customer'
-  // 客户/表单、版本/表单：客户或版本下懒加载云→应用→表单，表单下再懒加载按钮
+  // 客户/版本、版本/客户的「客户×版本」节点也继续展开云→应用→表单→按钮；
+  // 客户/表单、版本/表单直接跳过另一维，同样落到按钮级。
   return 'control'
 })
 
@@ -225,8 +222,9 @@ async function reloadTree(resetSelection: boolean, emitReset = true) {
 /** 懒加载：应用展开出表单；台账的表单再展开出按钮。 */
 async function fetchChildren(node: any): Promise<any[] | null> {
   const customerFormMode = mode.value === 'customer_form' || mode.value === 'version_form'
-  // 客户/版本节点下展开「云 → 应用 → 表单」子树；表单归属来自 meta 实体表
-  if (customerFormMode && (node.level === 'customer' || node.level === 'version')) {
+  // 「客户×版本」叶子节点继续展开云→应用→表单；客户/表单、版本/表单则从客户或版本直接展开
+  const pairLeaf = (mode.value === 'customer' && node.level === 'version') || (mode.value === 'version' && node.level === 'customer')
+  if ((customerFormMode || pairLeaf) && (node.level === 'customer' || node.level === 'version')) {
     drillPayload.value = {
       product_line: productLine.value,
       ...props.filters,
