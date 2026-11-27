@@ -80,8 +80,8 @@ const credentialModeOptions = computed(() => form.value.cli_kind === 'lingeebuil
 const isLingeeForm = computed(() => form.value.cli_kind === 'lingeebuild')
 const stateDirLabel = computed(() => isLingeeForm.value ? 'LINGEE_BUILD_DIR（登录态数据根）' : '状态目录（state_dir / --config-dir）')
 const stateDirPlaceholder = computed(() => isLingeeForm.value
-  ? '如：/data/ai-accounts/lingee-alice；目录内含 .lingeebuild 数据'
-  : '如：/data/ai-accounts/qoder-alice；留空使用进程默认 ~/.qoder（不推荐）')
+  ? '留空自动：ai_account_root/<账号编码>（如 /data/nfs/ai-accounts/lingee-alice）'
+  : '留空自动：ai_account_root/<账号编码>；也可手工指定 --config-dir 目录')
 
 function onCliKindChange(value: unknown) {
   const kind = typeof value === 'string' && value ? value : 'qoder'
@@ -255,16 +255,44 @@ function statusColor(status: string) {
   return 'gray'
 }
 
+function formatBytes(value: number | null | undefined) {
+  if (!value || value <= 0)
+    return '-'
+  if (value < 1024)
+    return `${value} B`
+  if (value < 1024 * 1024)
+    return `${(value / 1024).toFixed(1)} KB`
+  return `${(value / 1024 / 1024).toFixed(1)} MB`
+}
+
+function handleClearLoginState(record: AiCliAccount) {
+  Modal.confirm({
+    title: '清除登录态',
+    content: `确认清除账号 ${record.account_code} 的登录态？只删除登录鉴权文件，账号和技能保留；清除后需重新上传/登录。`,
+    okText: '清除',
+    okButtonProps: { status: 'danger' },
+    onOk: async () => {
+      const { data, execute, error } = useDelete(ApiAiAccount.clearLoginState, { id: record.id })
+      await execute()
+      if (error.value || data.value === ErrorFlag)
+        return
+      Message.success('登录态已清除')
+      fetchList()
+    },
+  })
+}
+
 const columns = withTableDefaults([
   { title: '账号编码', dataIndex: 'account_code', width: 150 },
   { title: '名称', dataIndex: 'account_name', width: 130 },
   { title: 'CLI', dataIndex: 'cli_kind', width: 70 },
   { title: '认证', dataIndex: 'credential_mode', width: 80 },
   { title: '状态目录', dataIndex: 'state_dir', width: 220 },
+  { title: '登录态', dataIndex: 'login_state_present', width: 170, slotName: 'login_state' },
   { title: '归属/部门', dataIndex: 'owner_user_id', width: 130, slotName: 'owner' },
   { title: '状态', dataIndex: 'status', width: 90, slotName: 'status' },
   { title: '最近探活', dataIndex: 'last_health_at', width: 170, slotName: 'health' },
-  { title: '操作', dataIndex: 'operations', slotName: 'operations', width: 300, fixed: 'right' as const },
+  { title: '操作', dataIndex: 'operations', slotName: 'operations', width: 360, fixed: 'right' as const },
 ])
 
 const tableWrap = ref<HTMLElement>()
@@ -346,6 +374,16 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
             </span>
             <span v-else>-</span>
           </template>
+          <template #login_state="{ record }">
+            <span v-if="record.login_state_present">
+              <a-tag color="green">已就绪</a-tag>
+              {{ formatBytes(record.login_state_size) }}
+              <div class="login-state-time">{{ record.login_state_updated_at || '' }}</div>
+            </span>
+            <a-tag v-else color="gray">
+              未上传
+            </a-tag>
+          </template>
           <template #operations="{ record }">
             <a-space>
               <a-button size="small" :loading="healthCheckingId === record.id" @click="handleHealthCheck(record)">
@@ -357,7 +395,15 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
                 :loading="uploadingId === record.id"
                 @click="triggerUpload(record)"
               >
-                上传登录态
+                {{ record.login_state_present ? '更新登录态' : '上传登录态' }}
+              </a-button>
+              <a-button
+                v-if="record.cli_kind === 'lingeebuild' && record.login_state_present"
+                size="small"
+                status="warning"
+                @click="handleClearLoginState(record)"
+              >
+                清除登录态
               </a-button>
               <a-button size="small" @click="handleEdit(record)">
                 编辑
@@ -416,7 +462,7 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
         <a-form-item :label="stateDirLabel">
           <a-input v-model="form.state_dir" :placeholder="stateDirPlaceholder" />
           <template #extra>
-            {{ isLingeeForm ? '灵基的数据根：登录态、DB、日志、技能都会落在该目录；服务账号需可读写。' : '建议每账号一个目录，隔离会话/技能/缓存。目录需服务运行账号可读写。' }}
+            {{ isLingeeForm ? '灵基的数据根：登录态、DB、日志、技能都会落在该目录；留空自动使用配置的 ai_account_root/<账号编码>。' : '建议每账号一个目录，隔离会话/技能/缓存；留空自动使用配置的 ai_account_root/<账号编码>。' }}
           </template>
         </a-form-item>
         <a-form-item v-if="form.credential_mode === 'pat'" label="PAT">
@@ -476,4 +522,5 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
 <style scoped>
 .ai-account-manage { padding: 0; }
 code { padding: 0 4px; background: var(--color-fill-2); border-radius: 2px; }
+.login-state-time { color: var(--color-text-3); font-size: 11px; }
 </style>

@@ -30,6 +30,7 @@ export enum ApiAiAccount {
   delete = '/ai/account/delete',
   healthCheck = '/ai/account/health_check',
   uploadLoginState = '/ai/account/upload_login_state',
+  clearLoginState = '/ai/account/clear_login_state',
 }
 
 export interface AiCliAccount {
@@ -51,6 +52,10 @@ export interface AiCliAccount {
   create_by: string | null
   created_at: string | null
   updated_at: string | null
+  /** 登录态元数据（只读，不提供下载） */
+  login_state_present: boolean
+  login_state_size: number | null
+  login_state_updated_at: string | null
 }
 
 export interface AiCliAccountOption {

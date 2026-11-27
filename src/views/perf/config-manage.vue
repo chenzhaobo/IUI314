@@ -7,7 +7,7 @@ import { ApiPerfConfig } from '@/api/apis'
 defineOptions({ name: 'config-manage' })
 
 // ── 配置项校验 ──────────────────────────────────
-const PATH_CONFIG_KEYS = ['jmeter_work_dir', 'jmeter_script_dir', 'jmeter_home_dir', 'report_base_dir']
+const PATH_CONFIG_KEYS = ['jmeter_work_dir', 'jmeter_script_dir', 'jmeter_home_dir', 'report_base_dir', 'ai_account_root']
 
 /**
  * 静态扫描 AI 确认的数值型配置：范围与输入提示。
