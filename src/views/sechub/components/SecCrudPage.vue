@@ -24,6 +24,8 @@ const props = withDefaults(
     extraActions?: boolean
     modalWidth?: number
     onEditOpen?: (record: any) => void | Promise<void>
+    /** 编辑前把列表行转换成表单值（如把文本 label 回填成字典 ID） */
+    transformRecord?: (record: any) => Record<string, any>
     afterSubmit?: (formData: Record<string, any>, isEdit: boolean) => boolean | void | Promise<boolean | void>
   }>(),
   {
@@ -116,7 +118,7 @@ function handleAdd() {
 async function handleEdit(record: any) {
   isEdit.value = true
   modalTitle.value = `编辑${props.title}`
-  formData.value = { ...record }
+  formData.value = props.transformRecord ? props.transformRecord(record) : { ...record }
   modalVisible.value = true
   if (props.onEditOpen)
     await props.onEditOpen(record)

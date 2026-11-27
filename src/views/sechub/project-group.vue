@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Message } from '@arco-design/web-vue'
 import SecCrudPage from './components/SecCrudPage.vue'
 import { getAction, useGet, postAction, putAction, withTableDefaults } from '@/hooks'
@@ -7,12 +7,24 @@ import { ApiSecProjectGroup, ApiSysDictData } from '@/api/apis'
 
 defineOptions({ name: 'project-group' })
 
-// ── 数据字典：产品领域 / 业务领域 ──────────────────────
+const crudKey = ref(0)
+
+// ── 数据字典：产品线 / 产品领域 / 业务领域 ──────────────────────
+const { data: lineDict } = useGet<any>(ApiSysDictData.getByType, { dict_type: 'perf_product_line' }, { immediate: true })
 const { data: domainDict } = useGet<any>(ApiSysDictData.getByType, { dict_type: 'sec_pg_product_domain' }, { immediate: true })
 const { data: areaDict } = useGet<any>(ApiSysDictData.getByType, { dict_type: 'sec_pg_business_area' }, { immediate: true })
 
-const domainOptions = computed(() => (Array.isArray(domainDict.value) ? domainDict.value : []).map((d: any) => ({ label: d.dict_label, value: d.dict_value })))
-const areaOptions = computed(() => (Array.isArray(areaDict.value) ? areaDict.value : []).map((d: any) => ({ label: d.dict_label, value: d.dict_value })))
+const toDictOptions = (data: unknown) => (Array.isArray(data) ? data : []).map((d: any) => ({ label: d.dict_label, value: d.dict_data_id }))
+const lineOptions = computed(() => toDictOptions(lineDict.value))
+const domainOptions = computed(() => toDictOptions(domainDict.value))
+const areaOptions = computed(() => toDictOptions(areaDict.value))
+const starLineId = computed(() => (Array.isArray(lineDict.value) ? lineDict.value : []).find((d: any) => d.dict_value === '星瀚')?.dict_data_id || '')
+
+// 字典异步返回后重挂 CRUD 页，让筛选默认值（星瀚字典 ID）生效。
+watch(lineDict, (value) => {
+  if (Array.isArray(value) && value.length)
+    crudKey.value++
+}, { once: true })
 
 // ── 项目组人员分录 ──────────────────────────────────
 interface MemberRow {
@@ -120,38 +132,33 @@ async function saveMembersAfterProjectSubmit(formData: Record<string, any>, isEd
   return Boolean(res)
 }
 
-const productLineOptions = [
-  { label: '星瀚', value: '星瀚' },
-  { label: '星空', value: '星空' },
-]
-
 const columns = withTableDefaults([
   { title: '名称', dataIndex: 'name', width: 160 },
   { title: '代码', dataIndex: 'code', width: 120 },
-  { title: '产品线', dataIndex: 'product_line', width: 80 },
-  { title: '产品领域', dataIndex: 'product_group_name', width: 120 },
+  { title: '产品线', dataIndex: 'product_line_label', width: 80 },
+  { title: '产品领域', dataIndex: 'product_domain_label', width: 120 },
   { title: 'Scrum团队', dataIndex: 'scrum_team_name', width: 120 },
   { title: '云名称', dataIndex: 'cloud_name', width: 100 },
-  { title: '业务领域', dataIndex: 'business_area', width: 100 },
+  { title: '业务领域', dataIndex: 'business_area_label', width: 100 },
   { title: '排序', dataIndex: 'order_num', width: 60 },
   { title: '状态', dataIndex: 'status', width: 60 },
   { title: '操作', dataIndex: 'operations', slotName: 'operations', width: 120, fixed: 'right' as const },
 ])
 
 const filters = computed(() => [
-  { label: '产品线', field: 'product_line', type: 'select' as const, options: productLineOptions, placeholder: '选择产品线', default: '星瀚' },
-  { label: '产品领域', field: 'product_group_name', type: 'select' as const, options: domainOptions.value, placeholder: '选择产品领域' },
-  { label: '业务领域', field: 'business_area', type: 'select' as const, options: areaOptions.value, placeholder: '选择业务领域' },
+  { label: '产品线', field: 'product_line_id', type: 'select' as const, options: lineOptions.value, placeholder: '选择产品线', default: starLineId.value },
+  { label: '产品领域', field: 'product_domain_id', type: 'select' as const, options: domainOptions.value, placeholder: '选择产品领域' },
+  { label: '业务领域', field: 'business_area_id', type: 'select' as const, options: areaOptions.value, placeholder: '选择业务领域' },
 ])
 
 const fields = computed(() => [
   { label: '名称', field: 'name', required: true },
   { label: '代码', field: 'code', required: true },
-  { label: '产品线', field: 'product_line', type: 'select' as const, options: productLineOptions },
-  { label: '产品领域', field: 'product_group_name', type: 'select' as const, options: domainOptions.value },
+  { label: '产品线', field: 'product_line_id', type: 'select' as const, options: lineOptions.value },
+  { label: '产品领域', field: 'product_domain_id', type: 'select' as const, options: domainOptions.value },
   { label: 'Scrum团队', field: 'scrum_team_name' },
   { label: '云名称', field: 'cloud_name' },
-  { label: '业务领域', field: 'business_area', type: 'select' as const, options: areaOptions.value },
+  { label: '业务领域', field: 'business_area_id', type: 'select' as const, options: areaOptions.value },
   { label: '云之家群ID', field: 'yzj_group_id' },
   { label: '联系邮箱', field: 'contact_emails', span: 24 },
   { label: '排序', field: 'order_num', type: 'number' as const },
@@ -159,12 +166,24 @@ const fields = computed(() => [
   { label: '备注', field: 'remark', type: 'textarea' as const, span: 24 },
 ])
 
+// 老数据没有 ID 时，用记录里的文本 label 反查当前字典 ID，保证编辑框能回显；
+// 找不到匹配项时保留文本字段，交给后端按文本兼容解析。
+function normalizeEditRecord(record: Record<string, any>) {
+  const next = { ...record }
+  if (!next.product_line_id)
+    next.product_line_id = lineOptions.value.find(option => option.label === record.product_line)?.value || ''
+  if (!next.product_domain_id)
+    next.product_domain_id = domainOptions.value.find(option => option.label === (record.product_domain_label || record.product_group_name))?.value || ''
+  if (!next.business_area_id)
+    next.business_area_id = areaOptions.value.find(option => option.label === (record.business_area_label || record.business_area))?.value || ''
+  return next
+}
+
 // ── 批量导入 ──────────────────────────────────────
 const importVisible = ref(false)
 const importLoading = ref(false)
 const importResult = ref<any>(null)
 const importResultVisible = ref(false)
-const crudKey = ref(0)
 const importFile = ref<File | null>(null)
 
 const TEMPLATE_HEADERS = ['编码', '名称', '产品线', '产品领域', 'Scrum团队', '云名称', '业务领域', '云之家群ID', '联系邮箱', '排序', '状态', '备注']
@@ -266,6 +285,7 @@ async function handleImportSubmit() {
       :filters="filters"
       :modal-width="960"
       :on-edit-open="loadMembersForEdit"
+      :transform-record="normalizeEditRecord"
       :after-submit="saveMembersAfterProjectSubmit"
       id-field="id"
       name-field="name"
