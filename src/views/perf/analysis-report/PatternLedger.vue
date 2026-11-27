@@ -13,12 +13,36 @@
             </a-option>
           </a-select>
         </a-col>
-        <a-col :span="3">
-          <!-- 客户过滤读客户×版本事实表（tenant_code 优先，名称兜底）；左树客户节点会自动带入 -->
-          <a-input v-model="searchForm.customer_key" placeholder="客户编码/名称" allow-clear @press-enter="handleSearch" />
+        <a-col :span="4">
+          <!-- 客户过滤读客户×版本事实表；选项与达标率看板同一接口（customer_name） -->
+          <a-select
+            v-model="customer"
+            placeholder="客户（可多选）"
+            multiple
+            :max-tag-count="2"
+            allow-clear
+            allow-search
+            :loading="customerLoading"
+            @search="searchCustomerOptions"
+            @change="handleCustomerFilterChange"
+          >
+            <a-option v-for="o in customerSelectOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
+          </a-select>
         </a-col>
         <a-col :span="3">
-          <a-input v-model="searchForm.product_version" placeholder="产品版本" allow-clear @press-enter="handleSearch" />
+          <a-select
+            v-model="productVersion"
+            placeholder="产品版本（可多选）"
+            multiple
+            :max-tag-count="2"
+            allow-clear
+            allow-search
+            :loading="versionLoading"
+            @search="searchProductVersionOptions"
+            @change="handleVersionFilterChange"
+          >
+            <a-option v-for="o in productVersionSelectOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
+          </a-select>
         </a-col>
         <a-col :span="3">
           <a-select v-model="searchForm.version_state" placeholder="版本状态" allow-clear>
@@ -38,6 +62,7 @@
             placeholder="项目组"
             allow-clear
             allow-search
+            @change="handleTopScopeFilterChange('project_group_code')"
           >
             <a-option v-for="g in groupOptions" :key="g.value" :value="g.value">
               {{ g.label }}
@@ -50,6 +75,7 @@
             placeholder="业务领域"
             allow-clear
             allow-search
+            @change="handleTopScopeFilterChange('business_area')"
           >
             <a-option v-for="a in areaOptions" :key="a" :value="a">{{ a }}</a-option>
           </a-select>
@@ -201,7 +227,7 @@
       -->
       <div ref="layoutRow" class="scope-layout" :style="{ height: layoutRowH + 'px' }">
         <aside class="scope-panel">
-          <IssueScopeTree :key="scopeTreeKey" :filters="scopeCountFilters" :initial-scope="routeScope" source="pattern" @change="handleScopeChange" />
+          <IssueScopeTree :key="scopeTreeKey" :filters="treeFilters" :initial-scope="routeScope" source="pattern" @change="handleScopeChange" />
         </aside>
         <div class="scope-content">
           <!-- 状态统计 -->
@@ -892,6 +918,7 @@ import PatternLineage from '@/views/perf/components/PatternLineage.vue'
 import PatternReanalysis from '@/views/perf/components/PatternReanalysis.vue'
 import { useReportMdDownload } from '@/views/perf/composables/useReportMdDownload'
 import { useRouteScope } from '@/views/perf/composables/useRouteScope'
+import { useCustomerVersionOptions } from '@/views/perf/composables/useCustomerVersionOptions'
 
 defineOptions({ name: 'pattern-ledger' })
 
@@ -936,6 +963,35 @@ const searchForm = reactive({
   sort_order: '',
 })
 
+// 客户/版本下拉与达标率看板共用同一套远程搜索与级联。
+const {
+  customer,
+  productVersion,
+  customerOptions,
+  productVersionOptions,
+  customerLoading,
+  versionLoading,
+  onCustomerFilterChange,
+  onVersionFilterChange,
+  searchCustomerOptions,
+  searchProductVersionOptions,
+  reloadOptions: reloadCustomerVersionOptions,
+  reset: resetCustomerVersion,
+} = useCustomerVersionOptions(computed(() => searchForm.product_line))
+
+function splitCsv(value: string | null | undefined): string[] {
+  return [...new Set(String(value || '').split(',').map(item => item.trim()).filter(Boolean))]
+}
+
+function mergeSelectedOptions(options: Array<{ code: string, name: string }>, selected: string[]): Array<{ code: string, name: string }> {
+  const present = new Set(options.map(option => option.code))
+  const extra = selected.filter(value => value && !present.has(value)).map(value => ({ code: value, name: value }))
+  return extra.length ? [...options, ...extra] : options
+}
+
+const customerSelectOptions = computed(() => mergeSelectedOptions(customerOptions.value, customer.value))
+const productVersionSelectOptions = computed(() => mergeSelectedOptions(productVersionOptions.value, productVersion.value))
+
 // 表头列过滤：服务端分页下必须交后端，前端筛只会筛当前页（用户搜第 3 页的记录会搜不到）。
 const columnFilters = reactive<Record<string, ColumnFilterState>>({
   pattern_no: emptyFilter('text'),
@@ -975,6 +1031,7 @@ function enumFilterable(options: Array<{ label: string, value: string }>, value:
 }
 function onColumnFilterChange() {
   pageNum.value = 1
+  applyTreeFilters()
   fetchData()
 }
 function onEnumFilterChange(dataIndex: string, filteredValues: string[]) {
@@ -988,11 +1045,71 @@ function onEnumFilterChange(dataIndex: string, filteredValues: string[]) {
   else if (dataIndex === 'product_line')
     searchForm.product_line = value
   pageNum.value = 1
+  applyTreeFilters()
   fetchData()
 }
 function resetColumnFilters() {
   for (const key of Object.keys(columnFilters))
     columnFilters[key] = emptyFilter(columnFilters[key].kind)
+}
+
+// 顶部查询条件与树选中范围分开：
+// - treeFilters 只在「查询」/列头筛选时更新，树节点点击不会把它自己过滤塌；
+// - treeScopeKeys 记录树节点写入的字段，这些字段不参与 treeFilters。
+const treeScopeKeys = ref<string[]>([])
+const treeFilters = ref<Record<string, unknown>>({})
+const TREE_SCOPE_FIELDS = ['project_group_code', 'cloud_number', 'business_area', 'product_domain', 'app_number', 'form_id', 'control_name', 'customer_key', 'customer_name', 'product_version'] as const
+
+function markTreeScope(scope: object) {
+  const keys: string[] = []
+  for (const [key, value] of Object.entries(scope)) {
+    if (key !== 'product_line' && typeof value === 'string' && value.trim())
+      keys.push(key)
+  }
+  treeScopeKeys.value = [...new Set([...treeScopeKeys.value, ...keys])]
+}
+function releaseTreeScope(...keys: string[]) {
+  treeScopeKeys.value = treeScopeKeys.value.filter(key => !keys.includes(key))
+}
+function clearTreeScopeExcept(keep: string[] = []) {
+  const owned = new Set(treeScopeKeys.value)
+  for (const key of TREE_SCOPE_FIELDS) {
+    if (keep.includes(key))
+      continue
+    // 只清树节点写入的字段；顶部查询条件本身要保留
+    if (owned.has(key))
+      (searchForm as Record<string, string>)[key] = ''
+  }
+  // 树选中范围的云/应用/表单/按钮无论是否带标记都清掉，避免与新条件混用
+  for (const key of ['cloud_number', 'app_number', 'form_id', 'control_name']) {
+    if (!keep.includes(key))
+      (searchForm as Record<string, string>)[key] = ''
+  }
+  treeScopeKeys.value = treeScopeKeys.value.filter(key => keep.includes(key))
+}
+function buildTreeFilters() {
+  const owned = new Set(treeScopeKeys.value)
+  const ownedCustomer = owned.has('customer_key') || owned.has('customer_name')
+  return {
+    keyword: searchForm.keyword,
+    dimension_type: searchForm.dimension_type,
+    dimension_value: searchForm.dimension_value,
+    attribution_tag: searchForm.attribution_tag,
+    regression_type: searchForm.regression_type,
+    status: searchForm.status,
+    report_status: searchForm.report_status,
+    is_custom: searchForm.is_custom,
+    version_state: searchForm.version_state,
+    customer_key: ownedCustomer ? '' : searchForm.customer_key,
+    customer_name: ownedCustomer ? '' : searchForm.customer_name,
+    product_version: owned.has('product_version') ? '' : searchForm.product_version,
+    project_group_code: owned.has('project_group_code') ? '' : searchForm.project_group_code,
+    business_area: owned.has('business_area') ? '' : searchForm.business_area,
+    filters: activeColumnFilters.value,
+  }
+}
+function applyTreeFilters() {
+  treeFilters.value = buildTreeFilters()
 }
 
 // 从达标率看板「联查问题」带入的范围：右表先按它过滤，左树挂载后定位到对应节点
@@ -1002,25 +1119,36 @@ const clearedScope = {
 }
 const { initialScope: routeScope } = useRouteScope('pattern-ledger', (scope) => {
   Object.assign(searchForm, clearedScope, scope)
+  markTreeScope(scope)
+  treeFilters.value = buildTreeFilters()
   scopeTreeKey.value += 1
 })
-if (routeScope.value)
+if (routeScope.value) {
   Object.assign(searchForm, routeScope.value)
+  markTreeScope(routeScope.value)
+}
+customer.value = splitCsv(searchForm.customer_name || searchForm.customer_key)
+productVersion.value = splitCsv(searchForm.product_version)
+if (routeScope.value && (customer.value.length || productVersion.value.length))
+  reloadCustomerVersionOptions()
+treeFilters.value = buildTreeFilters()
+
+// 树节点写回 searchForm 时同步下拉展示；用户改下拉时先只改 refs，查询时再落 searchForm
+watch(() => [searchForm.customer_key, searchForm.customer_name], () => {
+  const next = splitCsv(searchForm.customer_name || searchForm.customer_key)
+  if (next.join(',') !== customer.value.join(','))
+    customer.value = next
+})
+watch(() => searchForm.product_version, (value) => {
+  const next = splitCsv(value)
+  if (next.join(',') !== productVersion.value.join(','))
+    productVersion.value = next
+})
 
 // ── 多选与批量操作 ──────────────────────────────────────
 const selectedKeys = ref<string[]>([])
 const rowSelection = { type: 'checkbox' as const, showCheckedAll: true }
 
-const scopeCountFilters = computed(() => ({
-  keyword: searchForm.keyword,
-  dimension_type: searchForm.dimension_type,
-  dimension_value: searchForm.dimension_value,
-  attribution_tag: searchForm.attribution_tag,
-  regression_type: searchForm.regression_type,
-  status: searchForm.status,
-  is_custom: searchForm.is_custom,
-  filters: activeColumnFilters.value,
-}))
 const drawerVisible = ref(false)
 const currentRecord = ref<any>(null)
 // 详情里的客户×版本事实：版本汇总是主视图，日粒度事实用于追溯
@@ -1856,6 +1984,7 @@ function handleCustomMarkBatch(key: string) {
 }
 
 const handleExport = async () => {
+  syncCustomerVersionToSearchForm()
   const params = new URLSearchParams()
   Object.entries(searchForm).forEach(([key, value]) => { if (value) params.set(key, String(value)) })
   if (activeColumnFilters.value)
@@ -2056,29 +2185,47 @@ const handleScopeChange = (scope: {
     appQuery.value = { product_line: scope.product_line }
     void fetchApps()
   }
-  Object.assign(searchForm, {
-    project_group_code: '',
-    cloud_number: '',
-    business_area: '',
-    product_domain: '',
-    app_number: '',
-    form_id: '',
-    control_name: '',
-    customer_key: '',
-    customer_name: '',
-    product_version: '',
-    ...scope,
-  })
+  // 只清树拥有的范围字段，保留顶部查询条件（关键词/状态/客户筛选等）；
+  // 否则筛选后树回退「全部」会把刚设的查询条件一起清掉。
+  clearTreeScopeExcept([])
+  Object.assign(searchForm, scope)
+  markTreeScope(scope)
   pageNum.value = 1
   fetchData()
 }
+function syncCustomerVersionToSearchForm() {
+  const owned = new Set(treeScopeKeys.value)
+  const ownedCustomer = owned.has('customer_key') || owned.has('customer_name')
+  if (!ownedCustomer) {
+    searchForm.customer_key = ''
+    searchForm.customer_name = customer.value.join(',')
+  }
+  if (!owned.has('product_version'))
+    searchForm.product_version = productVersion.value.join(',')
+}
 const handleSearch = () => {
+  syncCustomerVersionToSearchForm()
   pageNum.value = 1
   // 刷新查询条件后，旧勾选可能已不在结果集里，直接清空 ——
   // 否则批量操作会把看不见的旧行也带上（工具栏计数与实际提交集合同源）。
   selectedKeys.value = []
   selectedRowsById.value = new Map()
+  applyTreeFilters()
   fetchData()
+}
+const handleTopScopeFilterChange = (key: 'project_group_code' | 'business_area') => {
+  clearTreeScopeExcept([key])
+  releaseTreeScope(key)
+}
+const handleCustomerFilterChange = () => {
+  onCustomerFilterChange()
+  clearTreeScopeExcept([])
+  releaseTreeScope('customer_key', 'customer_name', 'product_version')
+}
+const handleVersionFilterChange = () => {
+  onVersionFilterChange()
+  clearTreeScopeExcept(['product_version'])
+  releaseTreeScope('product_version')
 }
 // 顶部产品线切换：右表、应用下拉、左树必须同一条线
 const handleProductLineFilterChange = () => {
@@ -2086,6 +2233,9 @@ const handleProductLineFilterChange = () => {
   searchForm.product_line = line
   appQuery.value = { product_line: line }
   void fetchApps()
+  resetCustomerVersion()
+  reloadCustomerVersionOptions()
+  treeScopeKeys.value = []
   // 左树的 initialScope 只在挂载时读取一次，换产品线必须重挂
   routeScope.value = { product_line: line }
   scopeTreeKey.value += 1
@@ -2110,6 +2260,9 @@ const handleReset = () => {
     is_custom: '',
   })
   resetColumnFilters()
+  resetCustomerVersion()
+  reloadCustomerVersionOptions()
+  treeScopeKeys.value = []
   // 重置后左树回到「全部」，不再定位到看板带入的范围
   routeScope.value = null
   scopeTreeKey.value += 1

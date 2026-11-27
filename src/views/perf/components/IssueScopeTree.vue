@@ -398,16 +398,16 @@ const displayTree = computed(() => {
 
 const treeRenderKey = computed(() => `${productLine.value}:${mode.value}:${expandNonce.value}`)
 
-// 右表筛选变化会重载整棵树（后端每次要跑一次月度达标率聚合），加个防抖
+// 右表筛选变化会重载整棵树（后端每次要跑一次月度达标率聚合），加个防抖。
+// 用序列化后的值做 watch：筛选对象引用变了但内容没变时不重载。
 let reloadTimer: ReturnType<typeof setTimeout> | null = null
 watch(
-  () => props.filters,
+  () => JSON.stringify(props.filters ?? {}),
   () => {
     if (reloadTimer)
       clearTimeout(reloadTimer)
     reloadTimer = setTimeout(() => void reloadTree(false), 300)
   },
-  { deep: true },
 )
 
 onMounted(async () => {
