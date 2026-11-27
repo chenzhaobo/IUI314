@@ -52,18 +52,23 @@ useFilterPersistence('sechub-defect', { columnFilters })
 interface ServerFilter { field: string, op: string, value?: string }
 const SOURCE_OPTIONS = [
   { label: '全部来源', value: '' },
+  { label: '自动草稿（Agent/静态扫描）', value: 'auto' },
   { label: '接口自动化（Agent）', value: 'api_agent_trial' },
   { label: '内部发现（API静态扫描）', value: 'custom_api_scan' },
   { label: '安全扫描 Finding', value: 'security_finding' },
 ]
-const sourceFilter = ref('')
+const sourceFilter = ref('auto')
 function buildFilters(): string | undefined {
   const base = toServerFilters(columnFilters.value)
   const arr: ServerFilter[] = base ? JSON.parse(base) as ServerFilter[] : []
-  if (sourceFilter.value)
+  if (sourceFilter.value === 'auto')
+    arr.push({ field: 'defect_source', op: 'in', value: 'api_agent_trial,custom_api_scan' })
+  else if (sourceFilter.value)
     arr.push({ field: 'defect_source', op: 'eq', value: sourceFilter.value })
   return arr.length ? JSON.stringify(arr) : undefined
 }
+// 默认只看「自动草稿」（Agent/静态扫描自动生成），与"只保留缺陷草稿"一致
+queryParams.value.filters = buildFilters()
 function onSourceChange() {
   queryParams.value.filters = buildFilters()
   queryParams.value.page_num = 1
