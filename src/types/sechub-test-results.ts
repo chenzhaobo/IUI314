@@ -73,6 +73,10 @@ export interface ApiResultQuery {
   test_type?: string
   verdict?: string
   keyword?: string
+  /** 排序字段：last_tested_at(默认)|api_path|app_number|test_status|open_defect_cnt */
+  sort_by?: string
+  /** asc | desc（缺省 desc） */
+  sort_order?: 'asc' | 'desc'
   page_num?: number
   page_size?: number
 }

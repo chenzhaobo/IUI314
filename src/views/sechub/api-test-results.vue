@@ -54,6 +54,8 @@ const {
   handleTreeSelect,
   handleSearch,
   handleReset,
+  sortValue,
+  setSort,
   handlePageChange,
   handlePageSizeChange,
   applyStatusCard,
@@ -139,6 +141,28 @@ onMounted(() => {
                 @press-enter="handleSearch"
                 @clear="handleSearch"
               />
+            </div>
+            <div class="f-mid">
+              <a-select :model-value="sortValue" placeholder="排序" @change="(v: unknown) => setSort(String(v))">
+                <a-option value="last_tested_at:desc">
+                  最近测试 ↓（默认）
+                </a-option>
+                <a-option value="last_tested_at:asc">
+                  最近测试 ↑
+                </a-option>
+                <a-option value="open_defect_cnt:desc">
+                  缺陷数 ↓
+                </a-option>
+                <a-option value="api_path:asc">
+                  路径 A→Z
+                </a-option>
+                <a-option value="app_number:asc">
+                  应用 A→Z
+                </a-option>
+                <a-option value="test_status:asc">
+                  测试状态
+                </a-option>
+              </a-select>
             </div>
             <a-button type="primary" @click="handleSearch">
               查询

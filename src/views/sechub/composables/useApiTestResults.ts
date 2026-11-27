@@ -52,6 +52,9 @@ export function useApiTestResults() {
   })
   const pageNum = ref(1)
   const pageSize = ref(20)
+  const sortBy = ref('last_tested_at')
+  const sortOrder = ref<'asc' | 'desc'>('desc')
+  const sortValue = computed(() => `${sortBy.value}:${sortOrder.value}`)
   const loading = ref(false)
   const rows = ref<ApiResultRow[]>([])
   const summary = ref<ApiResultSummary | null>(null)
@@ -78,6 +81,8 @@ export function useApiTestResults() {
         test_type: filters.test_type || undefined,
         verdict: filters.verdict || undefined,
         keyword: filters.keyword.trim() || undefined,
+        sort_by: sortBy.value,
+        sort_order: sortOrder.value,
         page_num: pageNum.value,
         page_size: pageSize.value,
       })
@@ -102,6 +107,15 @@ export function useApiTestResults() {
   }
 
   function handleSearch() {
+    pageNum.value = 1
+    void load()
+  }
+
+  /** 排序切换：值形如 "last_tested_at:desc"，默认按最近测试倒序 */
+  function setSort(value: string) {
+    const [by, order] = value.split(':')
+    sortBy.value = by || 'last_tested_at'
+    sortOrder.value = order === 'asc' ? 'asc' : 'desc'
     pageNum.value = 1
     void load()
   }
@@ -195,6 +209,8 @@ export function useApiTestResults() {
     handleTreeSelect,
     handleSearch,
     handleReset,
+    sortValue,
+    setSort,
     handlePageChange,
     handlePageSizeChange,
     applyStatusCard,
