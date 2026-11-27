@@ -1,17 +1,45 @@
 <script setup lang="ts">
 import type { AgentCandidate, AgentCustomAuditOverview } from '@/types/api-agent'
-import { useRouter } from 'vue-router'
-import { formatTime } from '@/hooks'
+import type { TaskDetail } from '@/views/sechub/composables/customApiTaskTypes'
+import { MdPreview } from 'md-editor-v3'
+import { computed, ref } from 'vue'
+import { ApiSecCustomApiTask } from '@/api/sechubApis'
+import { formatTime, getAction } from '@/hooks'
 import { CUSTOM_AUDIT_HINT, customAuditStatusMeta } from '../apiAgentShared'
+import 'md-editor-v3/lib/style.css'
 
 defineProps<{
   overview?: AgentCustomAuditOverview | null
   candidates: AgentCandidate[]
 }>()
 
-const router = useRouter()
-function openReport(taskId: string) {
-  void router.push({ name: 'custom-api-test', query: { task_id: taskId } })
+// 内联报告弹窗：按 task_id 取任务详情与报告 md，关闭后可再次打开（不再依赖路由同址）
+const reportVisible = ref(false)
+const reportLoading = ref(false)
+const reportTaskId = ref('')
+const reportDetail = ref<TaskDetail | null>(null)
+
+const reportTask = computed(() => reportDetail.value?.task || null)
+const reportMd = computed(() => reportTask.value?.report_md || '')
+const counts = computed(() => {
+  const items = reportDetail.value?.items || []
+  const confirmed = items.filter(i => i.verdict === 'confirmed').length
+  const high = items.filter(i => i.verdict === 'confirmed' && i.severity === 'high').length
+  const excluded = items.filter(i => i.verdict === 'excluded').length
+  return { total: items.length, confirmed, high, excluded }
+})
+
+async function openReport(taskId: string) {
+  reportTaskId.value = taskId
+  reportDetail.value = null
+  reportVisible.value = true
+  reportLoading.value = true
+  try {
+    reportDetail.value = await getAction<TaskDetail>(ApiSecCustomApiTask.detail, { task_id: taskId })
+  }
+  finally {
+    reportLoading.value = false
+  }
 }
 </script>
 
@@ -55,9 +83,6 @@ function openReport(taskId: string) {
           <template #cell="{ record }">
             <a-button size="mini" type="text" status="success" @click="openReport(record.task_id)">
               查看报告
-              <template #icon>
-                <icon-link />
-              </template>
             </a-button>
           </template>
         </a-table-column>
@@ -93,10 +118,51 @@ function openReport(taskId: string) {
         </a-table-column>
       </template>
     </a-table>
+
+    <a-modal v-model:visible="reportVisible" :width="900" :footer="false" title="补审任务报告" unmount-on-close>
+      <a-spin :loading="reportLoading" style="display: block">
+        <a-descriptions v-if="reportTask" :column="4" size="small" bordered class="report-head">
+          <a-descriptions-item label="任务" :span="2">
+            {{ reportTask.name }}
+          </a-descriptions-item>
+          <a-descriptions-item label="状态">
+            {{ reportTask.status }}
+          </a-descriptions-item>
+          <a-descriptions-item label="API 数">
+            {{ reportTask.api_count }}
+          </a-descriptions-item>
+          <a-descriptions-item label="发现问题">
+            {{ counts.confirmed }}
+          </a-descriptions-item>
+          <a-descriptions-item label="确认高危">
+            {{ counts.high }}
+          </a-descriptions-item>
+          <a-descriptions-item label="已排除">
+            {{ counts.excluded }}
+          </a-descriptions-item>
+          <a-descriptions-item label="共扫描">
+            {{ counts.total }}
+          </a-descriptions-item>
+        </a-descriptions>
+        <a-alert v-if="reportTask?.error_message" type="error" class="report-head">
+          {{ reportTask.error_message }}
+        </a-alert>
+        <div v-if="reportMd" class="report-body">
+          <MdPreview :editor-id="`custom-audit-${reportTaskId}`" :model-value="reportMd" />
+        </div>
+        <a-empty v-else-if="!reportLoading" description="该任务暂无报告" />
+      </a-spin>
+    </a-modal>
   </div>
 </template>
 
 <style scoped>
 .hint-alert { margin-bottom: 12px; }
 .counts { margin-bottom: 4px; }
+.report-head { margin-bottom: 12px; }
+.report-body {
+  max-height: 60vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
 </style>

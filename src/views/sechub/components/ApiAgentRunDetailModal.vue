@@ -89,6 +89,8 @@ function close() {
             :dispatch="dispatch"
             :contexts="detail.contexts || []"
             :contexts-missing="detail.contexts_missing || []"
+            :run-id="runId"
+            @refresh="load"
           />
         </a-tab-pane>
         <a-tab-pane key="cases" title="用例">

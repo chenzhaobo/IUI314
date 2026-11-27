@@ -23,7 +23,7 @@ defineProps<{
     <a-divider orientation="left">
       评审 Findings
     </a-divider>
-    <a-table :data="findings" :pagination="false" row-key="id" size="small" :expandable="{ width: 36 }">
+    <a-table :data="findings" :pagination="false" row-key="id" size="small" :expandable="{ width: 36 }" :scroll="{ y: 360 }">
       <template #columns>
         <a-table-column title="类型" :width="120">
           <template #cell="{ record }">
@@ -84,7 +84,7 @@ defineProps<{
     <a-divider orientation="left">
       覆盖缺口
     </a-divider>
-    <a-table :data="coverageGaps" :pagination="false" size="small">
+    <a-table :data="coverageGaps" :pagination="false" size="small" :scroll="{ y: 300 }">
       <template #columns>
         <a-table-column title="API" data-index="api_path" ellipsis tooltip />
         <a-table-column title="风险" data-index="risk" :width="150" />

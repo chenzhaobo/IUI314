@@ -7,7 +7,7 @@
  */
 import type { ReleaseSuiteRun } from '@/types/sechub-release'
 import { Message, Modal } from '@arco-design/web-vue'
-import { h } from 'vue'
+import { h, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import CheckPlanPanel from './components/release/check/CheckPlanPanel.vue'
@@ -25,6 +25,7 @@ import { useReleaseCheck } from './composables/useReleaseCheck'
 defineOptions({ name: 'release-check' })
 
 const router = useRouter()
+const activeTab = ref('matrix')
 const {
   loading,
   scopeLoading,
@@ -151,53 +152,55 @@ function openGroupInDashboard(code: string) {
     </a-card>
 
     <a-card :bordered="false">
-      <ReleaseCheckMatrix
-        :groups="matrixGroups"
-        :iteration-id="matrixIterationId"
-        :loading="matrixLoading"
-        :product-line="productLine"
-        @retry="refresh"
-        @select-group="openGroupInDashboard"
-      />
-    </a-card>
-
-    <a-card :bordered="false">
-      <CheckPlanPanel
-        :checking="checking"
-        :loading="planLoading"
-        :plan="checkPlan"
-        :running="isRunning"
-        @execute="handleExecute"
-      />
-    </a-card>
-
-    <a-card :bordered="false">
-      <a-collapse :bordered="false" :default-active-key="['suite', 'runs']">
-        <a-collapse-item key="suite" header="套件信息">
-          <CheckSuitePanel
+      <a-tabs v-model:active-key="activeTab">
+        <a-tab-pane key="matrix" title="检查矩阵">
+          <ReleaseCheckMatrix
+            :groups="matrixGroups"
+            :iteration-id="matrixIterationId"
+            :loading="matrixLoading"
+            :product-line="productLine"
+            @retry="refresh"
+            @select-group="openGroupInDashboard"
+          />
+        </a-tab-pane>
+        <a-tab-pane key="plan" title="检查计划">
+          <CheckPlanPanel
+            :checking="checking"
+            :loading="planLoading"
+            :plan="checkPlan"
             :running="isRunning"
-            :suite="suite"
-            :suite-code="suiteCode"
+            @execute="handleExecute"
           />
-        </a-collapse-item>
-        <a-collapse-item key="runs" header="最近 5 次运行">
-          <CheckRunsTable
-            :loading="loading"
-            :review-starting="reviewStarting"
-            :reviews="reviews"
-            :runs="runs"
-            @review="handleReview"
-            @view="openScanRuns"
-          />
-        </a-collapse-item>
-        <a-collapse-item key="snapshot" header="最近快照">
-          <CheckSnapshotPanel
-            :generating="generating"
-            :snapshot="latestSnapshot"
-            @generate="handleGenerate"
-          />
-        </a-collapse-item>
-      </a-collapse>
+        </a-tab-pane>
+        <a-tab-pane key="runs" title="运行与快照">
+          <a-collapse :bordered="false" :default-active-key="['suite', 'runs', 'snapshot']">
+            <a-collapse-item key="suite" header="套件信息">
+              <CheckSuitePanel
+                :running="isRunning"
+                :suite="suite"
+                :suite-code="suiteCode"
+              />
+            </a-collapse-item>
+            <a-collapse-item key="runs" header="最近 5 次运行">
+              <CheckRunsTable
+                :loading="loading"
+                :review-starting="reviewStarting"
+                :reviews="reviews"
+                :runs="runs"
+                @review="handleReview"
+                @view="openScanRuns"
+              />
+            </a-collapse-item>
+            <a-collapse-item key="snapshot" header="最近快照">
+              <CheckSnapshotPanel
+                :generating="generating"
+                :snapshot="latestSnapshot"
+                @generate="handleGenerate"
+              />
+            </a-collapse-item>
+          </a-collapse>
+        </a-tab-pane>
+      </a-tabs>
     </a-card>
   </div>
 </template>

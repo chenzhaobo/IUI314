@@ -1,33 +1,53 @@
 <script setup lang="ts">
 import type { AgentDispatch, AgentRunContext } from '@/types/api-agent'
+import { MdPreview } from 'md-editor-v3'
+import { ref } from 'vue'
+import ApiContextDrawer from '@/views/metadata/components/ApiContextDrawer.vue'
+import 'md-editor-v3/lib/style.css'
 
 defineProps<{
   dispatch?: AgentDispatch
   contexts: AgentRunContext[]
   contextsMissing: string[]
+  runId: string
 }>()
+const emit = defineEmits<{ refresh: [] }>()
 
 function reviewMeta(s?: string | null) {
   switch (s) {
-    case 'approved': return { label: '已确认', color: 'green' }
-    case 'rejected': return { label: '已驳回', color: 'red' }
-    default: return { label: '草稿', color: 'gray' }
+    case 'approved': return { label: '已评审通过', color: 'green', hint: 'AI 独立评审已通过，可进入下一步。' }
+    case 'needs_fix': return { label: '待修复', color: 'orange', hint: 'AI 评审发现问题，需修复后重新提交评审。' }
+    case 'rejected': return { label: '已驳回', color: 'red', hint: 'AI 评审驳回，不能进入下一步。' }
+    default: return { label: '草稿（未评审通过）', color: 'gray', hint: 'AI 生成草稿，尚未通过独立评审；需评审 approved 才能进入下一步。' }
   }
+}
+
+// 人工补充：复用 API 资产的背景需求编辑抽屉（按 api_path）
+const contextVisible = ref(false)
+const contextKey = ref('')
+const contextLabel = ref('')
+function openContext(apiPath: string) {
+  contextKey.value = apiPath
+  contextLabel.value = apiPath
+  contextVisible.value = true
+}
+function onContextSaved() {
+  emit('refresh')
 }
 </script>
 
 <template>
   <div>
     <a-alert type="info" class="hint-alert">
-      「任务需求」是本轮派发时填写的目标说明；「API 背景需求」是平台为每个候选 API 记录的设计态上下文
-      （业务说明、关联表单、强制字段），供 Agent 生成用例时理解业务。
+      「任务需求」是本轮派发填写的目标说明；「API 背景需求」是每个候选 API 的设计态上下文。
+      需求须经 <b>AI 独立评审通过（approved）</b> 才能进入下一步；人工可在次日整体回看时「补充需求」。
     </a-alert>
 
     <a-divider orientation="left">
       任务需求
     </a-divider>
-    <div v-if="dispatch?.requirement_text" class="requirement-text">
-      {{ dispatch.requirement_text }}
+    <div v-if="dispatch?.requirement_text" class="md-box">
+      <MdPreview :editor-id="`req-task-${runId}`" :model-value="dispatch.requirement_text" />
     </div>
     <a-empty v-else description="本轮派发未填写任务需求" />
 
@@ -37,39 +57,62 @@ function reviewMeta(s?: string | null) {
     <a-alert v-if="contextsMissing.length" type="warning" class="missing-alert">
       有 {{ contextsMissing.length }} 个候选 API 尚未录入背景需求：{{ contextsMissing.slice(0, 5).join('、') }}{{ contextsMissing.length > 5 ? ' 等' : '' }}
     </a-alert>
-    <a-table :data="contexts" :pagination="false" row-key="api_path" size="small" :scroll="{ y: 320 }">
+    <a-table :data="contexts" :pagination="false" row-key="api_path" size="small" :expandable="{ width: 36 }" :scroll="{ y: 360 }">
       <template #columns>
         <a-table-column title="API" data-index="api_path" :width="240" ellipsis tooltip />
         <a-table-column title="业务说明" data-index="biz_summary" ellipsis tooltip />
-        <a-table-column title="关联表单" data-index="related_forms" :width="180" ellipsis tooltip />
-        <a-table-column title="评审" :width="90">
+        <a-table-column title="评审" :width="140">
           <template #cell="{ record }">
-            <a-tag :color="reviewMeta(record.review_status).color">
-              {{ reviewMeta(record.review_status).label }}
-            </a-tag>
+            <a-tooltip :content="reviewMeta(record.review_status).hint">
+              <a-tag :color="reviewMeta(record.review_status).color">
+                {{ reviewMeta(record.review_status).label }}
+              </a-tag>
+            </a-tooltip>
           </template>
         </a-table-column>
-        <a-table-column title="置信度" :width="80">
+        <a-table-column title="操作" :width="120">
           <template #cell="{ record }">
-            {{ record.confidence ?? '--' }}
+            <a-button size="mini" type="text" status="success" @click="openContext(record.api_path)">
+              查看/补充
+            </a-button>
           </template>
         </a-table-column>
+      </template>
+      <template #expand-row="{ record }">
+        <div class="ctx-detail">
+          <div class="ctx-label">
+            业务说明（Markdown）
+          </div>
+          <MdPreview v-if="record.biz_summary" :editor-id="`ctx-${record.api_path}`" :model-value="record.biz_summary" />
+          <a-empty v-else description="未填写业务说明" />
+          <a-descriptions v-if="record.related_forms || record.review_comment" :column="1" size="small" bordered class="ctx-meta">
+            <a-descriptions-item v-if="record.related_forms" label="关联表单">
+              {{ record.related_forms }}
+            </a-descriptions-item>
+            <a-descriptions-item v-if="record.review_comment" label="评审意见">
+              {{ record.review_comment }}
+            </a-descriptions-item>
+          </a-descriptions>
+        </div>
       </template>
       <template #empty>
         <a-empty description="本轮候选 API 暂无背景需求" />
       </template>
     </a-table>
+
+    <ApiContextDrawer v-model:visible="contextVisible" :api-key="contextKey" :api-label="contextLabel" @saved="onContextSaved" />
   </div>
 </template>
 
 <style scoped>
 .hint-alert { margin-bottom: 12px; }
 .missing-alert { margin-bottom: 8px; }
-.requirement-text {
-  white-space: pre-wrap;
-  line-height: 1.7;
-  padding: 12px 14px;
+.md-box {
+  padding: 8px 12px;
   background: var(--color-fill-1);
   border-radius: 4px;
 }
+.ctx-detail { padding: 4px 8px; }
+.ctx-label { color: var(--color-text-3); font-size: 12px; margin-bottom: 6px; }
+.ctx-meta { margin-top: 8px; }
 </style>
