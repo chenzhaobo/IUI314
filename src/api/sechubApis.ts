@@ -422,6 +422,7 @@ export enum ApiSecScan {
   runList = '/sechub/scan/runs',
   runGetById = '/sechub/scan/runs/{id}',
   runResults = '/sechub/scan/runs/{id}/results',
+  runResultDetail = '/sechub/scan/runs/{id}/results/{result_id}',
   // 执行摘要（按规则/类型聚合，OPT-2）
   runSummary = '/sechub/scan/runs/{id}/summary',
   // 报告导出（CSV 文件下载，需带 Authorization 头）

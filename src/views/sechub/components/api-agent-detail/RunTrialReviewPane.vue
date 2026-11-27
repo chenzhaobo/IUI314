@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { TableData } from '@arco-design/web-vue'
 import type { AgentCase, AgentResult, AgentTrialRun } from '@/types/api-agent'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { resultVerdictMeta, REVIEW_VERDICT_HINTS, TRIAL_VERDICT_HINTS } from '../apiAgentShared'
+import ResultEvidenceDrawer from '../ResultEvidenceDrawer.vue'
 
 const props = defineProps<{
   trialRuns: AgentTrialRun[]
@@ -43,6 +44,18 @@ function reviewHint(verdict?: string | null) {
   return (verdict && REVIEW_VERDICT_HINTS[verdict]) || '待复核：尚未提交复核定性'
 }
 const execCountHint = '执行结论条数（探针×脚本交叉上报），非用例数；用例级结论见下方去重表。'
+
+// 执行证据（请求/响应/断言）抽屉
+const evidenceVisible = ref(false)
+const evidenceRunId = ref<string | null>(null)
+const evidenceResultId = ref<string | null>(null)
+function openEvidence(resultId?: string | null) {
+  if (!resultId)
+    return
+  evidenceRunId.value = effectiveSelected.value || null
+  evidenceResultId.value = resultId
+  evidenceVisible.value = true
+}
 </script>
 
 <template>
@@ -180,6 +193,13 @@ const execCountHint = '执行结论条数（探针×脚本交叉上报），非�
           </template>
         </a-table-column>
         <a-table-column title="复核意见" data-index="review_comment" ellipsis tooltip />
+        <a-table-column title="操作" :width="100">
+          <template #cell="{ record }">
+            <a-button size="mini" type="text" status="success" @click="openEvidence(record.result_id)">
+              查看证据
+            </a-button>
+          </template>
+        </a-table-column>
       </template>
       <template #expand-row="{ record }">
         <a-table
@@ -200,6 +220,13 @@ const execCountHint = '执行结论条数（探针×脚本交叉上报），非�
               </template>
             </a-table-column>
             <a-table-column title="最近执行" data-index="tested_at" ellipsis tooltip />
+            <a-table-column title="操作" :width="100">
+              <template #cell="{ record: ex }">
+                <a-button size="mini" type="text" status="success" :disabled="!(ex.result_ids && ex.result_ids.length)" @click="openEvidence(ex.result_ids && ex.result_ids[0])">
+                  查看证据
+                </a-button>
+              </template>
+            </a-table-column>
           </template>
         </a-table>
       </template>
@@ -232,6 +259,8 @@ const execCountHint = '执行结论条数（探针×脚本交叉上报），非�
         </a-table>
       </a-collapse-item>
     </a-collapse>
+
+    <ResultEvidenceDrawer v-model:visible="evidenceVisible" :run-id="evidenceRunId" :result-id="evidenceResultId" />
   </div>
 </template>
 

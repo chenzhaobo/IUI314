@@ -7,15 +7,27 @@
  */
 import type { TableColumnData } from '@arco-design/web-vue'
 import type { CaseResultItem } from '@/types/sechub-test-results'
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { formatTime } from '@/hooks'
 import { toRunResults, toSuite, toTask } from '../composables/secNavigation'
 import { verdictColor } from '../composables/testResultsRules'
+import ResultEvidenceDrawer from './ResultEvidenceDrawer.vue'
 
 defineProps<{ results: CaseResultItem[] }>()
 
 const router = useRouter()
+
+const evidenceVisible = ref(false)
+const evidenceRunId = ref<string | null>(null)
+const evidenceResultId = ref<string | null>(null)
+
+function openEvidence(record: CaseResultItem) {
+  evidenceRunId.value = record.run_id || null
+  evidenceResultId.value = record.id
+  evidenceVisible.value = true
+}
 
 const columns: TableColumnData[] = [
   { title: '执行时间', slotName: 'testedAt', width: 160 },
@@ -25,6 +37,7 @@ const columns: TableColumnData[] = [
   { title: '触发方式', slotName: 'trigger', width: 90 },
   { title: '任务', slotName: 'task', width: 160, ellipsis: true },
   { title: '套件', slotName: 'suite', width: 160, ellipsis: true },
+  { title: '操作', slotName: 'ops', width: 90 },
 ]
 
 function triggerText(mode?: string | null): string {
@@ -75,5 +88,11 @@ function triggerText(mode?: string | null): string {
       </a-link>
       <span v-else>{{ record.suite_name || '--' }}</span>
     </template>
+    <template #ops="{ record }">
+      <a-button size="mini" type="text" status="success" @click="openEvidence(record)">
+        详情
+      </a-button>
+    </template>
   </a-table>
+  <ResultEvidenceDrawer v-model:visible="evidenceVisible" :run-id="evidenceRunId" :result-id="evidenceResultId" />
 </template>
