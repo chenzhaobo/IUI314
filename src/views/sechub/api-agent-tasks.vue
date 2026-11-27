@@ -5,7 +5,7 @@ import type { AgentRunListItem } from '@/types/api-agent'
  *
  * 左树选范围（产品领域/项目组/业务领域/应用）→ 选环境/配额 → 预览待测 API → 一键派发。
  * 下方是派发历史：候选数、已回写用例、approved、试跑通过/失败、进度、失败原因；
- * 详情抽屉展示候选、用例评审状态与试跑结果。
+ * 详情弹窗（六页签）展示候选、用例评审状态、试跑与复核结果、审计报告。
  */
 import { Message } from '@arco-design/web-vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
@@ -14,7 +14,7 @@ import { ApiSecTestEnv } from '@/api/apis'
 import { ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
 import { formatTime, getAction, postAction } from '@/hooks'
 import ApiInventoryTree from '@/views/metadata/components/ApiInventoryTree.vue'
-import ApiAgentRunDetailDrawer from './components/ApiAgentRunDetailDrawer.vue'
+import ApiAgentRunDetailModal from './components/ApiAgentRunDetailModal.vue'
 import { gateMeta, modeMeta, nextActionLabel, PIPELINE_MODE_OPTIONS, stageLabel, statusMeta } from './components/apiAgentShared'
 
 // eslint-disable-next-line vue/component-definition-name-casing
@@ -157,12 +157,12 @@ async function loadRuns() {
 }
 
 // ── 详情 ───────────────────────────────────────────────
-const drawerVisible = ref(false)
+const detailVisible = ref(false)
 const detailRunId = ref('')
 
 function openDetail(runId: string) {
   detailRunId.value = runId
-  drawerVisible.value = true
+  detailVisible.value = true
 }
 
 async function retry(record: any) {
@@ -445,9 +445,14 @@ onUnmounted(() => {
               </div>
             </template>
           </a-table-column>
-          <a-table-column title="进度" :width="180">
+          <a-table-column :width="180">
+            <template #title>
+              <a-tooltip content="阶段加权进度：需求10/用例20/评审10/脚本10/试跑20/复核10/报告10/审计10；当前阶段进行中计一半">
+                <span>进度</span>
+              </a-tooltip>
+            </template>
             <template #cell="{ record }">
-              <a-progress :percent="record.progress || 0" size="small" />
+              <a-progress :percent="(record.progress || 0) / 100" size="small" />
             </template>
           </a-table-column>
           <a-table-column title="候选 / 用例 / approved" :width="180">
@@ -556,7 +561,7 @@ onUnmounted(() => {
       </a-table>
     </a-card>
 
-    <ApiAgentRunDetailDrawer v-model:visible="drawerVisible" :run-id="detailRunId" />
+    <ApiAgentRunDetailModal v-model:visible="detailVisible" :run-id="detailRunId" />
   </div>
 </template>
 

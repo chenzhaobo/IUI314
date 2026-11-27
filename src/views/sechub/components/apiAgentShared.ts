@@ -66,6 +66,34 @@ export const RESULT_VERDICT_META: Record<string, { label: string, color: string 
   needs_deeper_audit: { label: '需深挖', color: 'blue' },
 }
 
+export const CUSTOM_AUDIT_STATUS_META: Record<string, { label: string, color: string }> = {
+  usable: { label: '可用', color: 'green' },
+  pending: { label: '补审中', color: 'blue' },
+  none: { label: '未补审', color: 'gray' },
+}
+
+export const CUSTOM_AUDIT_HINT = '平台为无可用静态审计结论的候选 API 自动创建 [Agent补审] 任务；结论 usable（confirmed/excluded 且证据齐全）才允许该 API 判 passed。'
+
+export const TRIAL_VERDICT_HINTS: Record<string, string> = {
+  PASS: '断言通过。是否真实安全仍以复核结论为准。',
+  FAIL: '断言失败：可能是真实漏洞，也可能是用例缺陷，以复核结论为准。',
+  REVIEW: '断言无法自动判定，交 AI/人工复核定性。',
+  BLOCKED: '前置条件不满足（环境/账号/配置/脚本未就绪），未能执行，不代表漏洞；早期轮次大量 BLOCKED 通常是脚本尚未上传。',
+  ERROR: '脚本自身运行失败（崩溃/超时），非被测系统结论。',
+}
+
+export const REVIEW_VERDICT_HINTS: Record<string, string> = {
+  true_positive: '确认漏洞：登记高危 risk_gap finding，API 判 FAIL。',
+  false_positive: '误报：用例探针不成立，登记 fix_case finding 修用例。',
+  test_defect: '用例/脚本缺陷：登记 fix_case finding，修复后重跑。',
+  env_blocked: '环境/数据前置不足导致无法验证：登记 context_issue，非漏洞结论。',
+  needs_deeper_audit: '证据不足以定性：登记中危 risk_gap 评审 finding，不阻塞门禁，交最终审计/人工后续深挖，无需用户亲自处理。',
+}
+
+export function customAuditStatusMeta(s?: string) {
+  return CUSTOM_AUDIT_STATUS_META[s || ''] || { label: s || '未补审', color: 'gray' }
+}
+
 export function statusMeta(s?: string) {
   return STATUS_META[s || ''] || { label: s || '--', color: 'gray' }
 }

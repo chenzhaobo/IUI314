@@ -48,12 +48,41 @@ export interface AgentPipelineView {
   journal: AgentJournalItem[]
 }
 
+export interface AgentCandidateAudit {
+  status?: string
+  task_id?: string
+  verdict?: string | null
+  severity?: string | null
+  locate_status?: string | null
+  ai_summary?: string | null
+  impl_json?: unknown
+  finished_at?: string | null
+}
+
 export interface AgentCandidate {
   api_path: string
   http_method?: string
   dev_mode?: number | string
   thirdapp_auth?: string
   app_number?: string
+  custom_audit_status?: 'usable' | 'pending' | 'none'
+  custom_audit?: AgentCandidateAudit | null
+  custom_audit_task_id?: string
+}
+
+export interface AgentCustomAuditTask {
+  task_id: string
+  name: string
+  status: string
+  api_count: number
+  started_at?: string | null
+  finished_at?: string | null
+  error_message?: string | null
+}
+
+export interface AgentCustomAuditOverview {
+  counts: { usable: number, pending: number, none: number }
+  tasks: AgentCustomAuditTask[]
 }
 
 export interface AgentCase {
@@ -104,6 +133,8 @@ export interface AgentTrialRun {
   review: number
   block: number
   error: number
+  started_at?: string | null
+  finished_at?: string | null
 }
 
 export interface AgentResult {
@@ -157,11 +188,13 @@ export interface AgentDispatch {
 export interface AgentRunDetail {
   dispatch: AgentDispatch
   candidates: AgentCandidate[]
+  custom_audit?: AgentCustomAuditOverview | null
   cases: AgentCase[]
   findings: AgentFinding[]
   coverage_gaps: AgentCoverageGap[]
   trial_runs: AgentTrialRun[]
   results: AgentResult[]
+  results_trial_run_id?: string | null
   pipeline?: AgentPipelineView | null
   audit_history: AgentAudit[]
   report_md?: string | null
@@ -176,6 +209,7 @@ export interface AgentRunListItem {
   dimension: string
   code: string
   status: string
+  /** 阶段加权进度，0-100 整数；Arco a-progress 需 /100 */
   progress: number
   candidate_total: number
   case_cnt: number
