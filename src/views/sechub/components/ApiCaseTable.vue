@@ -6,6 +6,7 @@
  * 纯展示组件：分页、勾选与行操作都 emit 给页面，避免把数据加载逻辑散到子组件里。
  */
 import type { TableRowSelection } from '@arco-design/web-vue'
+import type { CaseDetailRow } from '@/types/api-agent'
 
 import {
   ASSERTION_LABELS,
@@ -36,6 +37,7 @@ const emit = defineEmits<{
   (e: 'run', record: any): void
   (e: 'viewResult', record: { api_path?: string | null, http_method?: string | null }): void
   (e: 'review', record: any, status: 'approved' | 'rejected'): void
+  (e: 'openDetail', record: CaseDetailRow): void
 }>()
 
 const rowSelection: TableRowSelection = {
@@ -78,12 +80,16 @@ function runnable(record: any): boolean {
     <template #columns>
       <a-table-column title="用例ID" :width="160" ellipsis tooltip>
         <template #cell="{ record }">
-          {{ caseIdText(record) }}
+          <a-link @click="emit('openDetail', record)">
+            {{ caseIdText(record) }}
+          </a-link>
         </template>
       </a-table-column>
       <a-table-column title="标题" :width="220" ellipsis tooltip>
         <template #cell="{ record }">
-          {{ record.title || record.entity_name || '--' }}
+          <a-link @click="emit('openDetail', record)">
+            {{ record.title || record.entity_name || '--' }}
+          </a-link>
         </template>
       </a-table-column>
       <a-table-column title="接口" data-index="api_path" :width="240" ellipsis tooltip />

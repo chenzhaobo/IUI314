@@ -50,7 +50,7 @@ const execCountHint = '执行结论条数（探针×脚本交叉上报），非�
     <a-alert type="info" class="hint-alert">
       结果复核展示所选试跑轮次（默认最新一轮）每条用例的执行结论与独立 AI 复核定性，不是多轮汇总。
       执行结论来自断言引擎（PASS/FAIL/REVIEW/BLOCKED/ERROR）；复核结论是 AI 读证据后的定性，未复核的结果不允许 API 判 passed。
-      同一探针脚本可能挂在多个用例上、每次执行上报全部探针，故下方按「归属脚本执行」去重为一行/用例，「执行次数」列与展开行保留全部执行可追溯。
+      同一脚本可能被多个用例复用、每次执行会自报全部探针，故结果按用例去重为一行，展开行按「脚本」折叠：显示该脚本本轮运行次数与覆盖的探针数（不是多个不同脚本）。
       上方轮次表 PASS/FAIL 与列表「候选/用例/approved」口径不同：前者是执行结论条数，后者是用例数。
     </a-alert>
 
@@ -169,14 +169,14 @@ const execCountHint = '执行结论条数（探针×脚本交叉上报），非�
           </template>
         </a-table-column>
         <a-table-column title="HTTP" data-index="http_status" :width="80" />
-        <a-table-column :width="90">
+        <a-table-column :width="130">
           <template #title>
-            <a-tooltip content="该用例在本轮的全部执行次数（探针×脚本）；展开行可看每次执行">
-              <span>执行次数</span>
+            <a-tooltip content="本轮涉及的不同脚本数 · 同一脚本运行次数之和；展开行按脚本折叠查看明细">
+              <span>脚本 / 执行</span>
             </a-tooltip>
           </template>
           <template #cell="{ record }">
-            {{ record.execution_cnt ?? 1 }}
+            {{ record.script_cnt ?? 1 }} 脚本 · {{ record.script_run_total ?? record.execution_cnt ?? 1 }} 次
           </template>
         </a-table-column>
         <a-table-column title="复核意见" data-index="review_comment" ellipsis tooltip />
@@ -185,24 +185,21 @@ const execCountHint = '执行结论条数（探针×脚本交叉上报），非�
         <a-table
           :data="record.executions || []"
           :pagination="false"
-          row-key="result_id"
+          row-key="script_path"
           size="mini"
           class="exec-table"
         >
           <template #columns>
-            <a-table-column title="归属脚本" data-index="script_case_id" :width="180" ellipsis tooltip />
-            <a-table-column title="探针" data-index="probe_case_code" :width="160" ellipsis tooltip />
-            <a-table-column title="执行结论" data-index="verdict" :width="100" />
-            <a-table-column title="复核" :width="110">
+            <a-table-column title="脚本" data-index="script_path" :width="240" ellipsis tooltip />
+            <a-table-column title="运行次数" data-index="run_cnt" :width="90" />
+            <a-table-column title="覆盖探针" data-index="probe_cnt" :width="90" />
+            <a-table-column title="最近结论" data-index="verdict" :width="100" />
+            <a-table-column title="覆盖探针编码" :width="220" ellipsis tooltip>
               <template #cell="{ record: ex }">
-                <a-tag :color="resultVerdictMeta(ex.review_verdict).color">
-                  {{ resultVerdictMeta(ex.review_verdict).label }}
-                </a-tag>
+                {{ (ex.probe_case_codes || []).join(' / ') || ex.probe_case_code || '--' }}
               </template>
             </a-table-column>
-            <a-table-column title="HTTP" data-index="http_status" :width="80" />
-            <a-table-column title="耗时(ms)" data-index="elapsed_ms" :width="90" />
-            <a-table-column title="执行时间" data-index="tested_at" ellipsis tooltip />
+            <a-table-column title="最近执行" data-index="tested_at" ellipsis tooltip />
           </template>
         </a-table>
       </template>
@@ -241,7 +238,9 @@ const execCountHint = '执行结论条数（探针×脚本交叉上报），非�
 <style scoped>
 .hint-alert { margin-bottom: 12px; }
 .trial-table { cursor: pointer; }
-.trial-table :deep(.trial-row-selected) { background-color: var(--color-primary-light-1); }
+/* Arco 单元格自带不透明底色，选中高亮必须打在 td 上才可见 */
+.trial-table :deep(.trial-row-selected .arco-table-td) { background-color: var(--color-primary-light-1); }
+.trial-table :deep(.trial-row-selected:hover .arco-table-td) { background-color: var(--color-primary-light-2); }
 .exec-table { margin: 4px 0; }
 .cases-collapse { margin-top: 12px; }
 </style>

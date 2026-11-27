@@ -4,6 +4,7 @@ import { MdPreview } from 'md-editor-v3'
 import { computed, ref, watch } from 'vue'
 import { downloadText } from '@/hooks'
 import { splitSummaryParagraphs } from '@/views/sechub/composables/auditSummary'
+import { auditVerdictMeta } from '../apiAgentShared'
 import 'md-editor-v3/lib/style.css'
 
 const props = defineProps<{
@@ -27,7 +28,7 @@ watch(() => props.latestAudit, (a) => {
 })
 
 const auditOptions = computed(() =>
-  props.auditHistory.map(a => ({ value: a.id, label: `R${a.round} · ${a.verdict}` })),
+  props.auditHistory.map(a => ({ value: a.id, label: `R${a.round} · ${auditVerdictMeta(a.verdict).label}` })),
 )
 const currentAudit = computed<AgentAudit | undefined>(
   () => props.auditHistory.find(a => a.id === selectedAuditId.value) || props.latestAudit || undefined,
@@ -73,12 +74,14 @@ function downloadReport() {
       <a-divider orientation="left" class="head-divider">
         审计报告（按轮次）
       </a-divider>
+      <span class="round-label">按轮次</span>
       <a-select
         :model-value="selectedAuditId"
         :options="auditOptions"
         placeholder="最新一轮"
         size="small"
         class="round-select"
+        style="width: 140px; flex-shrink: 0"
         allow-clear
         @change="onRoundChange"
       />
@@ -94,8 +97,8 @@ function downloadReport() {
         {{ currentAudit.round }}
       </a-descriptions-item>
       <a-descriptions-item label="结论">
-        <a-tag :color="currentAudit.verdict === 'passed' ? 'green' : 'red'">
-          {{ currentAudit.verdict }}
+        <a-tag :color="auditVerdictMeta(currentAudit.verdict).color">
+          {{ auditVerdictMeta(currentAudit.verdict).label }}
         </a-tag>
       </a-descriptions-item>
       <a-descriptions-item label="审计人">
@@ -142,7 +145,8 @@ function downloadReport() {
 <style scoped>
 .section-head { display: flex; align-items: center; gap: 12px; }
 .head-divider { flex: 1; min-width: 0; margin: 12px 0; }
-.round-select { width: 200px; }
+.round-label { flex-shrink: 0; font-size: 12px; color: var(--color-text-3); }
+.round-select { width: 140px; flex-shrink: 0; }
 .summary { margin: 8px 0 12px; }
 .summary-para { margin: 0 0 8px; white-space: pre-line; line-height: 1.7; }
 .exec-collapse { margin-top: 16px; }

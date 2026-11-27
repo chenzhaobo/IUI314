@@ -119,6 +119,36 @@ const scopeParams = computed(() => {
   return {}
 })
 
+// ── 列过滤 / 排序（表格内维护面板，这里拼入列表请求）───────────────
+interface ServerFieldFilter { field: string, op: string, value?: string }
+const tableFilters = ref<string | undefined>(undefined)
+const tableSortBy = ref<string | undefined>(undefined)
+const tableSortOrder = ref<'asc' | 'desc' | undefined>(undefined)
+const thirdappAuth = ref('')
+const thirdappAuthOptions = [
+  { value: '', label: '第三方授权：全部' },
+  { value: '1', label: '第三方授权：是' },
+  { value: '0', label: '第三方授权：否' },
+]
+const tableRef = ref<InstanceType<typeof ApiInventoryTable>>()
+
+function buildFilters(): string | undefined {
+  const parts: ServerFieldFilter[] = []
+  if (tableFilters.value) {
+    try {
+      const parsed: unknown = JSON.parse(tableFilters.value)
+      if (Array.isArray(parsed))
+        parts.push(...parsed as ServerFieldFilter[])
+    }
+    catch {
+      // 忽略非法序列化，视为无列过滤
+    }
+  }
+  if (thirdappAuth.value)
+    parts.push({ field: 'thirdapp_auth', op: 'eq', value: thirdappAuth.value })
+  return parts.length ? JSON.stringify(parts) : undefined
+}
+
 const queryParams = computed(() => ({
   ...scopeParams.value,
   env_id: activeEnvId.value || undefined,
@@ -130,6 +160,11 @@ const queryParams = computed(() => ({
   page_size: pageSize.value,
   version: filters.version,
   keyword: filters.keyword,
+  filters: buildFilters(),
+  sort_by: tableSortBy.value,
+  sort_order: tableSortOrder.value,
+  // 资产清单模式不需要用例统计（省全量聚合），概览模式才要
+  include_stats: isOverview.value,
 }))
 
 const { isFetching: loading, data: rawData, execute: fetchList } = useGet<any>(
@@ -137,6 +172,18 @@ const { isFetching: loading, data: rawData, execute: fetchList } = useGet<any>(
   queryParams,
   { immediate: false },
 )
+
+function onTableFiltersChange(v?: string) {
+  tableFilters.value = v
+  pageNum.value = 1
+  fetchList()
+}
+function onTableSortChange(by?: string, order?: 'asc' | 'desc') {
+  tableSortBy.value = by
+  tableSortOrder.value = order
+  pageNum.value = 1
+  fetchList()
+}
 
 const rows = computed(() => rawData.value?.list || [])
 const total = computed(() => rawData.value?.total || 0)
@@ -168,6 +215,11 @@ function handleReset() {
   filters.version = ''
   productDomain.value = ''
   businessArea.value = ''
+  thirdappAuth.value = ''
+  tableFilters.value = undefined
+  tableSortBy.value = undefined
+  tableSortOrder.value = undefined
+  tableRef.value?.resetFilters()
   selectedRowKeys.value = []
   handleSearch()
 }
@@ -187,9 +239,20 @@ function handlePageSizeChange(size: number) {
 }
 
 // ── 左树（维度切换 / 选中过滤）─────────────────────
+/** 首屏列表已在 onMounted 并行发出，跳过树完成后对同一 scope 的重复查询 */
+let skipInitialTreeEmit = true
+function scopeKeyOf(s: { kind?: string, code?: string, appNumber?: string }): string {
+  return `${s?.kind || ''}|${s?.code || ''}|${s?.appNumber || ''}`
+}
 function handleTreeSelect(s: any) {
+  const same = scopeKeyOf(s) === scopeKeyOf(scope.value)
   scope.value = s
   selectedRowKeys.value = []
+  if (skipInitialTreeEmit && same) {
+    skipInitialTreeEmit = false
+    return
+  }
+  skipInitialTreeEmit = false
   handleSearch()
 }
 
@@ -317,10 +380,10 @@ async function handleAgentSubmit() {
   }
 }
 
-// 初始加载：树的 watch（immediate）拉到树后会 emit select('all')，
-// 由 handleTreeSelect 触发列表查询 —— 保证列表与树用同一个 scope，不重复发请求。
-// 注意：产品线/维度变化同理（树重新拉取 → emit → 刷新表），页面不再单独监听。
+// 初始加载：列表与树并行 —— 列表先按默认范围拉第一页，不等树接口返回（树较慢）。
+// 树的首次 select('all') 与当前 scope 相同，由 handleTreeSelect 跳过重复查询。
 onMounted(() => {
+  fetchList()
   void loadDimensionOptions()
 })
 watch([productLine, activeEnvId], () => {
@@ -373,14 +436,14 @@ watch([productLine, activeEnvId], () => {
             />
           </div>
           <div class="f-mid">
-            <a-select v-model="productDomain" placeholder="产品领域" allow-clear @change="handleSearch">
+            <a-select v-model="productDomain" placeholder="产品领域" allow-clear>
               <a-option v-for="o in productDomainOptions" :key="o.value" :value="o.value">
                 {{ o.label }}
               </a-option>
             </a-select>
           </div>
           <div class="f-mid">
-            <a-select v-model="businessArea" placeholder="业务领域" allow-clear @change="handleSearch">
+            <a-select v-model="businessArea" placeholder="业务领域" allow-clear>
               <a-option v-for="o in businessAreaOptions" :key="o.value" :value="o.value">
                 {{ o.label }}
               </a-option>
@@ -390,6 +453,13 @@ watch([productLine, activeEnvId], () => {
             <a-select v-model="filters.version" placeholder="版本" allow-clear @change="handleSearch">
               <a-option v-for="v in VERSION_OPTIONS" :key="v.value" :value="v.value">
                 {{ v.label }}
+              </a-option>
+            </a-select>
+          </div>
+          <div class="f-mid">
+            <a-select v-model="thirdappAuth" allow-clear @change="handleSearch">
+              <a-option v-for="o in thirdappAuthOptions" :key="o.value" :value="o.value">
+                {{ o.label }}
               </a-option>
             </a-select>
           </div>
@@ -438,6 +508,7 @@ watch([productLine, activeEnvId], () => {
 
       <template #default="{ tableHeight }">
         <ApiInventoryTable
+          ref="tableRef"
           :rows="rows"
           :loading="loading"
           :pagination="pagination"
@@ -448,6 +519,8 @@ watch([productLine, activeEnvId], () => {
           @page-size-change="handlePageSizeChange"
           @selection-change="handleSelectionChange"
           @context="openContext"
+          @filters-change="onTableFiltersChange"
+          @sort-change="onTableSortChange"
         />
       </template>
     </ListPage>

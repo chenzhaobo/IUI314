@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { CaseDetailRow } from '@/types/api-agent'
 /**
  * API测试用例（安全测试 → API测试 → API测试用例）
  *
@@ -15,12 +16,13 @@
  */
 import { Message, Modal } from '@arco-design/web-vue'
 import { computed, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 
+import { useRouter } from 'vue-router'
 import { ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
 import ListPage from '@/components/common/ListPage.vue'
 import { getAction, postAction, useGet } from '@/hooks'
 import ApiInventoryTree from '@/views/metadata/components/ApiInventoryTree.vue'
+import ApiCaseDetailDrawer from './components/ApiCaseDetailDrawer.vue'
 import ApiCaseEditorDrawer from './components/ApiCaseEditorDrawer.vue'
 import ApiCaseTable from './components/ApiCaseTable.vue'
 import ApiRunResultsDrawer from './components/ApiRunResultsDrawer.vue'
@@ -157,6 +159,14 @@ function handleTreeSelect(s: any) {
 const editorVisible = ref(false)
 const scriptVisible = ref(false)
 const editingRecord = ref<any>(null)
+
+// ── 用例详情（点击用例ID/标题打开，只读） ──────────────
+const caseDetailVisible = ref(false)
+const caseDetailRow = ref<CaseDetailRow | null>(null)
+function openCaseDetail(record: CaseDetailRow) {
+  caseDetailRow.value = record
+  caseDetailVisible.value = true
+}
 
 function openCreate(kind: unknown) {
   const target = String(kind)
@@ -427,6 +437,7 @@ function runBatch() {
           @edit="openEdit"
           @delete="handleDelete"
           @review="handleReview"
+          @open-detail="openCaseDetail"
         />
       </template>
     </ListPage>
@@ -451,6 +462,7 @@ function runBatch() {
       :preset-api-path="selectedApiPath"
       @saved="onSaved"
     />
+    <ApiCaseDetailDrawer v-model:visible="caseDetailVisible" :row="caseDetailRow" />
   </div>
 </template>
 

@@ -134,18 +134,30 @@ export const FINDING_SEVERITY_META: Record<string, { label: string, color: strin
   low: { label: '低', color: 'blue' },
 }
 
-export const FINDING_STATUS_META: Record<string, { label: string, color: string }> = {
-  open: { label: '待处理', color: 'orange' },
-  resolved: { label: '已解决', color: 'green' },
-  rejected: { label: '已驳回', color: 'gray' },
+export const FINDING_STATUS_META: Record<string, { label: string, color: string, hint: string }> = {
+  open: { label: '待处理', color: 'orange', hint: '发现后尚未修复或驳回，等待人工处理或下一轮自动复核。' },
+  resolved: { label: '已解决', color: 'green', hint: '问题已修复并通过复核。' },
+  rejected: { label: '已驳回', color: 'gray', hint: '判定为误报或不接受，无需处理。' },
 }
 
 export const FINDING_SOURCE_META: Record<string, { label: string, color: string }> = {
   reviewer: { label: '用例评审', color: 'arcoblue' },
   auditor: { label: '最终审计', color: 'purple' },
+  platform: { label: '平台自动', color: 'cyan' },
 }
 
-export const FINDING_REVIEW_HINT = '这里展示 AI 评审提出的整改项：用例评审（reviewer）检查用例覆盖与脚本质量，最终审计（auditor）复核结果与风险缺口。类型说明评审发现了什么，级别是严重程度，状态是整改进度，来源是哪个评审环节。展开行可看详细描述与修复建议。'
+/// 审计轮次结论中文（passed / needs_fix / rejected）
+export const AUDIT_VERDICT_META: Record<string, { label: string, color: string }> = {
+  passed: { label: '通过', color: 'green' },
+  needs_fix: { label: '需修复', color: 'orange' },
+  rejected: { label: '驳回', color: 'red' },
+}
+
+export function auditVerdictMeta(v?: string | null) {
+  return AUDIT_VERDICT_META[v || ''] || { label: v || '--', color: 'gray' }
+}
+
+export const FINDING_REVIEW_HINT = '这里展示 AI 评审提出的整改项：用例评审（reviewer）检查用例覆盖与脚本质量，最终审计（auditor）复核结果与风险缺口，平台自动（platform）为覆盖检查。类型=发现了什么，级别=严重程度，来源=哪个环节提出。状态：待处理=尚未修复或驳回（等待人工/下一轮复核），已解决=已修复并通过复核，已驳回=误报或不接受。展开行可看详细描述与修复建议。'
 
 export function findingKindMeta(s?: string) {
   return FINDING_KIND_META[s || ''] || { label: s || '--', color: 'gray', hint: '' }
@@ -156,7 +168,7 @@ export function findingSeverityMeta(s?: string) {
 }
 
 export function findingStatusMeta(s?: string) {
-  return FINDING_STATUS_META[s || ''] || { label: s || '--', color: 'gray' }
+  return FINDING_STATUS_META[s || ''] || { label: s || '--', color: 'gray', hint: '' }
 }
 
 export function findingSourceMeta(s?: string) {

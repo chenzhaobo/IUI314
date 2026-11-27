@@ -95,11 +95,62 @@ export interface AgentCase {
   test_role?: string | null
   assertion?: string | null
   exec_mode?: string | null
+  case_type?: string | null
+  case_source?: string | null
+  test_point?: string | null
+  background_data?: string | null
+  script_path?: string | null
+  expected_verdict?: string | null
+  expected_hint?: string | null
   review_status: string
   review_comment?: string | null
+  review_issues_json?: string | null
   review_round?: number
   reviewer_agent?: string | null
+  reviewed_by?: string | null
+  reviewed_at?: string | null
   enabled?: string
+  created_at?: string | null
+}
+
+/** Agent 详情「需求」页签：候选 API 的背景需求（meta_api_context） */
+export interface AgentRunContext {
+  api_path: string
+  biz_summary?: string | null
+  related_forms?: string | null
+  form_relations?: string | null
+  source_type?: string | null
+  confidence?: number | null
+  review_status?: string | null
+  review_comment?: string | null
+}
+
+/** 用例详情抽屉的可展示字段（列表全量行 / Agent 详情用例子集均可传入） */
+export interface CaseDetailRow {
+  id?: string
+  case_code?: string | null
+  title?: string | null
+  api_path?: string | null
+  http_method?: string | null
+  entity_name?: string | null
+  app_name?: string | null
+  case_type?: string | null
+  case_source?: string | null
+  exec_mode?: string | null
+  test_type?: string | null
+  test_role?: string | null
+  assertion?: string | null
+  test_point?: string | null
+  background_data?: string | null
+  expected_verdict?: string | null
+  expected_hint?: string | null
+  script_path?: string | null
+  script_params?: string | null
+  review_status?: string | null
+  review_round?: number | null
+  review_comment?: string | null
+  review_issues_json?: string | null
+  enabled?: string | null
 }
 
 export interface AgentFinding {
@@ -140,6 +191,7 @@ export interface AgentTrialRun {
 
 export interface AgentResultExecution {
   result_id?: string | null
+  script_path?: string | null
   script_case_id?: string | null
   probe_case_code?: string | null
   verdict?: string | null
@@ -147,6 +199,16 @@ export interface AgentResultExecution {
   elapsed_ms?: number | null
   tested_at?: string | null
   review_verdict?: string | null
+  /** 同一脚本折叠后的执行次数 */
+  run_cnt?: number
+  /** 覆盖的探针数 */
+  probe_cnt?: number
+  /** 归属脚本所在用例 id 集合 */
+  script_case_ids?: string[]
+  /** 覆盖的探针 case_code 集合 */
+  probe_case_codes?: string[]
+  /** 各次执行结论 */
+  verdicts?: Array<string | null>
 }
 
 export interface AgentResult {
@@ -172,9 +234,13 @@ export interface AgentResult {
   script_case_id?: string | null
   /** 探针用例编码（evidence.case_code） */
   probe_case_code?: string | null
-  /** 该用例在本轮的执行次数（探针×脚本交叉上报） */
+  /** 该用例在本轮的执行次数（探针×脚本交叉上报，去重前） */
   execution_cnt?: number
-  /** 全部执行轻字段，供展开追溯 */
+  /** 本轮涉及的不同脚本数（按 evidence.script_path 折叠） */
+  script_cnt?: number
+  /** 同一脚本重复运行次数之和 */
+  script_run_total?: number
+  /** 全部执行（按脚本折叠），供展开追溯 */
   executions?: AgentResultExecution[]
 }
 
@@ -208,6 +274,8 @@ export interface AgentDispatch {
   finding_cnt: number
   coverage_gap_cnt: number
   report_md?: string | null
+  /** 本轮派发填写的任务需求说明 */
+  requirement_text?: string | null
 }
 
 export interface AgentRunDetail {
@@ -215,6 +283,11 @@ export interface AgentRunDetail {
   candidates: AgentCandidate[]
   custom_audit?: AgentCustomAuditOverview | null
   cases: AgentCase[]
+  /** 本轮候选 API 的背景需求（meta_api_context） */
+  contexts?: AgentRunContext[]
+  contexts_total?: number
+  /** 候选里尚未录入背景需求的 api_path */
+  contexts_missing?: string[]
   findings: AgentFinding[]
   coverage_gaps: AgentCoverageGap[]
   trial_runs: AgentTrialRun[]

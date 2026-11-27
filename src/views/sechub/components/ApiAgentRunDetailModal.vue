@@ -7,11 +7,14 @@
 import { toRef, watch } from 'vue'
 import { useApiAgentRunDetail } from '@/views/sechub/composables/useApiAgentRunDetail'
 import RunAuditReportPane from './api-agent-detail/RunAuditReportPane.vue'
+import RunCasePane from './api-agent-detail/RunCasePane.vue'
 import RunCustomAuditPane from './api-agent-detail/RunCustomAuditPane.vue'
 import RunDefectReportPane from './api-agent-detail/RunDefectReportPane.vue'
 import RunFindingsPane from './api-agent-detail/RunFindingsPane.vue'
 import RunJournalPane from './api-agent-detail/RunJournalPane.vue'
 import RunOverviewPane from './api-agent-detail/RunOverviewPane.vue'
+import RunProgressStrip from './api-agent-detail/RunProgressStrip.vue'
+import RunRequirementPane from './api-agent-detail/RunRequirementPane.vue'
 import RunTrialReviewPane from './api-agent-detail/RunTrialReviewPane.vue'
 import { statusMeta } from './apiAgentShared'
 
@@ -60,7 +63,7 @@ function close() {
     :footer="false"
     :align-center="false"
     wrap-class-name="agent-detail-wrap"
-    :body-style="{ height: 'calc(100vh - 120px)', overflow: 'hidden', display: 'flex', flexDirection: 'column' }"
+    :body-style="{ height: 'calc(100vh - 160px)', boxSizing: 'border-box', overflow: 'hidden', display: 'flex', flexDirection: 'column' }"
     unmount-on-close
     @cancel="close"
   >
@@ -76,9 +79,20 @@ function close() {
       </div>
     </template>
     <a-spin :loading="loading" class="detail-spin">
+      <RunProgressStrip v-if="detail" :steps="steps" :gates="gateItems" />
       <a-tabs v-if="detail" v-model:active-key="activeTab" lazy-load class="detail-tabs">
         <a-tab-pane key="overview" title="概览">
-          <RunOverviewPane :dispatch="dispatch" :pipeline="pipeline" :steps="steps" :gates="gateItems" />
+          <RunOverviewPane :dispatch="dispatch" :pipeline="pipeline" :latest-audit="latestAudit" />
+        </a-tab-pane>
+        <a-tab-pane key="requirement" title="需求">
+          <RunRequirementPane
+            :dispatch="dispatch"
+            :contexts="detail.contexts || []"
+            :contexts-missing="detail.contexts_missing || []"
+          />
+        </a-tab-pane>
+        <a-tab-pane key="cases" title="用例">
+          <RunCasePane :cases="detail.cases || []" />
         </a-tab-pane>
         <a-tab-pane key="custom-audit" title="静态补审">
           <RunCustomAuditPane :overview="detail.custom_audit" :candidates="detail.candidates || []" />

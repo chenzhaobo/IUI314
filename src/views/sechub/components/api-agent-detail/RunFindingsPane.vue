@@ -43,9 +43,11 @@ defineProps<{
         </a-table-column>
         <a-table-column title="状态" :width="90">
           <template #cell="{ record }">
-            <a-tag :color="findingStatusMeta(record.status).color">
-              {{ findingStatusMeta(record.status).label }}
-            </a-tag>
+            <a-tooltip :content="findingStatusMeta(record.status).hint || '状态含义'">
+              <a-tag :color="findingStatusMeta(record.status).color">
+                {{ findingStatusMeta(record.status).label }}
+              </a-tag>
+            </a-tooltip>
           </template>
         </a-table-column>
         <a-table-column title="来源" :width="100">

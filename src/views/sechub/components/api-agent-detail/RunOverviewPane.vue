@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import type { AgentDispatch, AgentPipelineStep, AgentPipelineView } from '@/types/api-agent'
-import type { GateItem } from '@/views/sechub/composables/useApiAgentRunDetail'
-import { gateMeta, modeMeta, nextActionLabel, stageLabel, statusMeta } from '../apiAgentShared'
+import type { AgentAudit, AgentDispatch, AgentPipelineView } from '@/types/api-agent'
+import { auditVerdictMeta, modeMeta, nextActionLabel, stageLabel, statusMeta } from '../apiAgentShared'
 
 defineProps<{
   dispatch?: AgentDispatch
   pipeline?: AgentPipelineView | null
-  steps: AgentPipelineStep[]
-  gates: GateItem[]
+  latestAudit?: AgentAudit | null
 }>()
 </script>
 
@@ -43,29 +41,24 @@ defineProps<{
       <a-descriptions-item label="Findings / 覆盖缺口">
         {{ dispatch?.finding_cnt || 0 }} / {{ dispatch?.coverage_gap_cnt || 0 }}
       </a-descriptions-item>
+      <a-descriptions-item label="最新审计">
+        <a-tag v-if="latestAudit" :color="auditVerdictMeta(latestAudit.verdict).color">
+          R{{ latestAudit.round }} · {{ auditVerdictMeta(latestAudit.verdict).label }}
+        </a-tag>
+        <span v-else>--</span>
+      </a-descriptions-item>
       <a-descriptions-item label="失败原因" :span="3">
         {{ dispatch?.failed_reason || '--' }}
       </a-descriptions-item>
     </a-descriptions>
 
-    <a-divider orientation="left">
-      阶段与门禁
-    </a-divider>
-    <a-steps v-if="steps.length" size="small" class="steps">
-      <a-step v-for="step in steps" :key="step.key" :title="step.label" :status="step.status" />
-    </a-steps>
-    <a-space wrap>
-      <a-tag v-for="gate in gates" :key="gate.key" :color="gateMeta(gate.value?.status).color">
-        {{ gate.label }}：{{ gateMeta(gate.value?.status).label }}
-        <template v-if="gate.value?.round">
-          R{{ gate.value.round }}
-        </template>
-      </a-tag>
-    </a-space>
+    <a-alert v-if="latestAudit?.summary" type="info" class="audit-summary" :title="`审计摘要（R${latestAudit.round}）`">
+      {{ latestAudit.summary }}
+    </a-alert>
   </div>
 </template>
 
 <style scoped>
 .hint { margin-left: 8px; color: var(--color-text-3); font-size: 12px; }
-.steps { margin-bottom: 12px; }
+.audit-summary { margin-top: 12px; }
 </style>
