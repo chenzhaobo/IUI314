@@ -127,6 +127,7 @@ export interface AgentTrialRun {
   run_id: string
   run_name: string
   status: string
+  /** 用例数（sec_sec_run.total_cases） */
   total: number
   pass: number
   fail: number
@@ -137,11 +138,26 @@ export interface AgentTrialRun {
   finished_at?: string | null
 }
 
+export interface AgentResultExecution {
+  result_id?: string | null
+  script_case_id?: string | null
+  probe_case_code?: string | null
+  verdict?: string | null
+  http_status?: number | null
+  elapsed_ms?: number | null
+  tested_at?: string | null
+  review_verdict?: string | null
+}
+
 export interface AgentResult {
   result_id: string
   case_id: string
   case_code?: string | null
   api_path?: string | null
+  http_method?: string | null
+  test_type?: string | null
+  test_role?: string | null
+  title?: string | null
   verdict: string
   detail?: string | null
   actual_hint?: string | null
@@ -151,6 +167,15 @@ export interface AgentResult {
   review_comment?: string | null
   review_evidence?: Record<string, unknown>
   review_round?: number
+  tested_at?: string | null
+  /** 归属脚本（evidence.script_case_id）；== case_id 表示探针自己的脚本执行 */
+  script_case_id?: string | null
+  /** 探针用例编码（evidence.case_code） */
+  probe_case_code?: string | null
+  /** 该用例在本轮的执行次数（探针×脚本交叉上报） */
+  execution_cnt?: number
+  /** 全部执行轻字段，供展开追溯 */
+  executions?: AgentResultExecution[]
 }
 
 export interface AgentDispatch {
@@ -195,9 +220,40 @@ export interface AgentRunDetail {
   trial_runs: AgentTrialRun[]
   results: AgentResult[]
   results_trial_run_id?: string | null
+  /** 本轮执行结论条数（探针×脚本上报，去重前）；用例级见 results.length */
+  results_execution_total?: number
   pipeline?: AgentPipelineView | null
   audit_history: AgentAudit[]
+  /** 最新一轮审计全量（含 report_md）；历史轮 md 走 audit-md 懒加载 */
+  audit_latest?: AgentAudit | null
   report_md?: string | null
+}
+
+/** 缺陷的每轮 AI 报告（一个缺陷×一个轮次一份；pending=生成中，fallback=兜底模板） */
+export interface DefectReport {
+  id: string
+  defect_id: string
+  round_key: string
+  round_label?: string | null
+  report_md?: string | null
+  status: 'pending' | 'ai' | 'fallback'
+  ai_task_id?: string | null
+  created_at?: string | null
+  updated_at?: string | null
+}
+
+/** Agent 详情「缺陷报告」页签：本派发自动创建的缺陷 + 其轮次报告 */
+export interface AgentRunDefect {
+  id: string
+  defect_code?: string | null
+  defect_title?: string | null
+  priority?: string | null
+  status?: string | null
+  defect_source?: string | null
+  source_no?: string | null
+  module_path?: string | null
+  app_name?: string | null
+  reports: DefectReport[]
 }
 
 export interface AgentRunListItem {
@@ -216,6 +272,7 @@ export interface AgentRunListItem {
   approved_cnt: number
   trial_pass: number
   trial_fail: number
+  trial_total: number
   finding_cnt: number
   coverage_gap_cnt: number
   pipeline: {

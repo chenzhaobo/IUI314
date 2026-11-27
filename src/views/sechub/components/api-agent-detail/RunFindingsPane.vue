@@ -1,5 +1,12 @@
 <script setup lang="ts">
 import type { AgentCoverageGap, AgentFinding } from '@/types/api-agent'
+import {
+  FINDING_REVIEW_HINT,
+  findingKindMeta,
+  findingSeverityMeta,
+  findingSourceMeta,
+  findingStatusMeta,
+} from '../apiAgentShared'
 
 defineProps<{
   findings: AgentFinding[]
@@ -9,17 +16,63 @@ defineProps<{
 
 <template>
   <div>
+    <a-alert type="info" class="hint-alert">
+      {{ FINDING_REVIEW_HINT }}
+    </a-alert>
+
     <a-divider orientation="left">
       评审 Findings
     </a-divider>
-    <a-table :data="findings" :pagination="false" row-key="id" size="small">
+    <a-table :data="findings" :pagination="false" row-key="id" size="small" :expandable="{ width: 36 }">
       <template #columns>
-        <a-table-column title="类型" data-index="kind" :width="120" />
-        <a-table-column title="级别" data-index="severity" :width="80" />
-        <a-table-column title="状态" data-index="status" :width="90" />
+        <a-table-column title="类型" :width="120">
+          <template #cell="{ record }">
+            <a-tooltip :content="findingKindMeta(record.kind).hint">
+              <a-tag :color="findingKindMeta(record.kind).color">
+                {{ findingKindMeta(record.kind).label }}
+              </a-tag>
+            </a-tooltip>
+          </template>
+        </a-table-column>
+        <a-table-column title="级别" :width="80">
+          <template #cell="{ record }">
+            <a-tag :color="findingSeverityMeta(record.severity).color">
+              {{ findingSeverityMeta(record.severity).label }}
+            </a-tag>
+          </template>
+        </a-table-column>
+        <a-table-column title="状态" :width="90">
+          <template #cell="{ record }">
+            <a-tag :color="findingStatusMeta(record.status).color">
+              {{ findingStatusMeta(record.status).label }}
+            </a-tag>
+          </template>
+        </a-table-column>
+        <a-table-column title="来源" :width="100">
+          <template #cell="{ record }">
+            <a-tag :color="findingSourceMeta(record.source).color">
+              {{ findingSourceMeta(record.source).label }}
+            </a-tag>
+          </template>
+        </a-table-column>
         <a-table-column title="API" data-index="api_path" ellipsis tooltip />
         <a-table-column title="标题" data-index="title" ellipsis tooltip />
-        <a-table-column title="建议" data-index="suggestion" ellipsis tooltip />
+      </template>
+      <template #expand-row="{ record }">
+        <div class="finding-detail">
+          <div class="detail-block">
+            <span class="detail-label">详细描述</span>
+            <p class="detail-text">
+              {{ record.detail || '无' }}
+            </p>
+          </div>
+          <div class="detail-block">
+            <span class="detail-label">修复建议</span>
+            <p class="detail-text">
+              {{ record.suggestion || '无' }}
+            </p>
+          </div>
+        </div>
       </template>
       <template #empty>
         <a-empty description="没有评审 finding" />
@@ -33,7 +86,13 @@ defineProps<{
       <template #columns>
         <a-table-column title="API" data-index="api_path" ellipsis tooltip />
         <a-table-column title="风险" data-index="risk" :width="150" />
-        <a-table-column title="级别" data-index="level" :width="80" />
+        <a-table-column title="级别" :width="80">
+          <template #cell="{ record }">
+            <a-tag :color="findingSeverityMeta(record.level).color">
+              {{ findingSeverityMeta(record.level).label }}
+            </a-tag>
+          </template>
+        </a-table-column>
         <a-table-column title="期望用例" :width="200">
           <template #cell="{ record }">
             {{ (record.expected_tests || []).join(' / ') }}
@@ -47,3 +106,11 @@ defineProps<{
     </a-table>
   </div>
 </template>
+
+<style scoped>
+.hint-alert { margin-bottom: 12px; }
+.finding-detail { display: flex; flex-direction: column; gap: 8px; padding: 4px 8px; }
+.detail-block { display: flex; gap: 8px; }
+.detail-label { flex: 0 0 64px; font-size: 12px; color: var(--color-text-2); }
+.detail-text { flex: 1; margin: 0; white-space: pre-line; line-height: 1.7; font-size: 13px; }
+</style>

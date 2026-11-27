@@ -1,12 +1,14 @@
 <script setup lang="ts">
 /**
- * Agent 任务详情弹窗：六页签（概览/静态补审/试跑与复核/评审与缺口/审计与报告/工作日志）。
+ * Agent 任务详情弹窗：七页签（概览/静态补审/试跑与复核/评审与缺口/审计报告/缺陷报告/工作日志）。
  * 数据与动作都在 useApiAgentRunDetail；本组件只渲染壳与页签。
+ * 壳固定 top + body 定高 + 内容区独立滚动：切页签/滚动时顶部 nav 相对视窗恒定。
  */
-import { toRef } from 'vue'
+import { toRef, watch } from 'vue'
 import { useApiAgentRunDetail } from '@/views/sechub/composables/useApiAgentRunDetail'
 import RunAuditReportPane from './api-agent-detail/RunAuditReportPane.vue'
 import RunCustomAuditPane from './api-agent-detail/RunCustomAuditPane.vue'
+import RunDefectReportPane from './api-agent-detail/RunDefectReportPane.vue'
 import RunFindingsPane from './api-agent-detail/RunFindingsPane.vue'
 import RunJournalPane from './api-agent-detail/RunJournalPane.vue'
 import RunOverviewPane from './api-agent-detail/RunOverviewPane.vue'
@@ -29,14 +31,22 @@ const {
   dispatch,
   pipeline,
   latestAudit,
+  auditHistory,
   gateItems,
   steps,
-  trialOptions,
+  defectReports,
+  defectReportsLoading,
   load,
+  fetchAuditMd,
+  loadDefectReports,
   onTrialRunChange,
-  downloadAuditReport,
-  downloadRunReport,
 } = useApiAgentRunDetail(toRef(props, 'visible'), toRef(props, 'runId'))
+
+// 缺陷报告页签首次激活时懒加载本派发的自动缺陷。
+watch(activeTab, (tab) => {
+  if (tab === 'defect-report' && !defectReports.value.length)
+    void loadDefectReports()
+})
 
 function close() {
   emit('update:visible', false)
@@ -48,7 +58,9 @@ function close() {
     :visible="visible"
     width="85%"
     :footer="false"
-    :body-style="{ maxHeight: '78vh', overflowY: 'auto' }"
+    :align-center="false"
+    wrap-class-name="agent-detail-wrap"
+    :body-style="{ height: 'calc(100vh - 120px)', overflow: 'hidden', display: 'flex', flexDirection: 'column' }"
     unmount-on-close
     @cancel="close"
   >
@@ -63,8 +75,8 @@ function close() {
         </a-button>
       </div>
     </template>
-    <a-spin :loading="loading" style="display: block">
-      <a-tabs v-if="detail" v-model:active-key="activeTab" lazy-load>
+    <a-spin :loading="loading" class="detail-spin">
+      <a-tabs v-if="detail" v-model:active-key="activeTab" lazy-load class="detail-tabs">
         <a-tab-pane key="overview" title="概览">
           <RunOverviewPane :dispatch="dispatch" :pipeline="pipeline" :steps="steps" :gates="gateItems" />
         </a-tab-pane>
@@ -76,7 +88,6 @@ function close() {
             :trial-runs="detail.trial_runs || []"
             :results="detail.results || []"
             :cases="detail.cases || []"
-            :trial-options="trialOptions"
             :selected-trial-run-id="selectedTrialRunId"
             :results-trial-run-id="detail.results_trial_run_id"
             @change="onTrialRunChange"
@@ -85,14 +96,17 @@ function close() {
         <a-tab-pane key="findings" title="评审与缺口">
           <RunFindingsPane :findings="detail.findings || []" :coverage-gaps="detail.coverage_gaps || []" />
         </a-tab-pane>
-        <a-tab-pane key="audit" title="审计与报告">
+        <a-tab-pane key="audit" title="审计报告">
           <RunAuditReportPane
-            :audit="latestAudit"
+            :latest-audit="latestAudit"
+            :audit-history="auditHistory"
             :report-md="detail.report_md"
             :run-id="runId"
-            @download-audit="downloadAuditReport"
-            @download-report="downloadRunReport"
+            :fetch-audit-md="fetchAuditMd"
           />
+        </a-tab-pane>
+        <a-tab-pane key="defect-report" title="缺陷报告">
+          <RunDefectReportPane :defects="defectReports" :loading="defectReportsLoading" @reload="loadDefectReports" />
         </a-tab-pane>
         <a-tab-pane key="journal" title="工作日志">
           <RunJournalPane :journal="pipeline?.journal || []" />
@@ -106,4 +120,14 @@ function close() {
 <style scoped>
 .title-bar { display: flex; gap: 8px; align-items: center; }
 .title-text { font-weight: 600; }
+</style>
+
+<style>
+/* 弹窗 teleport 到 body，须用全局样式固定壳与独立滚动区。 */
+.agent-detail-wrap .arco-modal { top: 40px; }
+.agent-detail-wrap .detail-spin { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.agent-detail-wrap .detail-spin > .arco-spin-children { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.agent-detail-wrap .detail-tabs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.agent-detail-wrap .detail-tabs > .arco-tabs-nav { flex-shrink: 0; }
+.agent-detail-wrap .detail-tabs > .arco-tabs-content { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 </style>

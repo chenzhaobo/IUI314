@@ -65,6 +65,14 @@ export enum ApiSecDefect {
   fromFinding = '/sechub/defect/from-finding',
   edit = '/sechub/defect/edit',
   delete = '/sechub/defect/delete',
+  /** 缺陷的每轮报告列表（含 md），详情主体读最新一份 */
+  reports = '/sechub/defect/reports',
+  /** 某 agent 派发自动创建的缺陷（含轮次报告） */
+  byRun = '/sechub/defect/by-run',
+  /** 导出行（同 list 过滤、上限 5000），每行附最新报告 md */
+  exportRows = '/sechub/defect/export-rows',
+  /** 管理操作：幂等补建历史缺陷草稿与每轮报告（仅超管/admin） */
+  backfillAuto = '/sechub/defect/backfill-auto',
 }
 
 // ── 项目组 ────────────────────────────────────────
@@ -458,6 +466,10 @@ export enum ApiSecScan {
   // Agent 任务列表 / 详情 / 重试 / 每日配置
   apiAgentRuns = '/sechub/scan/api-agent/runs',
   apiAgentRunDetail = '/sechub/scan/api-agent/runs/{run_id}',
+  /** 轻量结果接口：切轮次只拉去重结果，不重跑全量详情 */
+  apiAgentRunResults = '/sechub/scan/api-agent/runs/{run_id}/results',
+  /** 按轮取审计报告 md（校验属本 run） */
+  apiAgentAuditMd = '/sechub/scan/api-agent/runs/{run_id}/audit-md',
   apiAgentRetry = '/sechub/scan/api-agent/runs/{run_id}/retry',
   apiAgentFeedback = '/sechub/scan/api-agent/feedback',
   apiAgentFeedbackStatus = '/sechub/scan/api-agent/feedback/{id}/status',

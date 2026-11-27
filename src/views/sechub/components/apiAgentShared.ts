@@ -117,3 +117,48 @@ export function stageLabel(s?: string) {
 export function nextActionLabel(s?: string) {
   return NEXT_ACTION_LABELS[s || ''] || s || '--'
 }
+
+// ── 评审 findings（评审与缺口页签）─────────────────────────────
+// 评审对象：用例评审（reviewer）与最终审计（auditor）对用例/结果/上下文给出的整改项。
+export const FINDING_KIND_META: Record<string, { label: string, color: string, hint: string }> = {
+  missing_case: { label: '缺失用例', color: 'orangered', hint: '该 API 缺少必要的测试用例，需补充覆盖。' },
+  delete_case: { label: '删除用例', color: 'gray', hint: '用例无效或重复，建议删除。' },
+  fix_case: { label: '修复用例', color: 'orange', hint: '用例/脚本本身有缺陷（断言错误、探针不成立），需修复后重跑。' },
+  context_issue: { label: '上下文问题', color: 'blue', hint: '环境/数据/配置前置不足，需补齐背景需求，非漏洞结论。' },
+  risk_gap: { label: '风险缺口', color: 'red', hint: '存在未被覆盖的安全风险或确认漏洞，需补充测试或整改。' },
+}
+
+export const FINDING_SEVERITY_META: Record<string, { label: string, color: string }> = {
+  high: { label: '高', color: 'red' },
+  medium: { label: '中', color: 'orange' },
+  low: { label: '低', color: 'blue' },
+}
+
+export const FINDING_STATUS_META: Record<string, { label: string, color: string }> = {
+  open: { label: '待处理', color: 'orange' },
+  resolved: { label: '已解决', color: 'green' },
+  rejected: { label: '已驳回', color: 'gray' },
+}
+
+export const FINDING_SOURCE_META: Record<string, { label: string, color: string }> = {
+  reviewer: { label: '用例评审', color: 'arcoblue' },
+  auditor: { label: '最终审计', color: 'purple' },
+}
+
+export const FINDING_REVIEW_HINT = '这里展示 AI 评审提出的整改项：用例评审（reviewer）检查用例覆盖与脚本质量，最终审计（auditor）复核结果与风险缺口。类型说明评审发现了什么，级别是严重程度，状态是整改进度，来源是哪个评审环节。展开行可看详细描述与修复建议。'
+
+export function findingKindMeta(s?: string) {
+  return FINDING_KIND_META[s || ''] || { label: s || '--', color: 'gray', hint: '' }
+}
+
+export function findingSeverityMeta(s?: string) {
+  return FINDING_SEVERITY_META[s || ''] || { label: s || '--', color: 'gray' }
+}
+
+export function findingStatusMeta(s?: string) {
+  return FINDING_STATUS_META[s || ''] || { label: s || '--', color: 'gray' }
+}
+
+export function findingSourceMeta(s?: string) {
+  return FINDING_SOURCE_META[s || ''] || { label: s || '--', color: 'gray' }
+}

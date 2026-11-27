@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * 新建自定义API测试任务弹窗：从 API 资产选择（默认）/ 粘贴导入。
+ * 新建API静态扫描任务弹窗：从 API 资产选择（默认）/ 粘贴导入。
  * 状态与请求都在 useCustomApiCreate；本组件只渲染，创建成功 emit('created') 由页面刷新列表。
  */
 import type { ImportResult } from '@/views/sechub/composables/customApiTaskTypes'
+import { formatTime } from '@/hooks'
 import ApiInventoryTree from '@/views/metadata/components/ApiInventoryTree.vue'
 import { useCustomApiCreate } from '@/views/sechub/composables/useCustomApiCreate'
 
@@ -18,6 +19,22 @@ const DIMENSION_OPTIONS = [
   { value: 'product_domain', label: '按产品领域' },
 ]
 
+const HAS_TEST_OPTIONS = [
+  { value: '', label: '测试记录：全部' },
+  { value: 'yes', label: '有测试记录' },
+  { value: 'no', label: '无测试记录' },
+]
+
+/** 测试状态（后端 test_status）：pass=全部用例成功 / fail / none=无用例 */
+const TEST_STATUS_META: Record<string, { label: string, color: string }> = {
+  pass: { label: '通过', color: 'green' },
+  fail: { label: '不通过', color: 'red' },
+  none: { label: '未测试', color: 'gray' },
+}
+function testStatusMeta(s?: string) {
+  return TEST_STATUS_META[s || ''] ?? { label: s || '--', color: 'gray' }
+}
+
 const {
   visible,
   mode,
@@ -25,6 +42,8 @@ const {
   submitting,
   dimension,
   keyword,
+  hasTest,
+  createdRange,
   rows,
   listLoading,
   pagination,
@@ -35,6 +54,8 @@ const {
   open,
   handleTreeSelect,
   handleSearch,
+  handleFilterChange,
+  handleSorterChange,
   handlePageChange,
   handlePageSizeChange,
   handleSelectionChange,
@@ -48,8 +69,8 @@ defineExpose({ open })
 <template>
   <a-modal
     v-model:visible="visible"
-    title="新建自定义API测试任务"
-    :width="980"
+    title="新建API静态扫描任务"
+    :width="1200"
     :ok-loading="submitting"
     ok-text="生成任务"
     :on-before-ok="handleSubmit"
@@ -94,6 +115,20 @@ defineExpose({ open })
                 @press-enter="handleSearch"
                 @clear="handleSearch"
               />
+              <a-select v-model="hasTest" size="small" class="picker-has-test" @change="handleFilterChange">
+                <a-option v-for="o in HAS_TEST_OPTIONS" :key="o.value" :value="o.value">
+                  {{ o.label }}
+                </a-option>
+              </a-select>
+              <a-range-picker
+                v-model="createdRange"
+                size="small"
+                class="picker-created"
+                value-format="YYYY-MM-DD"
+                :placeholder="['创建起', '创建止']"
+                allow-clear
+                @change="handleFilterChange"
+              />
               <a-button type="primary" size="small" @click="handleSearch">
                 查询
               </a-button>
@@ -113,21 +148,89 @@ defineExpose({ open })
               :selected-keys="selectedKeys"
               row-key="id"
               size="small"
-              :scroll="{ y: 300 }"
+              :scroll="{ x: 1660, y: 320 }"
               @page-change="handlePageChange"
               @page-size-change="handlePageSizeChange"
               @selection-change="handleSelectionChange"
+              @sorter-change="handleSorterChange"
             >
               <template #columns>
-                <a-table-column title="调用路径" :min-width="240">
+                <a-table-column title="编号" :width="160" ellipsis tooltip>
                   <template #cell="{ record }">
-                    <span class="mono">{{ record.http_method }} {{ record.call_path }}</span>
+                    <span>{{ record.number }}</span>
+                    <a-tag v-if="record.has_context" color="arcoblue" size="small" style="margin-left: 6px">
+                      已录入
+                    </a-tag>
                   </template>
                 </a-table-column>
-                <a-table-column title="API 名称" data-index="name" :width="160" ellipsis tooltip />
+                <a-table-column title="名称" data-index="name" :width="170" ellipsis tooltip />
+                <a-table-column
+                  title="创建时间"
+                  data-index="source_created_at"
+                  :width="156"
+                  :sortable="{ sortDirections: ['ascend', 'descend'] }"
+                >
+                  <template #cell="{ record }">
+                    {{ formatTime(record.source_created_at) }}
+                  </template>
+                </a-table-column>
+                <a-table-column
+                  title="更新时间"
+                  data-index="source_updated_at"
+                  :width="156"
+                  :sortable="{ sortDirections: ['ascend', 'descend'] }"
+                >
+                  <template #cell="{ record }">
+                    {{ formatTime(record.source_updated_at) }}
+                  </template>
+                </a-table-column>
+                <a-table-column title="版本" data-index="api_version" :width="70" />
+                <a-table-column title="方法" data-index="http_method" :width="80" />
+                <a-table-column title="调用路径" data-index="call_path" :width="240" ellipsis tooltip>
+                  <template #cell="{ record }">
+                    <span class="mono">{{ record.call_path }}</span>
+                  </template>
+                </a-table-column>
+                <a-table-column title="开发模式" :width="100" ellipsis tooltip>
+                  <template #cell="{ record }">
+                    <a-tooltip v-if="record.dev_mode" :content="`原始值：${record.dev_mode}`" mini>
+                      <span>{{ record.dev_mode_label || record.dev_mode }}</span>
+                    </a-tooltip>
+                    <span v-else>--</span>
+                  </template>
+                </a-table-column>
+                <a-table-column title="状态" :width="76">
+                  <template #cell="{ record }">
+                    <a-tooltip v-if="record.status" :content="`原始值：${record.status}`" mini>
+                      <a-tag :color="record.status === 'C' || record.status === 'enabled' ? 'green' : record.status === 'D' || record.status === 'disabled' ? 'gray' : 'blue'">
+                        {{ record.status_label || record.status }}
+                      </a-tag>
+                    </a-tooltip>
+                    <span v-else>--</span>
+                  </template>
+                </a-table-column>
+                <a-table-column title="第三方应用授权" :width="120">
+                  <template #cell="{ record }">
+                    <a-tag :color="record.thirdapp_auth ? 'orange' : 'gray'">
+                      {{ record.thirdapp_auth ? '是' : '否' }}
+                    </a-tag>
+                  </template>
+                </a-table-column>
                 <a-table-column title="应用" :width="150" ellipsis tooltip>
                   <template #cell="{ record }">
-                    {{ record.app_number || '未归属' }} {{ record.app_name || '' }}
+                    {{ record.app_number ? `${record.app_number} ${record.app_name || ''}` : '未归属' }}
+                  </template>
+                </a-table-column>
+                <a-table-column title="云" :width="100" ellipsis tooltip>
+                  <template #cell="{ record }">
+                    {{ record.cloud_name || '--' }}
+                  </template>
+                </a-table-column>
+                <a-table-column title="测试状态" :width="90">
+                  <template #cell="{ record }">
+                    <a-tag :color="testStatusMeta(record.test_status).color">
+                      {{ testStatusMeta(record.test_status).label }}
+                    </a-tag>
                   </template>
                 </a-table-column>
               </template>
@@ -181,6 +284,7 @@ defineExpose({ open })
 
 .picker-toolbar {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   margin-bottom: 8px;
@@ -188,7 +292,15 @@ defineExpose({ open })
 
 /* 宽度落在包裹类上：Arco 的 Input 是 inheritAttrs: false */
 .picker-keyword {
-  width: 220px;
+  width: 200px;
+}
+
+.picker-has-test {
+  width: 150px;
+}
+
+.picker-created {
+  width: 240px;
 }
 
 .toolbar-spacer {

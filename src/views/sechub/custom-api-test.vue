@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 自定义API测试（安全测试 → API安全测试 → 自定义API测试）
+ * API静态扫描（安全测试 → API安全测试 → API静态扫描，原名自定义API测试）
  *
  * 布局与「测试用例」（./api-test-cases.vue）一致：左树 + 筛选 + 工具栏 + 列表。
  * - 右侧列表：自定义API测试任务（GET /sechub/custom-api-task/list）；
@@ -17,7 +17,8 @@
 import type { CustomApiTaskRow, ImplTarget, ImportResult, TaskDetail, TaskItem } from '@/views/sechub/composables/customApiTaskTypes'
 import { Message, Modal } from '@arco-design/web-vue'
 import { MdPreview } from 'md-editor-v3'
-import { computed, onActivated, onDeactivated, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 import { ApiSecCustomApiTask } from '@/api/sechubApis'
 import ListPage from '@/components/common/ListPage.vue'
@@ -199,6 +200,24 @@ function openResult(record: any) {
   void loadResult(resultTaskId.value)
 }
 
+// ── 深链：Agent 详情「静态补审 → 查看报告」带 task_id 跳转，直接打开结果弹窗 ──
+const route = useRoute()
+let lastDeepLink = ''
+function consumeDeepLink() {
+  const tid = typeof route.query.task_id === 'string' ? route.query.task_id.trim() : ''
+  if (!tid || tid === lastDeepLink)
+    return
+  lastDeepLink = tid
+  resultTaskId.value = tid
+  resultDetail.value = null
+  resultTab.value = 'report'
+  selectedScanItem.value = null
+  scanDetailVisible.value = false
+  resultVisible.value = true
+  void loadResult(tid)
+}
+onMounted(consumeDeepLink)
+
 function openScanDetail(item: TaskItem) {
   selectedScanItem.value = item
   scanDetailVisible.value = true
@@ -250,6 +269,7 @@ watch(rows, (list: any[]) => {
 onActivated(() => {
   void fetchList()
   syncPolling()
+  consumeDeepLink()
 })
 onDeactivated(stopPolling)
 onUnmounted(stopPolling)

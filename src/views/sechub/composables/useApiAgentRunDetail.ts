@@ -1,8 +1,8 @@
 import type { Ref } from 'vue'
-import type { AgentAudit, AgentPipelineGate, AgentPipelineStep, AgentRunDetail } from '@/types/api-agent'
+import type { AgentAudit, AgentPipelineGate, AgentPipelineStep, AgentResult, AgentRunDefect, AgentRunDetail } from '@/types/api-agent'
 import { Message } from '@arco-design/web-vue'
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
+import { ApiSecDefect, ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
 import { downloadText, getAction } from '@/hooks'
 
 export interface GateItem {
@@ -16,17 +16,30 @@ export interface TrialOption {
   label: string
 }
 
+interface ResultsPayload {
+  results: AgentResult[]
+  trial_run_id?: string | null
+  execution_total?: number
+}
+
 /** Agent 任务详情弹窗的数据与动作：加载/轮询/页签/试跑轮次/报告下载。 */
 export function useApiAgentRunDetail(visible: Ref<boolean>, runId: Ref<string>) {
   const detail = ref<AgentRunDetail | null>(null)
   const loading = ref(false)
+  const resultsLoading = ref(false)
   const activeTab = ref('overview')
   const selectedTrialRunId = ref<string | undefined>(undefined)
+  const defectReports = ref<AgentRunDefect[]>([])
+  const defectReportsLoading = ref(false)
   let timer: ReturnType<typeof setInterval> | null = null
 
   const dispatch = computed(() => detail.value?.dispatch)
   const pipeline = computed(() => detail.value?.pipeline)
-  const latestAudit = computed<AgentAudit | undefined>(() => pipeline.value?.audit || detail.value?.audit_history?.[0])
+  // 最新一轮审计全量（含 md）由后端 audit_latest 提供；历史轮 md 走 audit-md 懒加载。
+  const latestAudit = computed<AgentAudit | undefined>(
+    () => detail.value?.audit_latest || pipeline.value?.audit || detail.value?.audit_history?.[0],
+  )
+  const auditHistory = computed<AgentAudit[]>(() => detail.value?.audit_history || [])
   const customAuditCounts = computed(() => detail.value?.custom_audit?.counts)
 
   const gateItems = computed<GateItem[]>(() => {
@@ -87,6 +100,48 @@ export function useApiAgentRunDetail(visible: Ref<boolean>, runId: Ref<string>) 
     }
   }
 
+  /** 切轮次只拉轻量去重结果，不重跑全量详情（enrich/audit/pipeline/journal）。 */
+  async function loadResults(trialRunId?: string) {
+    if (!runId.value || !detail.value)
+      return
+    resultsLoading.value = true
+    try {
+      const url = resolveStaticScanApi(ApiSecScan.apiAgentRunResults, { run_id: runId.value })
+      const query = trialRunId ? { trial_run_id: trialRunId } : undefined
+      const data = await getAction<ResultsPayload>(url, query)
+      if (data && detail.value) {
+        detail.value.results = data.results || []
+        detail.value.results_trial_run_id = data.trial_run_id ?? null
+        detail.value.results_execution_total = data.execution_total ?? 0
+      }
+    }
+    finally {
+      resultsLoading.value = false
+    }
+  }
+
+  /** 按轮懒加载审计报告 md（校验属本 run）。 */
+  async function fetchAuditMd(auditId: string): Promise<AgentAudit | null> {
+    if (!runId.value || !auditId)
+      return null
+    const url = resolveStaticScanApi(ApiSecScan.apiAgentAuditMd, { run_id: runId.value })
+    return (await getAction<AgentAudit>(url, { audit_id: auditId })) || null
+  }
+
+  /** 本派发自动创建的缺陷 + 轮次报告（缺陷报告页签）。 */
+  async function loadDefectReports() {
+    if (!runId.value)
+      return
+    defectReportsLoading.value = true
+    try {
+      const data = await getAction<{ list: AgentRunDefect[] }>(ApiSecDefect.byRun, { run_id: runId.value })
+      defectReports.value = data?.list || []
+    }
+    finally {
+      defectReportsLoading.value = false
+    }
+  }
+
   function stopTimer() {
     if (timer) {
       clearInterval(timer)
@@ -105,8 +160,8 @@ export function useApiAgentRunDetail(visible: Ref<boolean>, runId: Ref<string>) 
   }
 
   function onTrialRunChange(id: string) {
-    selectedTrialRunId.value = id
-    void load()
+    selectedTrialRunId.value = id || undefined
+    void loadResults(id || undefined)
   }
 
   function downloadAuditReport() {
@@ -131,6 +186,7 @@ export function useApiAgentRunDetail(visible: Ref<boolean>, runId: Ref<string>) 
   watch(() => [visible.value, runId.value] as const, ([v]) => {
     if (v) {
       detail.value = null
+      defectReports.value = []
       activeTab.value = 'overview'
       selectedTrialRunId.value = undefined
       void load()
@@ -146,16 +202,23 @@ export function useApiAgentRunDetail(visible: Ref<boolean>, runId: Ref<string>) 
   return {
     detail,
     loading,
+    resultsLoading,
     activeTab,
     selectedTrialRunId,
     dispatch,
     pipeline,
     latestAudit,
+    auditHistory,
     gateItems,
     steps,
     customAuditCounts,
     trialOptions,
+    defectReports,
+    defectReportsLoading,
     load,
+    loadResults,
+    fetchAuditMd,
+    loadDefectReports,
     onTrialRunChange,
     downloadAuditReport,
     downloadRunReport,

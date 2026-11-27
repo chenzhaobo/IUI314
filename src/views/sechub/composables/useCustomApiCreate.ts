@@ -17,17 +17,26 @@ import { postAction, useGet } from '@/hooks'
 
 export type CreateMode = 'inventory' | 'text'
 
-/** API 资产行（/metadata/api-inventory/list，勾选提交只用 id） */
+/** API 资产行（/metadata/api-inventory/list，勾选提交只用 id；列与 ApiInventoryTable 对齐） */
 export interface InventoryRow {
   id: string
-  call_path: string
-  http_method: string | null
-  name: string | null
   number: string | null
+  name: string | null
+  api_version: string | null
+  http_method: string | null
+  call_path: string
+  dev_mode: string | null
+  dev_mode_label: string | null
+  status: string | null
+  status_label: string | null
+  thirdapp_auth: boolean
   app_number: string | null
   app_name: string | null
-  api_version: string | null
-  dev_mode_label: string | null
+  cloud_name: string | null
+  source_created_at: string | null
+  source_updated_at: string | null
+  test_status: string
+  has_context: boolean
 }
 
 /** 左树选中节点（与 ApiInventoryTree 的 select 事件同形） */
@@ -63,6 +72,12 @@ export function useCustomApiCreate(onCreated: (res: ImportResult) => void) {
   const keyword = ref('')
   const pageNum = ref(1)
   const pageSize = ref(20)
+  /** 过滤：有无测试记录（yes/no）+ 创建时间范围（YYYY-MM-DD） */
+  const hasTest = ref('')
+  const createdRange = ref<string[]>([])
+  /** 排序：白名单 source_created_at | source_updated_at，方向 asc/desc */
+  const sortBy = ref('')
+  const sortOrder = ref('')
   /** 跨页保留的勾选行；selectedKeys 由它派生（受控多选） */
   const selectedRows = ref<InventoryRow[]>([])
   const selectedKeys = computed(() => selectedRows.value.map(row => row.id))
@@ -98,6 +113,11 @@ export function useCustomApiCreate(onCreated: (res: ImportResult) => void) {
     page_num: pageNum.value,
     page_size: pageSize.value,
     keyword: keyword.value || undefined,
+    has_test: hasTest.value || undefined,
+    created_from: createdRange.value[0] || undefined,
+    created_to: createdRange.value[1] || undefined,
+    sort_by: sortBy.value || undefined,
+    sort_order: sortOrder.value || undefined,
   }))
   const { isFetching: listLoading, data: listData, execute: fetchList } = useGet<InventoryListData>(
     ApiMetadataInventory.list,
@@ -124,6 +144,10 @@ export function useCustomApiCreate(onCreated: (res: ImportResult) => void) {
     keyword.value = ''
     pageNum.value = 1
     selectedRows.value = []
+    hasTest.value = ''
+    createdRange.value = []
+    sortBy.value = ''
+    sortOrder.value = ''
     scope.value = allScope(dimension.value)
     visible.value = true
     // 树随 visible（idle=!visible）重拉「已同步环境」→ emit select('all') 刷新表
@@ -136,6 +160,26 @@ export function useCustomApiCreate(onCreated: (res: ImportResult) => void) {
   }
 
   function handleSearch() {
+    pageNum.value = 1
+    fetchList()
+  }
+
+  /** 过滤变更（有无测试记录 / 创建时间范围）：回到第 1 页重查 */
+  function handleFilterChange() {
+    pageNum.value = 1
+    fetchList()
+  }
+
+  /** 列排序：仅创建/更新时间白名单生效，方向 ascend→asc / descend→desc / 取消→清空 */
+  function handleSorterChange(dataIndex: string, direction: string) {
+    if (direction === 'ascend' || direction === 'descend') {
+      sortBy.value = dataIndex
+      sortOrder.value = direction === 'ascend' ? 'asc' : 'desc'
+    }
+    else {
+      sortBy.value = ''
+      sortOrder.value = ''
+    }
     pageNum.value = 1
     fetchList()
   }
@@ -199,6 +243,8 @@ export function useCustomApiCreate(onCreated: (res: ImportResult) => void) {
     submitting,
     dimension,
     keyword,
+    hasTest,
+    createdRange,
     rows,
     listLoading,
     pagination,
@@ -209,6 +255,8 @@ export function useCustomApiCreate(onCreated: (res: ImportResult) => void) {
     open,
     handleTreeSelect,
     handleSearch,
+    handleFilterChange,
+    handleSorterChange,
     handlePageChange,
     handlePageSizeChange,
     handleSelectionChange,

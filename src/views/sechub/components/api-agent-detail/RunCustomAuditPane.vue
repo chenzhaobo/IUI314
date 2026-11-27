@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AgentCandidate, AgentCustomAuditOverview } from '@/types/api-agent'
+import { useRouter } from 'vue-router'
 import { formatTime } from '@/hooks'
 import { CUSTOM_AUDIT_HINT, customAuditStatusMeta } from '../apiAgentShared'
 
@@ -7,6 +8,11 @@ defineProps<{
   overview?: AgentCustomAuditOverview | null
   candidates: AgentCandidate[]
 }>()
+
+const router = useRouter()
+function openReport(taskId: string) {
+  void router.push({ name: 'custom-api-test', query: { task_id: taskId } })
+}
 </script>
 
 <template>
@@ -45,6 +51,16 @@ defineProps<{
           </template>
         </a-table-column>
         <a-table-column title="失败原因" data-index="error_message" ellipsis tooltip />
+        <a-table-column title="操作" :width="110">
+          <template #cell="{ record }">
+            <a-button size="mini" type="text" status="success" @click="openReport(record.task_id)">
+              查看报告
+              <template #icon>
+                <icon-link />
+              </template>
+            </a-button>
+          </template>
+        </a-table-column>
       </template>
       <template #empty>
         <a-empty description="本派发未关联补审任务" />

@@ -1,15 +1,23 @@
 <script lang="ts" setup>
+import type { DefectExportRow, LingjiDefaults } from './composables/lingjiExport'
 import type { ColumnFilterState } from '@/hooks'
-import { computed, ref } from 'vue'
+import type { DefectReport } from '@/types/api-agent'
 import { Message } from '@arco-design/web-vue'
+import { MdPreview } from 'md-editor-v3'
+import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import * as XLSX from 'xlsx'
 import { ApiSecDefect } from '@/api/apis'
 import { ApiSecApproval, ApiSecDisposition } from '@/api/sechubApis'
 import ColumnFilterPanel from '@/components/common/ColumnFilterPanel.vue'
-import { useGet, postAction, putAction, deleteAction, getAction, emptyFilter, isFilterActive, toServerFilters, useFilterPersistence, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { deleteAction, emptyFilter, getAction, isFilterActive, postAction, putAction, toServerFilters, useFilterPersistence, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
 import { useUserStore } from '@/stores'
+import { bugSourceLabel, lingjiSheet, validateLingjiDefaults } from './composables/lingjiExport'
+import 'md-editor-v3/lib/style.css'
 
-defineOptions({ name: 'defect' })
+defineOptions({ name: 'Defect' })
 
+const route = useRoute()
 const userStore = useUserStore()
 // 负责人写入的是展示名，优先用昵称（扫码登录用户的账号是 kd_<金蝶uid>）
 const currentUser = computed(() => userStore.user.nickname || userStore.user.name || userStore.user.uid || 'admin')
@@ -34,11 +42,115 @@ function filterableOf(key: string) {
 }
 // 条件变化 → 复位到第 1 页并带上 filters 重新请求（前端筛只筛当前页，语义错误）
 function onColumnFilterChange() {
-  queryParams.value.filters = toServerFilters(columnFilters.value)
+  queryParams.value.filters = buildFilters()
   queryParams.value.page_num = 1
   getList()
 }
 useFilterPersistence('sechub-defect', { columnFilters })
+
+// ── 来源筛选（defect_source eq）+ 导出 ──────────────────────
+interface ServerFilter { field: string, op: string, value?: string }
+const SOURCE_OPTIONS = [
+  { label: '全部来源', value: '' },
+  { label: '接口自动化（Agent）', value: 'api_agent_trial' },
+  { label: '内部发现（API静态扫描）', value: 'custom_api_scan' },
+  { label: '安全扫描 Finding', value: 'security_finding' },
+]
+const sourceFilter = ref('')
+function buildFilters(): string | undefined {
+  const base = toServerFilters(columnFilters.value)
+  const arr: ServerFilter[] = base ? JSON.parse(base) as ServerFilter[] : []
+  if (sourceFilter.value)
+    arr.push({ field: 'defect_source', op: 'eq', value: sourceFilter.value })
+  return arr.length ? JSON.stringify(arr) : undefined
+}
+function onSourceChange() {
+  queryParams.value.filters = buildFilters()
+  queryParams.value.page_num = 1
+  getList()
+}
+
+/** 导出行（同当前过滤、不分页上限 5000），每行附最新报告 md */
+async function fetchExportRows(): Promise<DefectExportRow[]> {
+  const data = await getAction<{ list?: DefectExportRow[] }>(ApiSecDefect.exportRows, {
+    keyword: queryParams.value.keyword || undefined,
+    project_group_id: queryParams.value.project_group_id || undefined,
+    filters: buildFilters(),
+  })
+  return data?.list ?? []
+}
+
+function downloadSheet(sheet: string[][], filename: string) {
+  const ws = XLSX.utils.aoa_to_sheet(sheet)
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, ws, 'defects')
+  XLSX.writeFile(wb, filename)
+}
+
+/** 列表导出：当前列 + 最新报告 md */
+async function exportList() {
+  const rows = await fetchExportRows()
+  if (!rows.length) {
+    Message.warning('当前过滤下没有可导出的缺陷')
+    return
+  }
+  const header = ['缺陷代码', '缺陷标题', '状态', '优先级', '项目组', '模块路径', '负责人', '发现人', '来源', '安全缺陷', '最新缺陷报告']
+  const data = rows.map(r => [
+    str(r.defect_code),
+    str(r.defect_title),
+    str(r.defect_status),
+    str(r.priority),
+    str(r.project_group_name),
+    str(r.module_path),
+    str(r.assignee_names),
+    str(r.discoverer_names),
+    bugSourceLabel(r.defect_source),
+    str(r.is_security) === '1' ? '是' : '否',
+    str(r.latest_report_md),
+  ])
+  downloadSheet([header, ...data], `缺陷列表_${Date.now()}.xlsx`)
+  Message.success(`已导出 ${rows.length} 条`)
+}
+function str(v: unknown): string {
+  return v === null || v === undefined ? '' : String(v)
+}
+
+// ── 灵基模板导出（必填默认值弹窗，localStorage 记忆）──────────
+const LINGJI_DEFAULTS_KEY = 'defect_export.lingji_defaults'
+const lingjiVisible = ref(false)
+const lingjiExporting = ref(false)
+const lingjiDefaults = ref<LingjiDefaults>({ tf_parentus: '', origin_workspace_id: '' })
+function openLingjiExport() {
+  try {
+    const saved = localStorage.getItem(LINGJI_DEFAULTS_KEY)
+    if (saved)
+      lingjiDefaults.value = { tf_parentus: '', origin_workspace_id: '', ...JSON.parse(saved) as Partial<LingjiDefaults> }
+  }
+  catch { /* 忽略损坏的本地记忆 */ }
+  lingjiVisible.value = true
+}
+async function confirmLingjiExport() {
+  const err = validateLingjiDefaults(lingjiDefaults.value)
+  if (err) {
+    Message.warning(err)
+    return
+  }
+  lingjiExporting.value = true
+  try {
+    const rows = await fetchExportRows()
+    if (!rows.length) {
+      Message.warning('当前过滤下没有可导出的缺陷')
+      return
+    }
+    downloadSheet(lingjiSheet(rows, lingjiDefaults.value), `灵基导入模板_${Date.now()}.xlsx`)
+    localStorage.setItem(LINGJI_DEFAULTS_KEY, JSON.stringify(lingjiDefaults.value))
+    lingjiVisible.value = false
+    Message.success(`已导出 ${rows.length} 条（灵基模板）`)
+  }
+  finally {
+    lingjiExporting.value = false
+  }
+}
 
 // ── 表格高度自适应（滚动条在表格内，表头固定）──
 const tableWrap = ref<HTMLElement>()
@@ -63,14 +175,20 @@ function handleEdit(record: any) {
   modalVisible.value = true
 }
 async function handleSubmit() {
-  if (!formData.value.defect_title) { Message.warning('请填写缺陷标题'); return }
+  if (!formData.value.defect_title) {
+    Message.warning('请填写缺陷标题')
+    return
+  }
   if (isEdit.value) {
     const res = await putAction(ApiSecDefect.edit, formData.value)
-    if (!res) return
+    if (!res)
+      return
     Message.success('编辑成功')
-  } else {
+  }
+  else {
     const res = await postAction(ApiSecDefect.add, formData.value)
-    if (!res) return
+    if (!res)
+      return
     Message.success('新增成功')
   }
   modalVisible.value = false
@@ -81,9 +199,13 @@ async function handleSubmit() {
 const fromFindingVisible = ref(false)
 const findingId = ref('')
 async function handleFromFinding() {
-  if (!findingId.value) { Message.warning('请输入Finding ID'); return }
+  if (!findingId.value) {
+    Message.warning('请输入Finding ID')
+    return
+  }
   const res = await postAction(ApiSecDefect.fromFinding, { finding_id: findingId.value })
-  if (!res) return
+  if (!res)
+    return
   Message.success('从Finding创建缺陷成功')
   fromFindingVisible.value = false
   findingId.value = ''
@@ -93,29 +215,65 @@ async function handleFromFinding() {
 // ── 删除 ──────────────────────────────────────────
 async function handleDelete(record: any) {
   const res = await deleteAction(ApiSecDefect.delete, { ids: [record.id] })
-  if (!res) return
+  if (!res)
+    return
   Message.success('删除成功')
   getList()
 }
 
-// ── 详情（五要素） ────────────────────────────────
+// ── 详情（五要素 + 每轮 AI 缺陷报告）────────────────────────
 const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detailData = ref<Record<string, any>>({})
+const detailReports = ref<DefectReport[]>([])
+const reportsLoading = ref(false)
+const selectedReportId = ref('')
+const currentReport = computed(() =>
+  detailReports.value.find(r => r.id === selectedReportId.value) ?? detailReports.value[0] ?? null,
+)
+const reportOptions = computed(() => detailReports.value.map(r => ({ label: r.round_label || r.round_key, value: r.id })))
+
+async function loadReports(defectId: string) {
+  reportsLoading.value = true
+  try {
+    const data = await getAction<{ reports?: DefectReport[] }>(ApiSecDefect.reports, { defect_id: defectId })
+    detailReports.value = data?.reports ?? []
+    selectedReportId.value = detailReports.value[0]?.id ?? ''
+  }
+  finally {
+    reportsLoading.value = false
+  }
+}
+
 async function handleDetail(record: any) {
   detailVisible.value = true
   detailLoading.value = true
   detailData.value = { ...record }
+  detailReports.value = []
+  selectedReportId.value = ''
   const detail = await getAction<any>(ApiSecDefect.getById, { id: record.id })
-  if (detail && typeof detail === 'object') detailData.value = detail
+  if (detail && typeof detail === 'object')
+    detailData.value = detail
   detailLoading.value = false
+  void loadReports(String(record.id))
 }
+
+// 深链：从 Agent 详情「缺陷报告」页签跳转 ?defect_id=xxx 直接打开详情
+onMounted(async () => {
+  const id = typeof route.query.defect_id === 'string' ? route.query.defect_id.trim() : ''
+  if (!id)
+    return
+  const detail = await getAction<any>(ApiSecDefect.getById, { id })
+  if (detail && typeof detail === 'object')
+    void handleDetail(detail)
+})
 
 // ── 认领 ──────────────────────────────────────────
 async function handleClaim(record: any) {
   const payload = { ...record, assignee_names: currentUser.value, defect_status: 'processing' }
   const res = await putAction(ApiSecDefect.edit, payload)
-  if (!res) return
+  if (!res)
+    return
   Message.success(`已认领，负责人：${currentUser.value}`)
   getList()
 }
@@ -137,9 +295,16 @@ function openNofix(record: any) {
 }
 async function submitNofix() {
   const record = nofixTarget.value
-  if (!record) return
-  if (!nofixForm.value.reason) { Message.warning('请填写不处理原因'); return }
-  if (!record.finding_id) { Message.error('该缺陷无关联 Finding，无法发起不处理审批'); return }
+  if (!record)
+    return
+  if (!nofixForm.value.reason) {
+    Message.warning('请填写不处理原因')
+    return
+  }
+  if (!record.finding_id) {
+    Message.error('该缺陷无关联 Finding，无法发起不处理审批')
+    return
+  }
   nofixLoading.value = true
   try {
     const dispositionId = await postAction<string>(ApiSecDisposition.add, {
@@ -149,16 +314,19 @@ async function submitNofix() {
       reason: nofixForm.value.reason,
       assignee_id: record.assignee_names || currentUser.value,
     })
-    if (!dispositionId) return
+    if (!dispositionId)
+      return
     const approval = await postAction(ApiSecApproval.create, {
       finding_id: record.finding_id,
       disposition_id: dispositionId,
       risk_level: record.priority || 'medium',
       evidence: nofixForm.value.reason,
     })
-    if (!approval) return
+    if (!approval)
+      return
     const updated = await putAction(ApiSecDefect.edit, { ...record, defect_status: 'wont_fix' })
-    if (!updated) return
+    if (!updated)
+      return
     Message.success('已标记不处理并发起审批，等待架构师审批')
     nofixVisible.value = false
     getList()
@@ -177,21 +345,51 @@ const columns = computed(() => withTableDefaults([
   { title: '模块路径', dataIndex: 'module_path', width: 160, filterable: filterableOf('module_path') },
   { title: '负责人', dataIndex: 'assignee_names', width: 100, filterable: filterableOf('assignee_names') },
   { title: '发现人', dataIndex: 'discoverer_names', width: 100, filterable: filterableOf('discoverer_names') },
+  { title: '来源', dataIndex: 'defect_source', width: 130, slotName: 'source' },
   { title: '安全缺陷', dataIndex: 'is_security', width: 80 },
   { title: '操作', slotName: 'operations', width: 240, fixed: 'right' as const },
 ]))
 </script>
+
 <template>
   <div>
     <a-card :bordered="false" class="m-b-8px">
       <a-row :gutter="16">
-        <a-col :span="6"><a-input v-model="queryParams.keyword" placeholder="搜索缺陷代码/标题" allow-clear @press-enter="() => { queryParams.page_num = 1; getList() }" /></a-col>
-        <a-col :span="4"><a-input v-model="queryParams.project_group_id" placeholder="项目组ID" allow-clear @press-enter="() => { queryParams.page_num = 1; getList() }" /></a-col>
-        <a-col :span="6">
-          <a-space>
-            <a-button type="primary" @click="() => { queryParams.page_num = 1; getList() }">搜索</a-button>
-            <a-button type="primary" status="success" @click="handleAdd">新增缺陷</a-button>
-            <a-button @click="fromFindingVisible = true">从Finding创建</a-button>
+        <a-col :span="5">
+          <a-input v-model="queryParams.keyword" placeholder="搜索缺陷代码/标题" allow-clear @press-enter="() => { queryParams.page_num = 1; getList() }" />
+        </a-col>
+        <a-col :span="4">
+          <a-input v-model="queryParams.project_group_id" placeholder="项目组ID" allow-clear @press-enter="() => { queryParams.page_num = 1; getList() }" />
+        </a-col>
+        <a-col :span="4">
+          <a-select v-model="sourceFilter" placeholder="来源" @change="onSourceChange">
+            <a-option v-for="o in SOURCE_OPTIONS" :key="o.value" :value="o.value">
+              {{ o.label }}
+            </a-option>
+          </a-select>
+        </a-col>
+        <a-col :span="11">
+          <a-space wrap>
+            <a-button type="primary" @click="() => { queryParams.page_num = 1; getList() }">
+              搜索
+            </a-button>
+            <a-button type="primary" status="success" @click="handleAdd">
+              新增缺陷
+            </a-button>
+            <a-button @click="fromFindingVisible = true">
+              从Finding创建
+            </a-button>
+            <a-dropdown trigger="click" @select="(v: unknown) => String(v) === 'lingji' ? openLingjiExport() : exportList()">
+              <a-button>导出<icon-down /></a-button>
+              <template #content>
+                <a-doption value="list">
+                  列表导出
+                </a-doption>
+                <a-doption value="lingji">
+                  灵基导入模板导出
+                </a-doption>
+              </template>
+            </a-dropdown>
           </a-space>
         </a-col>
       </a-row>
@@ -202,14 +400,30 @@ const columns = computed(() => withTableDefaults([
           <template v-for="key in FILTERABLE_COLUMNS" #[`filter-${key}`] :key="key">
             <ColumnFilterPanel v-model="columnFilters[key]" @change="onColumnFilterChange" />
           </template>
+          <template #source="{ record }">
+            <a-tag v-if="record.defect_source" color="arcoblue" size="small">
+              {{ bugSourceLabel(record.defect_source) }}
+            </a-tag>
+            <span v-else>--</span>
+          </template>
           <template #operations="{ record }">
             <a-space>
-              <a-button type="text" size="small" @click="handleDetail(record)">详情</a-button>
-              <a-button v-if="!record.assignee_names" type="text" size="small" status="success" @click="handleClaim(record)">认领</a-button>
-              <a-button type="text" size="small" status="warning" @click="openNofix(record)">不处理</a-button>
-              <a-button type="text" size="small" @click="handleEdit(record)">编辑</a-button>
+              <a-button type="text" size="small" @click="handleDetail(record)">
+                详情
+              </a-button>
+              <a-button v-if="!record.assignee_names" type="text" size="small" status="success" @click="handleClaim(record)">
+                认领
+              </a-button>
+              <a-button type="text" size="small" status="warning" @click="openNofix(record)">
+                不处理
+              </a-button>
+              <a-button type="text" size="small" @click="handleEdit(record)">
+                编辑
+              </a-button>
               <a-popconfirm content="确认删除？" @ok="handleDelete(record)">
-                <a-button type="text" size="small" status="danger">删除</a-button>
+                <a-button type="text" size="small" status="danger">
+                  删除
+                </a-button>
               </a-popconfirm>
             </a-space>
           </template>
@@ -220,17 +434,91 @@ const columns = computed(() => withTableDefaults([
     <a-modal v-model:visible="modalVisible" :title="modalTitle" :width="640" @ok="handleSubmit">
       <a-form :model="formData" layout="vertical">
         <a-row :gutter="16">
-          <a-col :span="12"><a-form-item label="缺陷代码"><a-input v-model="formData.defect_code" /></a-form-item></a-col>
-          <a-col :span="12"><a-form-item label="缺陷状态"><a-select v-model="formData.defect_status"><a-option value="open">打开</a-option><a-option value="processing">处理中</a-option><a-option value="fixed">已修复</a-option><a-option value="verified">已验证</a-option><a-option value="wont_fix">不处理</a-option><a-option value="closed">已关闭</a-option></a-select></a-form-item></a-col>
-          <a-col :span="24"><a-form-item label="缺陷标题" required><a-input v-model="formData.defect_title" /></a-form-item></a-col>
-          <a-col :span="12"><a-form-item label="优先级"><a-select v-model="formData.priority"><a-option value="critical">严重</a-option><a-option value="high">高</a-option><a-option value="medium">中</a-option><a-option value="low">低</a-option></a-select></a-form-item></a-col>
-          <a-col :span="12"><a-form-item label="安全缺陷"><a-select v-model="formData.is_security"><a-option value="1">是</a-option><a-option value="0">否</a-option></a-select></a-form-item></a-col>
-          <a-col :span="12"><a-form-item label="项目组ID"><a-input v-model="formData.project_group_id" /></a-form-item></a-col>
-          <a-col :span="12"><a-form-item label="发布窗口ID"><a-input v-model="formData.release_window_id" /></a-form-item></a-col>
-          <a-col :span="24"><a-form-item label="模块路径"><a-input v-model="formData.module_path" /></a-form-item></a-col>
-          <a-col :span="12"><a-form-item label="负责人"><a-input v-model="formData.assignee_names" /></a-form-item></a-col>
-          <a-col :span="12"><a-form-item label="发现人"><a-input v-model="formData.discoverer_names" /></a-form-item></a-col>
-          <a-col :span="24"><a-form-item label="描述"><a-textarea v-model="formData.description" :auto-size="{ minRows: 2, maxRows: 4 }" /></a-form-item></a-col>
+          <a-col :span="12">
+            <a-form-item label="缺陷代码">
+              <a-input v-model="formData.defect_code" />
+            </a-form-item>
+          </a-col>
+          <a-col :span="12">
+            <a-form-item label="缺陷状态">
+              <a-select v-model="formData.defect_status">
+                <a-option value="open">
+                  打开
+                </a-option><a-option value="processing">
+                  处理中
+                </a-option><a-option value="fixed">
+                  已修复
+                </a-option><a-option value="verified">
+                  已验证
+                </a-option><a-option value="wont_fix">
+                  不处理
+                </a-option><a-option value="closed">
+                  已关闭
+                </a-option>
+              </a-select>
+            </a-form-item>
+          </a-col>
+          <a-col :span="24">
+            <a-form-item label="缺陷标题" required>
+              <a-input v-model="formData.defect_title" />
+            </a-form-item>
+          </a-col>
+          <a-col :span="12">
+            <a-form-item label="优先级">
+              <a-select v-model="formData.priority">
+                <a-option value="critical">
+                  严重
+                </a-option><a-option value="high">
+                  高
+                </a-option><a-option value="medium">
+                  中
+                </a-option><a-option value="low">
+                  低
+                </a-option>
+              </a-select>
+            </a-form-item>
+          </a-col>
+          <a-col :span="12">
+            <a-form-item label="安全缺陷">
+              <a-select v-model="formData.is_security">
+                <a-option value="1">
+                  是
+                </a-option><a-option value="0">
+                  否
+                </a-option>
+              </a-select>
+            </a-form-item>
+          </a-col>
+          <a-col :span="12">
+            <a-form-item label="项目组ID">
+              <a-input v-model="formData.project_group_id" />
+            </a-form-item>
+          </a-col>
+          <a-col :span="12">
+            <a-form-item label="发布窗口ID">
+              <a-input v-model="formData.release_window_id" />
+            </a-form-item>
+          </a-col>
+          <a-col :span="24">
+            <a-form-item label="模块路径">
+              <a-input v-model="formData.module_path" />
+            </a-form-item>
+          </a-col>
+          <a-col :span="12">
+            <a-form-item label="负责人">
+              <a-input v-model="formData.assignee_names" />
+            </a-form-item>
+          </a-col>
+          <a-col :span="12">
+            <a-form-item label="发现人">
+              <a-input v-model="formData.discoverer_names" />
+            </a-form-item>
+          </a-col>
+          <a-col :span="24">
+            <a-form-item label="描述">
+              <a-textarea v-model="formData.description" :auto-size="{ minRows: 2, maxRows: 4 }" />
+            </a-form-item>
+          </a-col>
         </a-row>
       </a-form>
     </a-modal>
@@ -243,33 +531,83 @@ const columns = computed(() => withTableDefaults([
       </a-form>
     </a-modal>
     <!-- 缺陷详情弹窗（五要素） -->
-    <a-modal v-model:visible="detailVisible" title="缺陷详情" :width="760" :footer="false">
+    <a-modal v-model:visible="detailVisible" title="缺陷详情" :width="860" :footer="false">
       <a-spin :loading="detailLoading" style="width:100%">
+        <div class="report-head">
+          <a-typography-title :heading="6" style="margin:0">
+            缺陷报告（AI 生成）
+          </a-typography-title>
+          <a-select
+            v-model="selectedReportId"
+            size="small"
+            style="width:200px"
+            placeholder="选择轮次"
+            :options="reportOptions"
+            :disabled="!detailReports.length"
+          />
+        </div>
+        <a-spin :loading="reportsLoading" style="width:100%">
+          <template v-if="currentReport">
+            <a-tag v-if="currentReport.status === 'pending'" color="blue" class="m-b-8px">
+              报告生成中…
+            </a-tag>
+            <a-tag v-else-if="currentReport.status === 'fallback'" color="orange" class="m-b-8px">
+              兜底模板（AI 未就绪）
+            </a-tag>
+            <MdPreview :model-value="currentReport.report_md || ''" class="defect-report-md" />
+          </template>
+          <a-empty v-else description="暂无缺陷报告" />
+        </a-spin>
+        <a-divider style="margin:12px 0" />
         <a-descriptions :column="2" bordered size="small" class="m-b-12px">
-          <a-descriptions-item label="缺陷代码">{{ detailData.defect_code }}</a-descriptions-item>
-          <a-descriptions-item label="状态">{{ detailData.defect_status }}</a-descriptions-item>
-          <a-descriptions-item label="优先级">{{ detailData.priority }}</a-descriptions-item>
-          <a-descriptions-item label="负责人">{{ detailData.assignee_names || '未认领' }}</a-descriptions-item>
-          <a-descriptions-item label="模块路径" :span="2">{{ detailData.module_path }}</a-descriptions-item>
+          <a-descriptions-item label="缺陷代码">
+            {{ detailData.defect_code }}
+          </a-descriptions-item>
+          <a-descriptions-item label="状态">
+            {{ detailData.defect_status }}
+          </a-descriptions-item>
+          <a-descriptions-item label="优先级">
+            {{ detailData.priority }}
+          </a-descriptions-item>
+          <a-descriptions-item label="负责人">
+            {{ detailData.assignee_names || '未认领' }}
+          </a-descriptions-item>
+          <a-descriptions-item label="模块路径" :span="2">
+            {{ detailData.module_path }}
+          </a-descriptions-item>
         </a-descriptions>
-        <a-typography-title :heading="6">缺陷标题</a-typography-title>
+        <a-typography-title :heading="6">
+          缺陷标题
+        </a-typography-title>
         <a-typography-paragraph>{{ detailData.defect_title }}</a-typography-paragraph>
         <a-divider style="margin:8px 0" />
-        <a-typography-title :heading="6">① 描述</a-typography-title>
+        <a-typography-title :heading="6">
+          ① 描述
+        </a-typography-title>
         <a-typography-paragraph>{{ detailData.description || '暂无' }}</a-typography-paragraph>
-        <a-typography-title :heading="6">② 复现步骤</a-typography-title>
+        <a-typography-title :heading="6">
+          ② 复现步骤
+        </a-typography-title>
         <a-typography-paragraph>{{ detailData.description_repro || '暂无' }}</a-typography-paragraph>
-        <a-typography-title :heading="6">③ 预期结果</a-typography-title>
+        <a-typography-title :heading="6">
+          ③ 预期结果
+        </a-typography-title>
         <a-typography-paragraph>{{ detailData.description_expect || '暂无' }}</a-typography-paragraph>
-        <a-typography-title :heading="6">④ 根因</a-typography-title>
+        <a-typography-title :heading="6">
+          ④ 根因
+        </a-typography-title>
         <a-typography-paragraph>{{ detailData.description_root_cause || '暂无' }}</a-typography-paragraph>
-        <a-typography-title :heading="6">⑤ 修复建议</a-typography-title>
+        <a-typography-title :heading="6">
+          ⑤ 修复建议
+        </a-typography-title>
         <a-typography-paragraph>{{ detailData.description_suggestion || '暂无' }}</a-typography-paragraph>
       </a-spin>
     </a-modal>
     <!-- 标记不处理弹窗 -->
     <a-modal v-model:visible="nofixVisible" title="标记不处理" :ok-loading="nofixLoading" @ok="submitNofix">
-      <a-alert type="warning" class="m-b-12px">提交后将创建「不处理申请」并自动发起架构师审批，审批同意后问题将加入白名单。</a-alert>
+      <a-alert type="warning" class="m-b-12px">
+        提交后将创建「不处理申请」并自动发起架构师审批，审批同意后问题将加入白名单。
+      </a-alert>
       <a-form :model="nofixForm" layout="vertical">
         <a-form-item label="不处理类型" required>
           <a-select v-model="nofixForm.type" :options="nofixTypeOptions" />
@@ -279,5 +617,24 @@ const columns = computed(() => withTableDefaults([
         </a-form-item>
       </a-form>
     </a-modal>
+    <!-- 灵基导入模板导出：必填默认值（localStorage 记忆） -->
+    <a-modal v-model:visible="lingjiVisible" title="灵基导入模板导出" :ok-loading="lingjiExporting" ok-text="导出" @ok="confirmLingjiExport">
+      <a-alert type="info" class="m-b-12px">
+        按灵基 23 列两行表头模板导出当前过滤下的缺陷（含最新 AI 缺陷报告）。以下两项为灵基必填列，留空无法导出；填写后本地记忆。
+      </a-alert>
+      <a-form :model="lingjiDefaults" layout="vertical">
+        <a-form-item label="父用户故事（tf_parentus）" required>
+          <a-input v-model="lingjiDefaults.tf_parentus" placeholder="灵基父用户故事标识" allow-clear />
+        </a-form-item>
+        <a-form-item label="源工作区ID（origin_workspace_id）" required>
+          <a-input v-model="lingjiDefaults.origin_workspace_id" placeholder="灵基目标工作区ID" allow-clear />
+        </a-form-item>
+      </a-form>
+    </a-modal>
   </div>
 </template>
+
+<style scoped>
+.report-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.defect-report-md { max-height: 360px; overflow-y: auto; overflow-x: hidden; }
+</style>
