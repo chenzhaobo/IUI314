@@ -29,6 +29,7 @@ export enum ApiAiAccount {
   edit = '/ai/account/edit',
   delete = '/ai/account/delete',
   healthCheck = '/ai/account/health_check',
+  uploadLoginState = '/ai/account/upload_login_state',
 }
 
 export interface AiCliAccount {

@@ -4,9 +4,9 @@ import { Message, Modal } from '@arco-design/web-vue'
 import { computed, ref } from 'vue'
 import { ApiAiAccount } from '@/api/aiApis'
 import { ErrorFlag } from '@/api/apis'
-import { useDelete, useGet, usePost, usePut, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { useDelete, useGet, usePost, usePut, useTableAutoHeight, useToken, withTableDefaults } from '@/hooks'
 
-defineOptions({ name: 'ai-account-manage' })
+defineOptions({ name: 'AiAccountManage' })
 
 interface AccountForm {
   id?: string
@@ -55,13 +55,40 @@ const { isFetching: loading, data: listRaw, execute: fetchList } = useGet<AiList
 const list = computed(() => listRaw.value?.list || [])
 const total = computed(() => listRaw.value?.total || 0)
 
-function handleSearch() { queryParams.value.page_num = 1; fetchList() }
-function handlePageChange(page: number) { queryParams.value.page_num = page; fetchList() }
+function handleSearch() {
+  queryParams.value.page_num = 1
+  fetchList()
+}
+
+function handlePageChange(page: number) {
+  queryParams.value.page_num = page
+  fetchList()
+}
 
 const modalVisible = ref(false)
 const isEdit = ref(false)
 const form = ref<AccountForm>(emptyForm())
 const submitting = ref(false)
+
+const credentialModeOptions = computed(() => form.value.cli_kind === 'lingeebuild'
+  ? [{ value: 'platform_login', label: '命令行登录态（platform_login）' }]
+  : [
+      { value: 'pat', label: 'PAT（推荐）' },
+      { value: 'oauth', label: '设备码登录（oauth）' },
+    ])
+
+const isLingeeForm = computed(() => form.value.cli_kind === 'lingeebuild')
+const stateDirLabel = computed(() => isLingeeForm.value ? 'LINGEE_BUILD_DIR（登录态数据根）' : '状态目录（state_dir / --config-dir）')
+const stateDirPlaceholder = computed(() => isLingeeForm.value
+  ? '如：/data/ai-accounts/lingee-alice；目录内含 .lingeebuild 数据'
+  : '如：/data/ai-accounts/qoder-alice；留空使用进程默认 ~/.qoder（不推荐）')
+
+function onCliKindChange(value: unknown) {
+  const kind = typeof value === 'string' && value ? value : 'qoder'
+  form.value.cli_kind = kind
+  form.value.credential_mode = kind === 'lingeebuild' ? 'platform_login' : 'pat'
+  form.value.pat = ''
+}
 
 function handleAdd() {
   isEdit.value = false
@@ -97,6 +124,10 @@ async function handleSubmit() {
     Message.warning('PAT 模式需要粘贴令牌；也可先建 oauth 账号再在服务器登录')
     return
   }
+  if ((form.value.credential_mode === 'oauth' || form.value.credential_mode === 'platform_login') && !form.value.state_dir.trim()) {
+    Message.warning('该认证方式必须填写状态目录')
+    return
+  }
   submitting.value = true
   try {
     const payload: Record<string, unknown> = {
@@ -125,7 +156,8 @@ async function handleSubmit() {
       await result.execute()
       error = result.error.value
     }
-    if (error) return
+    if (error)
+      return
     Message.success(isEdit.value ? '已保存；建议立即探活' : '已创建；请到列表点「探活」')
     modalVisible.value = false
     fetchList()
@@ -144,7 +176,8 @@ function handleDelete(record: AiCliAccount) {
     onOk: async () => {
       const { data, execute, error } = useDelete(ApiAiAccount.delete, { id: record.id })
       await execute()
-      if (error.value || data.value === ErrorFlag) return
+      if (error.value || data.value === ErrorFlag)
+        return
       Message.success('删除成功')
       fetchList()
     },
@@ -169,10 +202,56 @@ async function handleHealthCheck(record: AiCliAccount) {
   fetchList()
 }
 
+const uploadInput = ref<HTMLInputElement>()
+const uploadTargetId = ref('')
+const uploadingId = ref('')
+
+function triggerUpload(record: AiCliAccount) {
+  uploadTargetId.value = record.id
+  uploadInput.value?.click()
+}
+
+async function onUploadFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  const id = uploadTargetId.value
+  input.value = ''
+  if (!file || !id)
+    return
+  uploadingId.value = id
+  try {
+    const formData = new FormData()
+    formData.append('id', id)
+    formData.append('file', file)
+    const { token } = useToken()
+    const base = import.meta.env.VITE_API_BASE_URL || '/api'
+    const response = await fetch(`${base}${ApiAiAccount.uploadLoginState}`, {
+      method: 'POST',
+      headers: { Authorization: token },
+      body: formData,
+    })
+    const body = await response.json() as { code?: number, msg?: string }
+    if (!response.ok || body.code !== 200)
+      throw new Error(body.msg || `HTTP ${response.status}`)
+    Message.success('登录态已上传并通过探活')
+    await fetchList()
+  }
+  catch (error) {
+    Message.error(`上传登录态失败：${(error as Error).message}`)
+  }
+  finally {
+    uploadingId.value = ''
+    uploadTargetId.value = ''
+  }
+}
+
 function statusColor(status: string) {
-  if (status === 'active') return 'green'
-  if (status === 'pending') return 'orange'
-  if (status === 'expired') return 'red'
+  if (status === 'active')
+    return 'green'
+  if (status === 'pending')
+    return 'orange'
+  if (status === 'expired')
+    return 'red'
   return 'gray'
 }
 
@@ -185,7 +264,7 @@ const columns = withTableDefaults([
   { title: '归属/部门', dataIndex: 'owner_user_id', width: 130, slotName: 'owner' },
   { title: '状态', dataIndex: 'status', width: 90, slotName: 'status' },
   { title: '最近探活', dataIndex: 'last_health_at', width: 170, slotName: 'health' },
-  { title: '操作', dataIndex: 'operations', slotName: 'operations', width: 220, fixed: 'right' as const },
+  { title: '操作', dataIndex: 'operations', slotName: 'operations', width: 300, fixed: 'right' as const },
 ])
 
 const tableWrap = ref<HTMLElement>()
@@ -201,22 +280,39 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
         </a-col>
         <a-col :span="4">
           <a-select v-model="queryParams.status" placeholder="状态" allow-clear @change="handleSearch">
-            <a-option value="active">可用</a-option>
-            <a-option value="pending">待探活</a-option>
-            <a-option value="expired">已过期</a-option>
-            <a-option value="disabled">已停用</a-option>
+            <a-option value="active">
+              可用
+            </a-option>
+            <a-option value="pending">
+              待探活
+            </a-option>
+            <a-option value="expired">
+              已过期
+            </a-option>
+            <a-option value="disabled">
+              已停用
+            </a-option>
           </a-select>
         </a-col>
         <a-col :span="4">
           <a-select v-model="queryParams.cli_kind" placeholder="CLI" allow-clear @change="handleSearch">
-            <a-option value="qoder">qoder</a-option>
+            <a-option value="qoder">
+              qoder
+            </a-option>
+            <a-option value="lingeebuild">
+              lingeebuild
+            </a-option>
           </a-select>
         </a-col>
         <a-col :span="10">
           <a-space>
-            <a-button type="primary" @click="handleSearch">搜索</a-button>
+            <a-button type="primary" @click="handleSearch">
+              搜索
+            </a-button>
             <a-button type="primary" status="success" @click="handleAdd">
-              <template #icon><icon-plus /></template>
+              <template #icon>
+                <icon-plus />
+              </template>
               新增账号
             </a-button>
           </a-space>
@@ -239,7 +335,9 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
             {{ record.owner_user_id || '-' }}<span v-if="record.dept_id"> / {{ record.dept_id }}</span>
           </template>
           <template #status="{ record }">
-            <a-tag :color="statusColor(record.status)">{{ record.status }}</a-tag>
+            <a-tag :color="statusColor(record.status)">
+              {{ record.status }}
+            </a-tag>
           </template>
           <template #health="{ record }">
             <span v-if="record.last_health_at">
@@ -250,9 +348,23 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
           </template>
           <template #operations="{ record }">
             <a-space>
-              <a-button size="small" :loading="healthCheckingId === record.id" @click="handleHealthCheck(record)">探活</a-button>
-              <a-button size="small" @click="handleEdit(record)">编辑</a-button>
-              <a-button size="small" status="danger" @click="handleDelete(record)">删除</a-button>
+              <a-button size="small" :loading="healthCheckingId === record.id" @click="handleHealthCheck(record)">
+                探活
+              </a-button>
+              <a-button
+                v-if="record.cli_kind === 'lingeebuild'"
+                size="small"
+                :loading="uploadingId === record.id"
+                @click="triggerUpload(record)"
+              >
+                上传登录态
+              </a-button>
+              <a-button size="small" @click="handleEdit(record)">
+                编辑
+              </a-button>
+              <a-button size="small" status="danger" @click="handleDelete(record)">
+                删除
+              </a-button>
             </a-space>
           </template>
         </a-table>
@@ -263,58 +375,101 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
       <a-form :model="form" layout="vertical">
         <a-row :gutter="16">
           <a-col :span="12">
-            <a-form-item label="账号编码" required><a-input v-model="form.account_code" placeholder="如：qoder-alice" :disabled="isEdit" /></a-form-item>
+            <a-form-item label="账号编码" required>
+              <a-input v-model="form.account_code" placeholder="如：qoder-alice" :disabled="isEdit" />
+            </a-form-item>
           </a-col>
           <a-col :span="12">
-            <a-form-item label="显示名称" required><a-input v-model="form.account_name" placeholder="如：Alice 的 qoder 账号" /></a-form-item>
+            <a-form-item label="显示名称" required>
+              <a-input v-model="form.account_name" placeholder="如：Alice 的 qoder 账号" />
+            </a-form-item>
           </a-col>
         </a-row>
         <a-row :gutter="16">
           <a-col :span="8">
             <a-form-item label="CLI 类型">
-              <a-select v-model="form.cli_kind"><a-option value="qoder">qoder</a-option></a-select>
+              <a-select v-model="form.cli_kind" @change="onCliKindChange">
+                <a-option value="qoder">
+                  qoder
+                </a-option>
+                <a-option value="lingeebuild">
+                  lingeebuild
+                </a-option>
+              </a-select>
             </a-form-item>
           </a-col>
           <a-col :span="8">
             <a-form-item label="认证方式">
               <a-select v-model="form.credential_mode">
-                <a-option value="pat">PAT（推荐）</a-option>
-                <a-option value="oauth">设备码登录</a-option>
+                <a-option v-for="option in credentialModeOptions" :key="option.value" :value="option.value">
+                  {{ option.label }}
+                </a-option>
               </a-select>
             </a-form-item>
           </a-col>
           <a-col :span="8">
-            <a-form-item label="最大并发（预留）"><a-input-number v-model="form.max_concurrent" :min="1" :max="10" /></a-form-item>
+            <a-form-item label="最大并发（预留）">
+              <a-input-number v-model="form.max_concurrent" :min="1" :max="10" />
+            </a-form-item>
           </a-col>
         </a-row>
-        <a-form-item label="状态目录（state_dir，qodercli --config-dir）">
-          <a-input v-model="form.state_dir" placeholder="如：/data/ai-accounts/qoder-alice；留空使用进程默认 ~/.qoder（不推荐）" />
-          <template #extra>建议每账号一个目录，隔离会话/技能/缓存。目录需服务运行账号可读写。</template>
+        <a-form-item :label="stateDirLabel">
+          <a-input v-model="form.state_dir" :placeholder="stateDirPlaceholder" />
+          <template #extra>
+            {{ isLingeeForm ? '灵基的数据根：登录态、DB、日志、技能都会落在该目录；服务账号需可读写。' : '建议每账号一个目录，隔离会话/技能/缓存。目录需服务运行账号可读写。' }}
+          </template>
         </a-form-item>
         <a-form-item v-if="form.credential_mode === 'pat'" label="PAT">
           <a-input-password v-model="form.pat" :placeholder="isEdit ? '留空表示不修改；粘贴新 PAT 会覆盖' : '粘贴 qoder_... 令牌（加密存储，不回显）'" />
-          <template #extra>PAT 在 qoder 网页创建；平台用 secret_box 加密落库，执行时只注入子进程环境变量。</template>
+          <template #extra>
+            PAT 在 qoder 网页创建；平台用 secret_box 加密落库，执行时只注入子进程环境变量。
+          </template>
         </a-form-item>
-        <a-alert v-else type="info">
+        <a-alert v-else-if="form.credential_mode === 'oauth'" type="info">
           设备码登录方式：创建后在服务器执行
           <code>qodercli --config-dir {{ form.state_dir || '<state_dir>' }} login</code>
           ，由账号本人在浏览器完成授权，再回列表点「探活」。
         </a-alert>
+        <a-alert v-else type="info">
+          灵基登录态：账号本人执行
+          <code>LINGEE_BUILD_DIR={{ form.state_dir || '<state_dir>' }} lingeebuild auth login --qr</code>
+          登录后，把 <code>~/.lingeebuild/data/lingeebuild.db</code> 与 <code>work-auth.json</code> 压缩成 zip；
+          保存账号后，在列表点「上传登录态」，服务端会校验并自动探活。也可直接在服务器执行同一条登录命令。
+        </a-alert>
         <a-row :gutter="16">
-          <a-col :span="12"><a-form-item label="归属用户 ID"><a-input v-model="form.owner_user_id" placeholder="sys_user.id（可选）" /></a-form-item></a-col>
-          <a-col :span="12"><a-form-item label="部门 ID"><a-input v-model="form.dept_id" placeholder="费用归集用（可选）" /></a-form-item></a-col>
+          <a-col :span="12">
+            <a-form-item label="归属用户 ID">
+              <a-input v-model="form.owner_user_id" placeholder="sys_user.id（可选）" />
+            </a-form-item>
+          </a-col>
+          <a-col :span="12">
+            <a-form-item label="部门 ID">
+              <a-input v-model="form.dept_id" placeholder="费用归集用（可选）" />
+            </a-form-item>
+          </a-col>
         </a-row>
         <a-form-item v-if="isEdit" label="状态">
           <a-select v-model="form.status">
-            <a-option value="active">active</a-option>
-            <a-option value="pending">pending</a-option>
-            <a-option value="expired">expired</a-option>
-            <a-option value="disabled">disabled</a-option>
+            <a-option value="active">
+              active
+            </a-option>
+            <a-option value="pending">
+              pending
+            </a-option>
+            <a-option value="expired">
+              expired
+            </a-option>
+            <a-option value="disabled">
+              disabled
+            </a-option>
           </a-select>
         </a-form-item>
-        <a-form-item label="备注"><a-textarea v-model="form.remark" :auto-size="{ minRows: 2, maxRows: 4 }" /></a-form-item>
+        <a-form-item label="备注">
+          <a-textarea v-model="form.remark" :auto-size="{ minRows: 2, maxRows: 4 }" />
+        </a-form-item>
       </a-form>
     </a-modal>
+    <input ref="uploadInput" type="file" accept=".zip,application/zip" style="display: none" @change="onUploadFile">
   </div>
 </template>
 
