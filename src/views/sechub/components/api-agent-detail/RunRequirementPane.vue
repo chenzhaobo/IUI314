@@ -34,6 +34,12 @@ function openContext(apiPath: string) {
 function onContextSaved() {
   emit('refresh')
 }
+
+// MdPreview 的 editor-id 会拼进 CSS 选择器（#id ...），api_path 含 '/' 会致选择器非法，
+// 必须替换为 CSS 安全字符。
+function editorIdForApi(apiPath: string): string {
+  return `ctx-${apiPath.replace(/[^a-z0-9_-]/gi, '-')}`
+}
 </script>
 
 <template>
@@ -83,7 +89,7 @@ function onContextSaved() {
           <div class="ctx-label">
             业务说明（Markdown）
           </div>
-          <MdPreview v-if="record.biz_summary" :editor-id="`ctx-${record.api_path}`" :model-value="record.biz_summary" />
+          <MdPreview v-if="record.biz_summary" :editor-id="editorIdForApi(record.api_path)" :model-value="record.biz_summary" />
           <a-empty v-else description="未填写业务说明" />
           <a-descriptions v-if="record.related_forms || record.review_comment" :column="1" size="small" bordered class="ctx-meta">
             <a-descriptions-item v-if="record.related_forms" label="关联表单">
