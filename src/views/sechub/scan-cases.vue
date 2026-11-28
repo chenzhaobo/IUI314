@@ -11,10 +11,12 @@
  */
 import { Message, Modal } from '@arco-design/web-vue'
 import { computed, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 
 import { ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
 import ListPage from '@/components/common/ListPage.vue'
 import { postAction, useGet } from '@/hooks'
+import { toFormResults } from './composables/secNavigation'
 
 // 组件名必须与路由 name（= sys_menu.path）一致，keep-alive :include 按它对上缓存
 // （见 components/layout/app-main.vue 的注释）。lint 的 PascalCase 提示只是警告，
@@ -67,6 +69,17 @@ const caseTypeText = (v?: string | null) => (v ? CASE_TYPE_OPTIONS.find(o => o.v
 const testTypeText = (v?: string | null) => (v ? TEST_TYPE_LABELS[v] || v : '--')
 const testRoleText = (v?: string | null) => (v ? TEST_ROLE_LABELS[v] || v : '--')
 const execModeText = (v?: string | null) => (v ? EXEC_MODE_LABELS[v] || v : '--')
+
+// ── 查看结果：跳转 form-results 并按该用例的表单/接口自动关联 ──
+const router = useRouter()
+function viewResult(record: { entity_number?: string | null, api_path?: string | null }) {
+  const formNumber = record.entity_number || record.api_path || ''
+  if (!formNumber) {
+    Message.warning('该用例无表单/接口标识，无法关联结果')
+    return
+  }
+  router.push(toFormResults({ form_number: formNumber }))
+}
 
 // ── 筛选 ──────────────────────────────────────────
 const searchForm = reactive({
@@ -224,13 +237,18 @@ function handlePageSizeChange(size: number) {
                 </a-tag>
               </template>
             </a-table-column>
-            <a-table-column title="操作" :width="90" fixed="right">
+            <a-table-column title="操作" :width="140" fixed="right">
               <template #cell="{ record }">
-                <a-popconfirm content="确认删除该用例？" @ok="handleDelete(record)">
-                  <a-link status="danger">
-                    删除
+                <a-space :size="4">
+                  <a-link @click="viewResult(record)">
+                    查看结果
                   </a-link>
-                </a-popconfirm>
+                  <a-popconfirm content="确认删除该用例？" @ok="handleDelete(record)">
+                    <a-link status="danger">
+                      删除
+                    </a-link>
+                  </a-popconfirm>
+                </a-space>
               </template>
             </a-table-column>
           </template>
