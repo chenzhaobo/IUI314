@@ -139,11 +139,15 @@ function close() {
 </style>
 
 <style>
-/* 弹窗 teleport 到 body，须用全局样式固定壳与独立滚动区。 */
-.agent-detail-wrap .arco-modal { top: 40px; }
-.agent-detail-wrap .detail-spin { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.agent-detail-wrap .detail-spin > .arco-spin-children { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.agent-detail-wrap .detail-tabs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.agent-detail-wrap .detail-tabs > .arco-tabs-nav { flex-shrink: 0; }
-.agent-detail-wrap .detail-tabs > .arco-tabs-content { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+/* 弹窗 teleport 到 body；wrap-class-name 不在 DOM 祖先链上，故直接用本弹窗独有类名定壳与独立滚动区。 */
+.detail-spin { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.detail-spin > .arco-spin-children { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.detail-tabs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.detail-tabs > .arco-tabs-nav { flex-shrink: 0; }
+/* 内容区定高不滚，改由每个页签 pane 独立滚动，长报告（审计/缺陷）才能滚到底。
+   Arco 结构：content > content-list(flex) > content-item > pane，逐层定高才能约束 pane。 */
+.detail-tabs > .arco-tabs-content { flex: 1; min-height: 0; overflow: hidden; }
+.detail-tabs .arco-tabs-content-list { height: 100%; }
+.detail-tabs .arco-tabs-content-item { height: 100%; }
+.detail-tabs .arco-tabs-pane { height: 100%; overflow-y: auto; overflow-x: hidden; }
 </style>
