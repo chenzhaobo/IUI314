@@ -38,7 +38,7 @@ function onContextSaved() {
 // MdPreview 的 editor-id 会拼进 CSS 选择器（#id ...），api_path 含 '/' 会致选择器非法，
 // 必须替换为 CSS 安全字符。
 function editorIdForApi(apiPath: string): string {
-  return `ctx-${apiPath.replace(/[^a-z0-9_-]/gi, '-')}`
+  return `ctx-${apiPath.replace(/[^\w-]/g, '-')}`
 }
 </script>
 
