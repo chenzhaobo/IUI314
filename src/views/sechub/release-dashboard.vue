@@ -6,7 +6,7 @@
  * 未覆盖 Top 20 与阻塞原因 / AI 投入。取数在 `useReleaseDashboard`。
  */
 import { Modal } from '@arco-design/web-vue'
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { formatTime } from '@/hooks'
@@ -51,6 +51,8 @@ const {
   selectGroup,
   generateReport,
 } = useReleaseDashboard()
+
+const activeTab = ref('overview')
 
 /** 跳转其他发版页面时带上当前产品线与迭代 */
 const scopeQuery = computed(() => {
@@ -121,70 +123,82 @@ onMounted(() => {
       </a-card>
 
       <a-spin :loading="loading" style="width: 100%">
-        <div v-if="data" class="content">
-          <ConclusionCard
-            :conclusion="data.conclusion"
-            :iteration="data.iteration"
-            :triggers="data.triggers"
-          />
-          <KpiCards
-            :coverage="data.coverage"
-            :execution="data.execution"
-            :issues="data.issues"
-            :targets="data.targets"
-          />
+        <a-tabs v-if="data" v-model:active-key="activeTab" class="dashboard-tabs">
+          <a-tab-pane key="overview" title="概览">
+            <div class="pane-stack">
+              <ConclusionCard
+                :conclusion="data.conclusion"
+                :iteration="data.iteration"
+                :triggers="data.triggers"
+              />
+              <KpiCards
+                :coverage="data.coverage"
+                :execution="data.execution"
+                :issues="data.issues"
+                :targets="data.targets"
+              />
 
-          <FormSummaryPanel
-            v-if="data.form_summary"
-            :form="data.form_summary"
-            :iteration-id="iterationId"
-            :product-line="productLine"
-          />
+              <FormSummaryPanel
+                v-if="data.form_summary"
+                :form="data.form_summary"
+                :iteration-id="iterationId"
+                :product-line="productLine"
+              />
 
-          <a-card :bordered="false">
-            <div class="new-uncovered">
-              <div>
-                <div class="section-title">
-                  本迭代新增未覆盖
+              <a-card :bordered="false">
+                <div class="new-uncovered">
+                  <div>
+                    <div class="section-title">
+                      本迭代新增未覆盖
+                    </div>
+                    <div class="new-uncovered-value">
+                      {{ newUncovered }}
+                    </div>
+                    <div class="hint">
+                      新增接口 {{ data.scope.new_total }}，新增已覆盖 {{ data.coverage.new_covered }}，新增免测 {{ data.coverage.new_exempt }}
+                    </div>
+                  </div>
+                  <a-button type="outline" @click="goUncovered">
+                    去接口覆盖一键测试
+                  </a-button>
                 </div>
-                <div class="new-uncovered-value">
-                  {{ newUncovered }}
-                </div>
-                <div class="hint">
-                  新增接口 {{ data.scope.new_total }}，新增已覆盖 {{ data.coverage.new_covered }}，新增免测 {{ data.coverage.new_exempt }}
-                </div>
+              </a-card>
+            </div>
+          </a-tab-pane>
+
+          <a-tab-pane key="matrix" title="项目组矩阵">
+            <a-card :bordered="false">
+              <div class="section-title">
+                项目组矩阵（API / 表单双域；点项目组名按组筛选，点数字下钻对应结果页）
               </div>
-              <a-button type="outline" @click="goUncovered">
-                去接口覆盖一键测试
-              </a-button>
+              <GroupMatrixTable
+                :iteration-id="iterationId"
+                :product-line="productLine"
+                :rows="data.groups"
+                @select-group="selectGroup"
+              />
+            </a-card>
+          </a-tab-pane>
+
+          <a-tab-pane key="trend" title="趋势与分布">
+            <div class="pane-stack">
+              <a-card :bordered="false">
+                <div class="section-title">
+                  趋势（近 6 个迭代）
+                </div>
+                <TrendPanel :trend="trend" :loading="trendLoading" />
+              </a-card>
+
+              <IssueDistribution :issues="data.issues" />
+
+              <UncoveredTopPanel :apis="data.uncovered_top" :block-reasons="data.execution.block_reasons" />
             </div>
-          </a-card>
+          </a-tab-pane>
 
-          <a-card :bordered="false">
-            <div class="section-title">
-              项目组矩阵（API / 表单双域；点项目组名按组筛选，点数字下钻对应结果页）
-            </div>
-            <GroupMatrixTable
-              :iteration-id="iterationId"
-              :product-line="productLine"
-              :rows="data.groups"
-              @select-group="selectGroup"
-            />
-          </a-card>
-
-          <a-card :bordered="false">
-            <div class="section-title">
-              趋势（近 6 个迭代）
-            </div>
-            <TrendPanel :trend="trend" :loading="trendLoading" />
-          </a-card>
-
-          <IssueDistribution :issues="data.issues" />
-
-          <UncoveredTopPanel :apis="data.uncovered_top" :block-reasons="data.execution.block_reasons" />
-
-          <AiEfficiencyPanel :ai="data.ai" />
-        </div>
+          <a-tab-pane key="ai" title="AI 效能">
+            <AiEfficiencyPanel :ai="data.ai" />
+          </a-tab-pane>
+        </a-tabs>
         <a-empty v-else description="暂无看板数据" />
       </a-spin>
 
@@ -207,10 +221,13 @@ onMounted(() => {
   justify-content: space-between;
   gap: 12px;
 }
-.content {
+.pane-stack {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+.dashboard-tabs {
+  width: 100%;
 }
 .section-title {
   margin-bottom: 8px;

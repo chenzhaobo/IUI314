@@ -117,6 +117,7 @@ export interface AgentCase {
 export interface AgentRunContext {
   api_path: string
   biz_summary?: string | null
+  human_requirement?: string | null
   related_forms?: string | null
   form_relations?: string | null
   source_type?: string | null
@@ -164,6 +165,14 @@ export interface AgentFinding {
   detail?: string | null
   suggestion?: string | null
   target_case_id?: string | null
+  /** 发现时所处的编排阶段（dispatch.stage 快照） */
+  origin_stage?: string | null
+  /** 处理说明（结构化，替代塞进 detail） */
+  resolution?: string | null
+  resolved_by?: string | null
+  resolved_at?: string | null
+  /** 处理完成时的修复轮次 */
+  resolved_round?: number | null
 }
 
 export interface AgentCoverageGap {

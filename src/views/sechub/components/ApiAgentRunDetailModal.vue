@@ -82,7 +82,7 @@ function close() {
       <RunProgressStrip v-if="detail" :steps="steps" :gates="gateItems" />
       <a-tabs v-if="detail" v-model:active-key="activeTab" lazy-load class="detail-tabs">
         <a-tab-pane key="overview" title="概览">
-          <RunOverviewPane :dispatch="dispatch" :pipeline="pipeline" :latest-audit="latestAudit" />
+          <RunOverviewPane :dispatch="dispatch" :pipeline="pipeline" :latest-audit="latestAudit" :candidates="detail.candidates || []" :contexts="detail.contexts || []" />
         </a-tab-pane>
         <a-tab-pane key="requirement" title="需求">
           <RunRequirementPane

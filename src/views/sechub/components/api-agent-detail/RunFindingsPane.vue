@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import type { AgentCoverageGap, AgentFinding } from '@/types/api-agent'
+import { formatTime } from '@/hooks'
 import {
   FINDING_REVIEW_HINT,
   findingKindMeta,
   findingSeverityMeta,
   findingSourceMeta,
   findingStatusMeta,
+  stageLabel,
 } from '../apiAgentShared'
 
 defineProps<{
@@ -57,8 +59,28 @@ defineProps<{
             </a-tag>
           </template>
         </a-table-column>
+        <a-table-column title="来源阶段" :width="100">
+          <template #cell="{ record }">
+            {{ stageLabel(record.origin_stage) }}
+          </template>
+        </a-table-column>
         <a-table-column title="API" data-index="api_path" ellipsis tooltip />
         <a-table-column title="标题" data-index="title" ellipsis tooltip />
+        <a-table-column title="处理轮次" :width="90">
+          <template #cell="{ record }">
+            {{ record.resolved_round ? `第 ${record.resolved_round} 轮` : '-' }}
+          </template>
+        </a-table-column>
+        <a-table-column title="处理说明" :width="200" ellipsis tooltip>
+          <template #cell="{ record }">
+            {{ record.resolution || '-' }}
+          </template>
+        </a-table-column>
+        <a-table-column title="处理时间" :width="150">
+          <template #cell="{ record }">
+            {{ formatTime(record.resolved_at) }}
+          </template>
+        </a-table-column>
       </template>
       <template #expand-row="{ record }">
         <div class="finding-detail">
@@ -72,6 +94,12 @@ defineProps<{
             <span class="detail-label">修复建议</span>
             <p class="detail-text">
               {{ record.suggestion || '无' }}
+            </p>
+          </div>
+          <div class="detail-block">
+            <span class="detail-label">处理说明</span>
+            <p class="detail-text">
+              {{ record.resolution || '无' }}
             </p>
           </div>
         </div>

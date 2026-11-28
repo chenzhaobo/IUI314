@@ -22,6 +22,7 @@ import {
   runReleaseCheck,
   startRunReview,
 } from '../services/releaseDashboardService'
+import { locateProjectGroup } from './releaseScopeRules'
 import { useReleaseCheckMatrix } from './useReleaseCheckMatrix'
 import { useReleaseCheckPlan } from './useReleaseCheckPlan'
 import { useReleaseScope } from './useReleaseScope'
@@ -45,13 +46,23 @@ export function useReleaseCheck() {
   const {
     productLine,
     productLineOptions,
+    iterationId,
+    productDomain,
+    businessArea,
+    projectGroup,
+    options: scopeOptions,
+    effectiveDomains,
+    summaryText,
     loading: scopeLoading,
     version: scopeVersion,
+    syncEffectiveDomains,
+    selectProjectGroup,
     init: initScope,
     handleChange: handleScopeChange,
+    toQuery,
   } = scope
-  const planState = useReleaseCheckPlan(productLine)
-  const matrix = useReleaseCheckMatrix(productLine)
+  const planState = useReleaseCheckPlan(() => toQuery())
+  const matrix = useReleaseCheckMatrix(() => toQuery())
 
   const suite = computed(() => data.value?.suite ?? null)
   const suiteCode = computed(() => suite.value?.suite_code ?? data.value?.suite_code ?? '')
@@ -133,8 +144,26 @@ export function useReleaseCheck() {
 
   async function refresh() {
     await Promise.all([loadStatus(), planState.load(), matrix.refresh()])
+    syncEffectiveDomains(matrix.effectiveDomains.value)
     syncStatusPolling()
     loadMissingReviews()
+  }
+
+  /**
+   * 项目组矩阵点选：就地设置范围项目组（本页已有范围条）。能定位时补齐上级领域；
+   * 定位不到时只按项目组过滤。
+   */
+  function selectGroup(code: string) {
+    if (!code)
+      return
+    if (locateProjectGroup(scopeOptions.value, code)) {
+      selectProjectGroup(code)
+      return
+    }
+    productDomain.value = ''
+    businessArea.value = ''
+    projectGroup.value = code
+    scopeVersion.value += 1
   }
 
   /** 轮询只刷状态；运行结束后再补一次计划（上次执行与预计耗时会变） */
@@ -256,7 +285,16 @@ export function useReleaseCheck() {
     isRunning,
     productLine,
     productLineOptions,
+    iterationId,
+    productDomain,
+    businessArea,
+    projectGroup,
+    scopeOptions,
+    effectiveDomains,
+    summaryText,
     handleProductLineChange,
+    handleScopeChange,
+    selectGroup,
     matrixLoading: matrix.loading,
     matrixGroups: matrix.groups,
     matrixIterationId: matrix.iterationId,

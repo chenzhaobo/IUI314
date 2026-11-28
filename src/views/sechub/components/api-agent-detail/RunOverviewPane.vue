@@ -1,12 +1,39 @@
 <script setup lang="ts">
-import type { AgentAudit, AgentDispatch, AgentPipelineView } from '@/types/api-agent'
+import type { AgentAudit, AgentCandidate, AgentDispatch, AgentPipelineView, AgentRunContext } from '@/types/api-agent'
+import { computed } from 'vue'
 import { auditVerdictMeta, modeMeta, nextActionLabel, stageLabel, statusMeta } from '../apiAgentShared'
 
-defineProps<{
+const props = defineProps<{
   dispatch?: AgentDispatch
   pipeline?: AgentPipelineView | null
   latestAudit?: AgentAudit | null
+  candidates?: AgentCandidate[]
+  contexts?: AgentRunContext[]
 }>()
+
+const AUDIT_LABELS: Record<string, { label: string, color: string }> = {
+  usable: { label: '已完成', color: 'green' },
+  pending: { label: '进行中', color: 'orange' },
+  none: { label: '未触发', color: 'gray' },
+}
+function auditMeta(s?: string) {
+  return AUDIT_LABELS[s || 'none'] || AUDIT_LABELS.none
+}
+function reviewLabel(s?: string | null) {
+  return s === 'approved' ? '已通过' : (s === 'rejected' ? '已驳回' : (s === 'needs_fix' ? '待修复' : '草稿'))
+}
+
+/** 各 API 子进度：候选（静态补审/第三方应用授权）+ 需求评审状态合并 */
+const apiProgress = computed(() => {
+  const ctxByPath = new Map((props.contexts || []).map(c => [c.api_path, c]))
+  return (props.candidates || []).map(c => ({
+    api_path: c.api_path,
+    app_number: c.app_number || '--',
+    audit: c.custom_audit_status || 'none',
+    thirdapp: c.thirdapp_auth === '1' ? '需授权' : '未开启',
+    review: reviewLabel(ctxByPath.get(c.api_path)?.review_status),
+  }))
+})
 </script>
 
 <template>
@@ -55,6 +82,27 @@ defineProps<{
     <a-alert v-if="latestAudit?.summary" type="info" class="audit-summary" :title="`审计摘要（R${latestAudit.round}）`">
       {{ latestAudit.summary }}
     </a-alert>
+
+    <template v-if="apiProgress.length">
+      <a-divider orientation="left">
+        各 API 子进度（{{ apiProgress.length }}）
+      </a-divider>
+      <a-table :data="apiProgress" :pagination="false" row-key="api_path" size="small" :scroll="{ y: 300 }">
+        <template #columns>
+          <a-table-column title="API" data-index="api_path" ellipsis tooltip />
+          <a-table-column title="应用" data-index="app_number" :width="100" ellipsis tooltip />
+          <a-table-column title="需求评审" data-index="review" :width="90" />
+          <a-table-column title="静态补审" :width="100">
+            <template #cell="{ record }">
+              <a-tag :color="auditMeta(record.audit).color" size="small">
+                {{ auditMeta(record.audit).label }}
+              </a-tag>
+            </template>
+          </a-table-column>
+          <a-table-column title="第三方应用授权" data-index="thirdapp" :width="120" />
+        </template>
+      </a-table>
+    </template>
   </div>
 </template>
 

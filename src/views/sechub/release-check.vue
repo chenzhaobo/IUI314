@@ -15,9 +15,10 @@ import CheckRunsTable from './components/release/check/CheckRunsTable.vue'
 import CheckSnapshotPanel from './components/release/check/CheckSnapshotPanel.vue'
 import CheckSuitePanel from './components/release/check/CheckSuitePanel.vue'
 import ReleaseCheckMatrix from './components/release/check/ReleaseCheckMatrix.vue'
+import ReleaseScopeBar from './components/release/ReleaseScopeBar.vue'
 import { confirmLines } from './composables/releaseCheckPlanRules'
 import { conclusionMeta } from './composables/releaseDashboardRules'
-import { toReleaseDashboard, toRunResults } from './composables/secNavigation'
+import { toRunResults } from './composables/secNavigation'
 import { useReleaseCheck } from './composables/useReleaseCheck'
 
 // 组件名必须与路由 name（= sys_menu.path）一致，keep-alive :include 按它对上缓存
@@ -41,8 +42,15 @@ const {
   reviewStarting,
   isRunning,
   productLine,
-  productLineOptions,
-  handleProductLineChange,
+  iterationId,
+  productDomain,
+  businessArea,
+  projectGroup,
+  scopeOptions,
+  effectiveDomains,
+  summaryText,
+  handleScopeChange,
+  selectGroup,
   matrixLoading,
   matrixGroups,
   matrixIterationId,
@@ -112,21 +120,23 @@ async function handleGenerate() {
 function openScanRuns(run: ReleaseSuiteRun) {
   router.push(toRunResults(run.id))
 }
-
-/** 矩阵点项目组名：去质量看板按组筛选（本页无范围条，不做就地筛选） */
-function openGroupInDashboard(code: string) {
-  if (!code)
-    return
-  void router.push(toReleaseDashboard({
-    product_line: productLine.value,
-    iteration_id: matrixIterationId.value,
-    project_group: code,
-  }))
-}
 </script>
 
 <template>
   <div class="release-check">
+    <ReleaseScopeBar
+      :business-area="businessArea"
+      :effective-domains="effectiveDomains"
+      :iteration-id="iterationId"
+      :loading="scopeLoading"
+      :options="scopeOptions"
+      :product-domain="productDomain"
+      :product-line="productLine"
+      :project-group="projectGroup"
+      :summary-text="summaryText"
+      @change="handleScopeChange"
+    />
+
     <a-card :bordered="false">
       <div class="toolbar">
         <div>
@@ -135,19 +145,9 @@ function openGroupInDashboard(code: string) {
           </div>
           <span class="hint">先确认本次检查计划，再执行一键检查。</span>
         </div>
-        <a-space>
-          <a-select
-            :loading="scopeLoading"
-            :model-value="productLine"
-            :options="productLineOptions"
-            placeholder="产品线"
-            style="width: 150px"
-            @change="handleProductLineChange"
-          />
-          <a-button :loading="loading" @click="refresh">
-            刷新
-          </a-button>
-        </a-space>
+        <a-button :loading="loading" @click="refresh">
+          刷新
+        </a-button>
       </div>
     </a-card>
 
@@ -160,7 +160,7 @@ function openGroupInDashboard(code: string) {
             :loading="matrixLoading"
             :product-line="productLine"
             @retry="refresh"
-            @select-group="openGroupInDashboard"
+            @select-group="selectGroup"
           />
         </a-tab-pane>
         <a-tab-pane key="plan" title="检查计划">

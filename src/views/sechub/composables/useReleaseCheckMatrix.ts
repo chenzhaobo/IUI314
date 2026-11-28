@@ -1,15 +1,15 @@
 /**
- * 发版检查页顶部矩阵的取数：复用质量看板接口（product_line 口径，与本页现状一致）。
+ * 发版检查页顶部矩阵的取数：复用质量看板接口，按完整范围 query（产品线 / 迭代 /
+ * 产品领域 / 业务领域 / 项目组）取数，与质量看板口径一致。
  *
- * 刷新时机由 useReleaseCheck 统一驱动：首次挂载、产品线切换、一键检查 / 生成快照成功后。
+ * 刷新时机由 useReleaseCheck 统一驱动：首次挂载、范围切换、一键检查 / 生成快照成功后。
  */
-import type { Ref } from 'vue'
-import type { ReleaseDashboardData } from '@/types/sechub-release'
+import type { ReleaseDashboardData, ReleaseDashboardQuery } from '@/types/sechub-release'
 import { computed, ref } from 'vue'
 
 import { fetchReleaseDashboard } from '../services/releaseDashboardService'
 
-export function useReleaseCheckMatrix(productLine: Ref<string>) {
+export function useReleaseCheckMatrix(query: () => ReleaseDashboardQuery) {
   const loading = ref(false)
   const data = ref<ReleaseDashboardData | null>(null)
 
@@ -17,11 +17,13 @@ export function useReleaseCheckMatrix(productLine: Ref<string>) {
   const formSummary = computed(() => data.value?.form_summary ?? null)
   /** 下钻带的迭代 = 看板实际生效的当前迭代 */
   const iterationId = computed(() => data.value?.iteration?.id ?? '')
+  /** 后端实际生效的产品领域（未显式选择时回显默认值） */
+  const effectiveDomains = computed(() => data.value?.product_domains ?? [])
 
   async function refresh() {
     loading.value = true
     try {
-      const result = await fetchReleaseDashboard(productLine.value ? { product_line: productLine.value } : {})
+      const result = await fetchReleaseDashboard(query())
       if (result)
         data.value = result
     }
@@ -30,5 +32,5 @@ export function useReleaseCheckMatrix(productLine: Ref<string>) {
     }
   }
 
-  return { loading, groups, formSummary, iterationId, refresh }
+  return { loading, groups, formSummary, iterationId, effectiveDomains, refresh }
 }

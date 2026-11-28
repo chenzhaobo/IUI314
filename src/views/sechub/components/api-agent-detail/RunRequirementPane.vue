@@ -67,6 +67,7 @@ function editorIdForApi(apiPath: string): string {
       <template #columns>
         <a-table-column title="API" data-index="api_path" :width="240" ellipsis tooltip />
         <a-table-column title="业务说明" data-index="biz_summary" ellipsis tooltip />
+        <a-table-column title="人工需求" data-index="human_requirement" ellipsis tooltip />
         <a-table-column title="评审" :width="140">
           <template #cell="{ record }">
             <a-tooltip :content="reviewMeta(record.review_status).hint">
@@ -86,6 +87,12 @@ function editorIdForApi(apiPath: string): string {
       </template>
       <template #expand-row="{ record }">
         <div class="ctx-detail">
+          <template v-if="record.human_requirement">
+            <div class="ctx-label">
+              人工补充需求（权威，AI 不覆盖）
+            </div>
+            <MdPreview :editor-id="`human-${editorIdForApi(record.api_path)}`" :model-value="record.human_requirement" />
+          </template>
           <div class="ctx-label">
             业务说明（Markdown）
           </div>

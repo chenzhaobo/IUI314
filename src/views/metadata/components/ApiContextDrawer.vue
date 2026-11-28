@@ -29,6 +29,7 @@ const visible = defineModel<boolean>('visible', { default: false })
 const loading = ref(false)
 const saving = ref(false)
 const form = reactive({
+  human_requirement: '',
   biz_summary: '',
   related_forms: '',
   form_relations: '',
@@ -45,6 +46,7 @@ const reviewComment = ref('')
 const reviewRound = ref(0)
 
 function reset() {
+  form.human_requirement = ''
   form.biz_summary = ''
   form.related_forms = ''
   form.form_relations = ''
@@ -85,6 +87,7 @@ async function load() {
     // 未录入时后端返回 null（拦截器会落成 {}），全部字段为空即可
     if (!res)
       return
+    form.human_requirement = res.human_requirement || ''
     form.biz_summary = res.biz_summary || ''
     form.related_forms = res.related_forms || ''
     form.form_relations = res.form_relations || ''
@@ -193,7 +196,17 @@ watch(visible, (v) => {
         </a-descriptions-item>
       </a-descriptions>
       <a-form :model="form" layout="vertical">
-        <a-form-item label="业务说明">
+        <a-form-item label="人工补充需求（权威，AI 不覆盖）">
+          <a-textarea
+            v-model="form.human_requirement"
+            placeholder="人工录入的业务需求/上下文（如：该接口供共享中心调用，必须校验组织范围；夜间任务次日据此补充）"
+            :auto-size="{ minRows: 3, maxRows: 10 }"
+          />
+          <template #extra>
+            人工维护的权威需求，与下方 AI 业务说明并存；AI 回写永远不会覆盖这里。Agent 设计用例时优先读它。
+          </template>
+        </a-form-item>
+        <a-form-item label="业务说明（AI 回写为主）">
           <a-textarea
             v-model="form.biz_summary"
             placeholder="这个接口在业务上干什么、谁在用（如：按组织取用户有查询权限的许可清单）"
