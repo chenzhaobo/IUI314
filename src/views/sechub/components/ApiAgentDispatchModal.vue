@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import type { AiAgentOption } from '@/api/aiApis'
 /**
  * 新建 Agent 派发弹窗：左树选范围 + 环境/配额/流水线/需求 → 预览待测 API → 一键派发。
  * 逻辑自 api-agent-tasks.vue 迁入；派发成功 emit('started', runId) 由页面刷新列表并打开详情。
  */
 import { Message } from '@arco-design/web-vue'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { ApiAiAgent } from '@/api/aiApis'
 import { ApiSecTestEnv } from '@/api/apis'
 import { ApiSecScan } from '@/api/sechubApis'
 import { getAction, postAction } from '@/hooks'
@@ -30,7 +32,13 @@ interface PreviewData {
   total: number
   passed: number
   untested: number
-  list?: unknown[]
+  list?: PreviewApi[]
+}
+
+interface PreviewApi {
+  api_path: string
+  http_method?: string | null
+  name?: string | null
 }
 
 const emit = defineEmits<{
@@ -57,6 +65,49 @@ const includeInternal = ref(false)
 const previewing = ref(false)
 const preview = ref<PreviewData | null>(null)
 const running = ref(false)
+const agents = ref<AiAgentOption[]>([])
+const agentCode = ref('')
+const selectedPaths = ref<string[]>([])
+/** 用户显式选过范围后，忽略树 refetch 的自动 emit(all)，避免选择被静默重置 */
+const userSelected = ref(false)
+
+const modelOptions = computed<string[]>(() => {
+  const agent = agents.value.find(a => a.agent_code === agentCode.value)
+  if (!agent?.supported_models_json)
+    return []
+  try {
+    const parsed = JSON.parse(agent.supported_models_json)
+    return Array.isArray(parsed) ? parsed.filter((v: unknown): v is string => typeof v === 'string' && v.length > 0) : []
+  }
+  catch {
+    return []
+  }
+})
+
+watch(agents, (list) => {
+  if (agentCode.value || !list.length)
+    return
+  const preferred = list.find(a => a.agent_code === 'qoder-cli')
+  agentCode.value = preferred?.agent_code || list[0].agent_code
+}, { immediate: true })
+
+watch(agentCode, (code) => {
+  const agent = agents.value.find(a => a.agent_code === code)
+  if (model.value && !modelOptions.value.includes(model.value))
+    model.value = agent?.default_model || ''
+})
+
+// 维度/环境变化才重置范围；其余树 refetch 不覆盖用户选择
+watch([dimension, activeEnvId], () => {
+  userSelected.value = false
+  selectedPaths.value = []
+  scope.value = { dimension: dimension.value, kind: 'all', code: '', label: '全部接口', appNumber: '' }
+})
+
+async function loadAgents() {
+  const data = await getAction<AiAgentOption[]>(ApiAiAgent.options)
+  agents.value = Array.isArray(data) ? data : []
+}
 
 const activeEnv = computed(() => envs.value.find(e => e.id === activeEnvId.value))
 const scopeText = computed(() => {
@@ -89,7 +140,16 @@ async function loadEnvs() {
 }
 
 function handleTreeSelect(s: TreeScope) {
+  if (s.kind === 'all') {
+    // 树 refetch 会自动 emit(all)；用户已显式选过时忽略，防止范围被静默重置
+    if (userSelected.value)
+      return
+  }
+  else {
+    userSelected.value = true
+  }
   scope.value = s
+  selectedPaths.value = []
   preview.value = null
 }
 
@@ -109,8 +169,10 @@ async function doPreview() {
       limit: 50,
       include_internal: includeInternal.value,
     })
-    if (data)
+    if (data) {
       preview.value = data
+      selectedPaths.value = []
+    }
   }
   finally {
     previewing.value = false
@@ -123,14 +185,17 @@ async function startAgent() {
     return
   }
   const { dimension: dim, code } = scopeParams()
+  const usePaths = selectedPaths.value.length > 0
   running.value = true
   try {
-    const res = await postAction<{ message?: string, run_id?: string }>(ApiSecScan.apiAgentRun, {
+    const res = await postAction<{ message?: string, run_id?: string, batch_id?: string, run_ids?: string[], candidate_total?: number }>(ApiSecScan.apiAgentRun, {
       sec_env_id: activeEnvId.value,
       dimension: dim,
       code,
+      api_paths: usePaths ? selectedPaths.value : undefined,
+      account_code: agentCode.value || undefined,
       model: model.value || undefined,
-      max_apis: maxApis.value,
+      max_apis: usePaths ? selectedPaths.value.length : maxApis.value,
       pipeline_mode: pipelineMode.value,
       include_internal: includeInternal.value,
       requirement_text: requirementText.value.trim() || undefined,
@@ -139,7 +204,7 @@ async function startAgent() {
       return
     Message.success(res.message || '已派发给 Agent')
     visible.value = false
-    emit('started', res.run_id || '')
+    emit('started', res.run_ids?.[0] || res.run_id || '')
   }
   finally {
     running.value = false
@@ -149,9 +214,12 @@ async function startAgent() {
 function open() {
   preview.value = null
   requirementText.value = ''
+  selectedPaths.value = []
+  userSelected.value = false
   scope.value = { dimension: dimension.value, kind: 'all', code: '', label: '全部接口', appNumber: '' }
   visible.value = true
   void loadEnvs()
+  void loadAgents()
 }
 
 defineExpose({ open })
@@ -196,8 +264,21 @@ defineExpose({ open })
               </a-form-item>
             </a-col>
             <a-col :span="6">
+              <a-form-item label="Agent">
+                <a-select v-model="agentCode" placeholder="选择 Agent" allow-clear>
+                  <a-option v-for="a in agents" :key="a.agent_code" :value="a.agent_code">
+                    {{ a.agent_name || a.agent_code }}
+                  </a-option>
+                </a-select>
+              </a-form-item>
+            </a-col>
+            <a-col :span="6">
               <a-form-item label="模型">
-                <a-input v-model="model" placeholder="留空用默认模型" />
+                <a-select v-model="model" placeholder="默认模型" allow-clear>
+                  <a-option v-for="m in modelOptions" :key="m" :value="m">
+                    {{ m }}
+                  </a-option>
+                </a-select>
               </a-form-item>
             </a-col>
             <a-col :span="6">
@@ -205,7 +286,7 @@ defineExpose({ open })
                 <a-input-number v-model="maxApis" :min="1" :max="50" style="width: 100%" />
               </a-form-item>
             </a-col>
-            <a-col :span="24">
+            <a-col :span="18">
               <a-form-item label="流水线模式">
                 <a-select v-model="pipelineMode">
                   <a-option v-for="m in PIPELINE_MODE_OPTIONS" :key="m.value" :value="m.value">
@@ -245,8 +326,15 @@ defineExpose({ open })
           </a-space>
           <a-alert v-if="preview" type="info" style="margin-top: 12px">
             范围内已发布 {{ preview.total }} 个，已通过 {{ preview.passed }} 个，待测 {{ preview.untested }} 个；
-            本次最多派发 {{ Math.min(maxApis, preview.list?.length || 0) }} 个。
+            勾选具体 API 则按「一 API 一任务」拆分批派发，不勾选按范围整体派发。
           </a-alert>
+          <div v-if="preview?.list?.length" class="api-pick">
+            <a-checkbox-group v-model="selectedPaths" direction="vertical">
+              <a-checkbox v-for="api in preview.list" :key="api.api_path" :value="api.api_path">
+                {{ api.api_path }}<span v-if="api.name" class="tip">{{ api.name }}</span>
+              </a-checkbox>
+            </a-checkbox-group>
+          </div>
         </a-form>
       </div>
     </div>
@@ -259,5 +347,6 @@ defineExpose({ open })
 .dispatch-form { flex: 1; min-width: 0; }
 .dimension-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; color: var(--color-text-2); }
 .tree-wrap { height: 360px; overflow: auto; }
+.api-pick { margin-top: 8px; max-height: 200px; overflow: auto; border: 1px solid var(--color-border-2); border-radius: 4px; padding: 8px; }
 .tip { margin-left: 8px; color: var(--color-text-3); font-size: 12px; }
 </style>

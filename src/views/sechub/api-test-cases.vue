@@ -115,6 +115,13 @@ const { isFetching: loading, data: rawData, execute: fetchList } = useGet<any>(
   { immediate: false },
 )
 
+// 左树仅由右表用例数据构造：把右表的非范围过滤传给 cases/tree，树随过滤刷新。
+const treeExtraParams = computed(() => ({
+  keyword: searchForm.keyword || undefined,
+  test_type: searchForm.test_type || undefined,
+  review_status: searchForm.review_status || undefined,
+}))
+
 const rows = computed(() => rawData.value?.list || [])
 const pagination = computed(() => ({
   current: pageNum.value,
@@ -338,7 +345,7 @@ function runBatch() {
         </div>
       </template>
       <template #aside>
-        <ApiInventoryTree :dimension="dimension" depth="api" source="cases" @select="handleTreeSelect" />
+        <ApiInventoryTree :dimension="dimension" depth="api" endpoint="/sechub/scan/cases/tree" :extra-params="treeExtraParams" @select="handleTreeSelect" />
       </template>
 
       <template #filter>
