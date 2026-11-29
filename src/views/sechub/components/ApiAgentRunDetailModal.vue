@@ -15,6 +15,7 @@ import RunJournalPane from './api-agent-detail/RunJournalPane.vue'
 import RunOverviewPane from './api-agent-detail/RunOverviewPane.vue'
 import RunProgressStrip from './api-agent-detail/RunProgressStrip.vue'
 import RunRequirementPane from './api-agent-detail/RunRequirementPane.vue'
+import RunTimingPanel from './api-agent-detail/RunTimingPanel.vue'
 import RunTrialReviewPane from './api-agent-detail/RunTrialReviewPane.vue'
 import { statusMeta } from './apiAgentShared'
 
@@ -125,6 +126,7 @@ function close() {
           <RunDefectReportPane :defects="defectReports" :loading="defectReportsLoading" @reload="loadDefectReports" />
         </a-tab-pane>
         <a-tab-pane key="journal" title="工作日志">
+          <RunTimingPanel :timings="pipeline?.timings" :sessions="pipeline?.sessions || []" />
           <RunJournalPane :journal="pipeline?.journal || []" />
         </a-tab-pane>
       </a-tabs>
