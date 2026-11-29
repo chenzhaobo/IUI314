@@ -56,13 +56,28 @@ const selectedTitles = computed(() =>
 const moreCount = computed(() => Math.max(0, selectedIds.value.length - 3))
 
 function toTreeOptions(nodes: ScopeNode[]): TreeOption[] {
-  return nodes.map(node => ({
-    key: node.key,
-    title: node.title,
-    isLeaf: node.node_type === 'form' || node.node_type === 'api',
-    disableCheckbox: node.node_type === 'api',
-    children: node.children?.length ? toTreeOptions(node.children) : undefined,
-  }))
+  const options: TreeOption[] = []
+  for (const node of nodes) {
+    if (node.node_type === 'form' || node.node_type === 'api') {
+      options.push({
+        key: node.key,
+        title: node.title,
+        isLeaf: true,
+        disableCheckbox: node.node_type === 'api',
+      })
+      continue
+    }
+    const children = node.children?.length ? toTreeOptions(node.children) : []
+    // 表单范围选择器不需要没有后代表单的项目组/业务领域
+    if (children.length) {
+      options.push({
+        key: node.key,
+        title: node.title,
+        children,
+      })
+    }
+  }
+  return options
 }
 
 function collectMaps(nodes: ScopeNode[]) {
