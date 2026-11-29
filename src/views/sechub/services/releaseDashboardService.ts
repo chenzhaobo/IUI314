@@ -5,6 +5,7 @@
  * 复核接口按 D20b 实际出参对接：GET 从未复核时返回 `{status:"none"}`，这里归一成 null。
  */
 import type {
+  ExecutionRoundResponse,
   ReleaseCheckPlanQuery,
   ReleaseCheckPlanResponse,
   ReleaseCheckQuery,
@@ -23,8 +24,13 @@ import type {
   ReleaseTrendQuery,
   ReleaseTrendResponse,
 } from '@/types/sechub-release'
-import { ApiSecRelease, resolveStaticScanApi } from '@/api/sechubApis'
+import { ApiSecRelease, ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
 import { getAction, postAction } from '@/hooks'
+
+/** 迭代回归执行轮次；Agent 试跑/生成 run 不返回 */
+export function fetchExecutionRounds(query: { env_id?: string, iteration_id?: string, page_num?: number, page_size?: number }): Promise<ExecutionRoundResponse | null> {
+  return getAction<ExecutionRoundResponse>(ApiSecScan.executionRounds, query)
+}
 
 /** 看板（实时计算，只读） */
 export function fetchReleaseDashboard(query: ReleaseDashboardQuery): Promise<ReleaseDashboardData | null> {

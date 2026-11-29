@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ExecutionRound } from '@/types/sechub-release'
 /**
  * 安全扫描 — 执行记录
  *
@@ -19,8 +20,8 @@
  */
 import { Message, Modal } from '@arco-design/web-vue'
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
 
+import { useRoute, useRouter } from 'vue-router'
 import { ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
 import ListPage from '@/components/common/ListPage.vue'
 import { formatTime, getAction, postAction, useDownload, useGet } from '@/hooks'
@@ -32,6 +33,7 @@ import {
   useRunResults,
   VERDICT_OPTIONS,
 } from './composables/useRunResults'
+import { fetchExecutionRounds } from './services/releaseDashboardService'
 
 // 组件名必须与路由 name（= sys_menu.path）一致，keep-alive :include 按它对上缓存
 // （见 components/layout/app-main.vue 的注释）。lint 的 PascalCase 提示只是警告，
@@ -84,6 +86,8 @@ interface SecRunRow {
   new_forms_cnt?: number | null
   new_buttons_cnt?: number | null
   new_apis_cnt?: number | null
+  iteration_id?: string | null
+  round_id?: string | null
 }
 
 // ── 路由穿透（进入时读一次）───────────────────────
@@ -98,7 +102,35 @@ const searchForm = reactive({
   status: '',
   task_id: firstQueryText(route.query.task_id),
   suite_id: firstQueryText(route.query.suite_id),
+  round_id: firstQueryText(route.query.round_id),
+  source: '',
+  api_path: firstQueryText(route.query.api_path),
 })
+const roundOptions = ref<ExecutionRound[]>([])
+
+async function loadRoundOptions() {
+  const result = await fetchExecutionRounds({ page_size: 50 })
+  roundOptions.value = result?.list ?? []
+}
+function roundLabel(roundId?: string | null) {
+  const id = String(roundId || '').trim()
+  if (!id)
+    return '--'
+  const hit = roundOptions.value.find(row => row.round_id === id)
+  return hit?.round_name || `轮次 ${id.slice(-8)}`
+}
+function runSource(record: any) {
+  if (record?.iteration_id)
+    return '迭代回归'
+  const phase = String(record?.iteration_phase || '')
+  if (phase === '试跑')
+    return 'Agent试跑'
+  if (phase === 'API-Agent生成')
+    return 'Agent生成'
+  if (phase === '回归')
+    return 'Agent回归'
+  return '手动'
+}
 
 const pageNum = ref(1)
 const pageSize = ref(20)
@@ -119,6 +151,9 @@ const queryParams = computed(() => {
     page_size: pageSize.value,
     keyword: searchForm.keyword,
     suite_id: searchForm.suite_id,
+    round_id: searchForm.round_id || undefined,
+    source: searchForm.source || undefined,
+    api_path: searchForm.api_path || undefined,
     filters: filters.length ? JSON.stringify(filters) : '',
   }
 })
@@ -305,6 +340,7 @@ function handlePageSizeChange(size: number) {
 }
 
 onMounted(() => {
+  void loadRoundOptions()
   if (initialRunId)
     void openResults({ id: initialRunId })
 })
@@ -331,6 +367,29 @@ onMounted(() => {
                 {{ s.label }}
               </a-option>
             </a-select>
+          </div>
+          <div class="f-mid">
+            <a-select v-model="searchForm.round_id" placeholder="执行轮次" allow-clear @change="handleSearch">
+              <a-option v-for="r in roundOptions" :key="r.round_id" :value="r.round_id">
+                {{ r.round_name }}（{{ r.status }}）
+              </a-option>
+            </a-select>
+          </div>
+          <div class="f-mid">
+            <a-select v-model="searchForm.source" placeholder="来源" allow-clear @change="handleSearch">
+              <a-option value="agent">
+                Agent
+              </a-option>
+              <a-option value="regression">
+                迭代回归
+              </a-option>
+              <a-option value="manual">
+                手动
+              </a-option>
+            </a-select>
+          </div>
+          <div class="f-wide">
+            <a-input v-model="searchForm.api_path" placeholder="API 路径" allow-clear @press-enter="handleSearch" @clear="handleSearch" />
           </div>
           <a-button type="primary" @click="handleSearch">
             查询
@@ -370,6 +429,21 @@ onMounted(() => {
             <a-table-column title="迭代阶段" data-index="iteration_phase" :width="130" ellipsis tooltip>
               <template #cell="{ record }">
                 {{ record.iteration_phase || '--' }}
+              </template>
+            </a-table-column>
+            <a-table-column title="迭代 / 轮次" :width="210" ellipsis tooltip>
+              <template #cell="{ record }">
+                <div>{{ String(record.iteration_id || '').trim() || '--' }}</div>
+                <div class="round-hint">
+                  {{ roundLabel(record.round_id) }}
+                </div>
+              </template>
+            </a-table-column>
+            <a-table-column title="来源" :width="100">
+              <template #cell="{ record }">
+                <a-tag :color="record.iteration_id ? 'arcoblue' : (record.iteration_phase === '试跑' ? 'orange' : 'gray')" size="small">
+                  {{ runSource(record) }}
+                </a-tag>
               </template>
             </a-table-column>
             <a-table-column title="状态" data-index="status" :width="90">
@@ -516,6 +590,7 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.round-hint { color: var(--color-text-3); font-size: 12px; }
 .filter-bar {
   display: flex;
   flex-wrap: wrap;

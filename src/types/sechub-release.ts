@@ -184,6 +184,8 @@ export interface CoverageQuery {
   handler?: string
   /** 只看处理人是我 */
   mine?: boolean
+  /** 执行轮次；空=最新轮 */
+  round_id?: string
   status?: CoverageStatusFilter
   tag?: CoverageTagFilter
   keyword?: string
@@ -259,6 +261,33 @@ export interface ReleaseScopeQuery {
   handler?: string
   /** 只看处理人是我 */
   mine?: boolean
+  /** 迭代执行轮次；空=最新轮 */
+  round_id?: string
+}
+
+/** 迭代回归执行轮次（GET /sechub/scan/rounds） */
+export interface ExecutionRound {
+  round_id: string
+  round_name: string
+  iteration_id: string
+  iteration_name: string | null
+  env_id: string | null
+  source: 'scheduled' | 'manual' | string
+  started_at: string | null
+  finished_at: string | null
+  status: string
+  run_count: number
+  task_count: number
+  total_cases: number
+  pass_cnt: number
+  fail_cnt: number
+}
+
+export interface ExecutionRoundResponse {
+  total: number
+  page_num: number
+  page_size: number
+  list: ExecutionRound[]
 }
 
 /** 发版左树节点计数 */
@@ -930,6 +959,8 @@ export interface ReleaseDashboardData {
   issues: ReleaseIssueInputs
   targets: ReleaseTargetCheck[]
   groups: ReleaseGroupRow[]
+  /** 当前取数轮次；旧快照/旧数据可能为空 */
+  round?: { round_id: string | null, round_name: string | null, run_count: number } | null
   /** 表单维度合计；null / 缺失 = 无表单数据（旧快照兼容） */
   form_summary?: ReleaseFormMetrics | null
   /** 未覆盖 / 待评审，已按新增 > 高风险 > 变更 > 路径排序，最多 20 条 */
@@ -994,6 +1025,8 @@ export interface ReleaseSnapshotRow {
   generated_by: string | null
   /** RFC3339 */
   created_at: string | null
+  round_id: string | null
+  round_name: string | null
 }
 
 /** `GET /sechub/release/snapshots` */
@@ -1123,6 +1156,7 @@ export interface ReleaseCheckQuery {
 /** `POST /sechub/release/check/run` 响应（回归套件触发结果 + 配置检查受理标记） */
 export interface ReleaseCheckRunResult {
   suite_id: string
+  round_id?: string
   triggered: number
   skipped: number
   runs: Array<{ env_id: string, task_id: string, task_created: boolean, run_id: string }>

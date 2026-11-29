@@ -36,6 +36,10 @@ const {
   scopeOptions,
   productLine,
   iterationId,
+  roundId,
+  rounds,
+  roundLoading,
+  setRound,
   productDomain,
   businessArea,
   projectGroup,
@@ -109,10 +113,14 @@ onMounted(() => {
       :options="scopeOptions"
       :product-domain="productDomain"
       :product-line="productLine"
+      :round-id="roundId"
+      :round-options="rounds"
+      :round-loading="roundLoading"
       :project-group="projectGroup"
       :project-group-label="projectGroupLabel"
       :summary-text="summaryText"
       @change="handleScopeChange"
+      @round-change="setRound"
       @toggle-mine="toggleMine"
     />
 

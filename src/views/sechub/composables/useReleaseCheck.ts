@@ -47,6 +47,10 @@ export function useReleaseCheck() {
     productLine,
     productLineOptions,
     iterationId,
+    roundId,
+    rounds,
+    roundLoading,
+    setRound,
     productDomain,
     businessArea,
     projectGroup,
@@ -224,7 +228,7 @@ export function useReleaseCheck() {
       return null
     generating.value = true
     try {
-      const result = await generateReleaseSnapshot(lineQuery())
+      const result = await generateReleaseSnapshot(toQuery())
       if (result) {
         await loadStatus()
         void matrix.refresh()
@@ -286,6 +290,9 @@ export function useReleaseCheck() {
     productLine,
     productLineOptions,
     iterationId,
+    roundId,
+    rounds,
+    roundLoading,
     productDomain,
     businessArea,
     projectGroup,
@@ -295,6 +302,7 @@ export function useReleaseCheck() {
     handleProductLineChange,
     handleScopeChange,
     selectGroup,
+    setRound,
     matrixLoading: matrix.loading,
     matrixGroups: matrix.groups,
     matrixIterationId: matrix.iterationId,

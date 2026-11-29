@@ -53,11 +53,13 @@ interface ServerFilter { field: string, op: string, value?: string }
 const SOURCE_OPTIONS = [
   { label: '全部来源', value: '' },
   { label: '自动草稿（Agent/静态扫描）', value: 'auto' },
-  { label: '接口自动化（Agent）', value: 'api_agent_trial' },
+  { label: '接口自动化（Agent生成期）', value: 'api_agent_trial' },
   { label: '内部发现（API静态扫描）', value: 'custom_api_scan' },
+  { label: '迭代回归', value: 'release_api' },
+  { label: '配置检查', value: 'release_config' },
   { label: '安全扫描 Finding', value: 'security_finding' },
 ]
-const sourceFilter = ref('auto')
+const sourceFilter = ref('')
 function buildFilters(): string | undefined {
   const base = toServerFilters(columnFilters.value)
   const arr: ServerFilter[] = base ? JSON.parse(base) as ServerFilter[] : []
@@ -67,7 +69,7 @@ function buildFilters(): string | undefined {
     arr.push({ field: 'defect_source', op: 'eq', value: sourceFilter.value })
   return arr.length ? JSON.stringify(arr) : undefined
 }
-// 默认只看「自动草稿」（Agent/静态扫描自动生成），与"只保留缺陷草稿"一致
+// 中心缺陷清单默认展示全部来源；Agent / 迭代 / 配置检查各自可通过来源筛选
 queryParams.value.filters = buildFilters()
 function onSourceChange() {
   queryParams.value.filters = buildFilters()
@@ -351,6 +353,8 @@ const columns = computed(() => withTableDefaults([
   { title: '负责人', dataIndex: 'assignee_names', width: 100, filterable: filterableOf('assignee_names') },
   { title: '发现人', dataIndex: 'discoverer_names', width: 100, filterable: filterableOf('discoverer_names') },
   { title: '来源', dataIndex: 'defect_source', width: 130, slotName: 'source' },
+  { title: '迭代', dataIndex: 'iteration_id', width: 120 },
+  { title: '轮次', dataIndex: 'round_id', width: 120 },
   { title: '安全缺陷', dataIndex: 'is_security', width: 80 },
   { title: '操作', slotName: 'operations', width: 240, fixed: 'right' as const },
 ]))

@@ -34,6 +34,10 @@ export function useReleaseDashboard() {
     options: scopeOptions,
     productLine,
     iterationId,
+    roundId,
+    rounds,
+    roundLoading,
+    setRound,
     productDomain,
     businessArea,
     projectGroup,
@@ -148,6 +152,9 @@ export function useReleaseDashboard() {
     scopeOptions,
     productLine,
     iterationId,
+    roundId,
+    rounds,
+    roundLoading,
     productDomain,
     businessArea,
     projectGroup,
@@ -161,6 +168,7 @@ export function useReleaseDashboard() {
     refresh,
     handleScopeChange,
     selectGroup,
+    setRound,
     generateReport,
   }
 }

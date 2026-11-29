@@ -36,6 +36,10 @@ const {
   scopeOptions,
   productLine,
   iterationId,
+  roundId,
+  rounds,
+  roundLoading,
+  setRound,
   productDomain,
   businessArea,
   projectGroup,
@@ -98,9 +102,13 @@ onMounted(() => {
       :options="scopeOptions"
       :product-domain="productDomain"
       :product-line="productLine"
+      :round-id="roundId"
+      :round-options="rounds"
+      :round-loading="roundLoading"
       :project-group="projectGroup"
       :summary-text="summaryText"
       @change="handleScopeChange"
+      @round-change="setRound"
     />
 
     <a-card v-if="envUnavailable" :bordered="false">
@@ -110,7 +118,7 @@ onMounted(() => {
     <template v-else>
       <a-card :bordered="false">
         <div class="toolbar">
-          <span class="hint">看板按当前范围实时计算；生成报告会先重算派生检查。</span>
+          <span class="hint">看板按当前轮次实时计算；生成报告会先重算派生检查。当前轮次：{{ data?.round?.round_name || '历史汇总' }}</span>
           <a-space>
             <a-button :loading="loading" @click="refresh">
               刷新

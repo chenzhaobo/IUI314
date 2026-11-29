@@ -43,6 +43,10 @@ const {
   isRunning,
   productLine,
   iterationId,
+  roundId,
+  rounds,
+  roundLoading,
+  setRound,
   productDomain,
   businessArea,
   projectGroup,
@@ -132,9 +136,13 @@ function openScanRuns(run: ReleaseSuiteRun) {
       :options="scopeOptions"
       :product-domain="productDomain"
       :product-line="productLine"
+      :round-id="roundId"
+      :round-options="rounds"
+      :round-loading="roundLoading"
       :project-group="projectGroup"
       :summary-text="summaryText"
       @change="handleScopeChange"
+      @round-change="setRound"
     />
 
     <a-card :bordered="false">

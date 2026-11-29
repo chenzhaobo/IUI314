@@ -117,6 +117,11 @@ watch(() => [props.suiteId, props.refreshKey] as const, () => {
             </a-tag>
           </template>
         </a-table-column>
+        <a-table-column title="轮次" :width="190" ellipsis tooltip>
+          <template #cell="{ record }">
+            {{ record.round_id ? `轮次 ${record.round_id.slice(-8)}` : '--' }}
+          </template>
+        </a-table-column>
         <a-table-column title="触发方式" data-index="trigger_mode" :width="90">
           <template #cell="{ record }">
             {{ record.trigger_mode === 'scheduled' ? '定时' : '手动' }}

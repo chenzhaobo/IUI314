@@ -10,8 +10,8 @@ import type { SecProductLine, SecRegressionSuite, SecRegressionSuiteInput } from
 import { Message } from '@arco-design/web-vue'
 import { computed, reactive, ref, watch } from 'vue'
 
-import { ApiSecRegressionSuite, resolveStaticScanApi } from '@/api/sechubApis'
-import { postAction, putAction } from '@/hooks'
+import { ApiSecRegressionSuite, ApiSecRelease, resolveStaticScanApi } from '@/api/sechubApis'
+import { getAction, postAction, putAction } from '@/hooks'
 import { validateCron } from '@/utils/cron'
 import SuiteScopeSelector from './automation/SuiteScopeSelector.vue'
 import TaskScheduleFields from './TaskScheduleFields.vue'
@@ -50,6 +50,7 @@ const form = reactive({
   product_line: '星瀚' as SecProductLine,
   test_types: [] as string[],
   scope: '',
+  iteration_id: '',
   schedule_enabled: false,
   schedule_cron: '',
   status: 'active',
@@ -76,18 +77,40 @@ function fill(suite: SecRegressionSuite | null) {
   form.product_line = suite?.product_line || '星瀚'
   form.test_types = suite ? parseTestTypes(suite.test_types) : TEST_TYPE_OPTIONS.map(o => o.value)
   form.scope = suite?.scope || ''
+  form.iteration_id = suite?.iteration_id || ''
   form.schedule_enabled = suite?.schedule_enabled === '1'
   form.schedule_cron = suite?.schedule_cron || ''
   form.status = suite?.status || 'active'
 }
 
+const iterations = ref<Array<{ id: string, name: string, code: string }>>([])
+const iterationLoading = ref(false)
+
+async function loadIterations() {
+  iterationLoading.value = true
+  try {
+    const data = await getAction<{ list?: Array<{ id: string, name: string, code: string }> }>(ApiSecRelease.iterations, {
+      product_line: form.product_line,
+    })
+    iterations.value = Array.isArray(data?.list) ? data.list : []
+  }
+  finally {
+    iterationLoading.value = false
+  }
+}
+
 watch(() => props.visible, (visible) => {
   if (visible) {
     fill(props.suite)
+    void loadIterations()
     // 每次打开强制重置选择器内部状态（取消编辑后不能残留上次未保存的维度/多选）
     formKey.value += 1
   }
 }, { immediate: true })
+watch(() => form.product_line, () => {
+  if (props.visible)
+    void loadIterations()
+})
 
 function close() {
   emit('update:visible', false)
@@ -130,6 +153,7 @@ async function submit() {
     scope: builtScope?.value ?? (form.scope.trim() || null),
     schedule_cron: form.schedule_cron.trim() || null,
     schedule_enabled: form.schedule_enabled ? '1' : '0',
+    iteration_id: form.iteration_id || null,
     status: form.status,
   }
 
@@ -170,6 +194,13 @@ async function submit() {
         <a-select v-model="form.product_line">
           <a-option v-for="line in PRODUCT_LINES" :key="line" :value="line">
             {{ line }}
+          </a-option>
+        </a-select>
+      </a-form-item>
+      <a-form-item label="迭代（可选）">
+        <a-select v-model="form.iteration_id" :loading="iterationLoading" allow-clear placeholder="触发时取当前迭代">
+          <a-option v-for="item in iterations" :key="item.id" :value="item.id">
+            {{ item.name }}（{{ item.code }}）
           </a-option>
         </a-select>
       </a-form-item>

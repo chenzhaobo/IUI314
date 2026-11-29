@@ -74,6 +74,9 @@ const PRIORITY_LABEL: Record<string, string> = {
 const BUG_SOURCE_LABEL: Record<string, string> = {
   api_agent_trial: '接口自动化',
   custom_api_scan: '内部发现',
+  release_api: '迭代回归',
+  release_config: '配置检查',
+  security_finding: '安全扫描',
 }
 
 function str(v: unknown): string {

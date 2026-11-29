@@ -266,6 +266,11 @@ watch(visible, (v) => {
             {{ record.response_time_ms != null ? `${record.response_time_ms} ms` : '--' }}
           </template>
         </a-table-column>
+        <a-table-column title="断言" :width="200" ellipsis tooltip>
+          <template #cell="{ record }">
+            {{ record.case?.assertion || '--' }}
+          </template>
+        </a-table-column>
         <a-table-column title="判定说明" :width="240" ellipsis tooltip>
           <template #cell="{ record }">
             {{ record.detail || record.error_message || '--' }}
@@ -314,6 +319,9 @@ watch(visible, (v) => {
           </a-descriptions-item>
           <a-descriptions-item label="用例类型">
             {{ caseTypeOf(selectedResult) }}
+          </a-descriptions-item>
+          <a-descriptions-item label="断言" :span="3">
+            {{ selectedResult.case?.assertion || '--' }}
           </a-descriptions-item>
           <a-descriptions-item label="判定说明" :span="3">
             {{ selectedResult.detail || selectedResult.error_message || '--' }}

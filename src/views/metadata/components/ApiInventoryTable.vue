@@ -229,22 +229,22 @@ const SORTABLE = { sortDirections: ['ascend', 'descend'] as ('ascend' | 'descend
       </a-table-column>
       <!-- 概览模式（API测试 → API概览）追加的 4 列 -->
       <template v-if="mode === 'overview'">
-        <a-table-column title="用例数" :width="90">
+        <a-table-column title="最近用例数" :width="100">
           <template #cell="{ record }">
             {{ record.case_count ?? 0 }}
           </template>
         </a-table-column>
-        <a-table-column title="成功数" :width="90">
+        <a-table-column title="最近成功数" :width="100">
           <template #cell="{ record }">
             {{ record.pass_count ?? 0 }}
           </template>
         </a-table-column>
-        <a-table-column title="执行时间" :width="156">
+        <a-table-column title="最近执行时间" :width="156">
           <template #cell="{ record }">
             {{ formatTime(record.last_tested_at) }}
           </template>
         </a-table-column>
-        <a-table-column title="测试状态" :width="90">
+        <a-table-column title="最近状态" :width="90">
           <template #cell="{ record }">
             <!-- 注意用 test_status：status 是清单自身的发布状态（A/B/C/D） -->
             <a-tag :color="statusMeta(record.test_status).color">

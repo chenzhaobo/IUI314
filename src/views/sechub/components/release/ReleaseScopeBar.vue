@@ -6,7 +6,7 @@
  * 联动清空与重新取数由 composable 负责。产品线没有测试环境时展示后端 `env_error`。
  */
 import type { ReleaseScopeField, ScopeOptionItem } from '../../composables/releaseScopeRules'
-import type { ReleaseScopeOptions } from '@/types/sechub-release'
+import type { ExecutionRound, ReleaseScopeOptions } from '@/types/sechub-release'
 import { computed } from 'vue'
 
 import {
@@ -42,10 +42,15 @@ const props = defineProps<{
   appLabel?: string
   /** 未选产品领域时按「全部产品领域」处理：占位文案改为全部，业务领域不再回退默认领域 */
   allDomainsByDefault?: boolean
+  /** 当前执行轮次 */
+  roundId?: string
+  roundOptions?: ExecutionRound[]
+  roundLoading?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'change', field: ReleaseScopeField, value: string): void
+  (e: 'roundChange', value: string): void
   (e: 'toggleMine', value: boolean): void
 }>()
 
@@ -60,6 +65,10 @@ function withNoneOption(items: ScopeOptionItem[]): ScopeOptionItem[] {
 
 const productLineOptions = computed(() => productLineOptionsOf(props.options))
 const iterationOptions = computed(() => iterationOptionsOf(props.options))
+const roundSelectOptions = computed(() => (props.roundOptions ?? []).map(row => ({
+  value: row.round_id,
+  label: `${row.round_name || row.round_id.slice(-8)} · ${row.status}`,
+})))
 const domainOptions = computed(() => withNoneOption(domainOptionsOf(props.options)))
 /** 未显式选择领域时，用唯一的默认领域驱动业务领域 / 项目组级联；全部领域模式下不回退 */
 const cascadeDomain = computed(() => {
@@ -123,6 +132,15 @@ function onToggleMine(value: string | number | boolean) {
         placeholder="迭代"
         style="width: 240px"
         @change="onChange('iterationId', $event)"
+      />
+      <a-select
+        v-if="roundOptions !== undefined"
+        :loading="roundLoading"
+        :model-value="roundId"
+        :options="roundSelectOptions"
+        placeholder="执行轮次"
+        style="width: 280px"
+        @change="emit('roundChange', toText($event))"
       />
       <a-select
         :loading="loading"

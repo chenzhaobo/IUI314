@@ -476,7 +476,7 @@ watch([productLine, activeEnvId], () => {
         <div class="inventory-meta">
           <span>
             数据源：{{ treeRef?.envName || '--' }}（OpenAPI 定义库）｜ 当前范围 {{ total }} 条 ／ 全部 {{ treeRef?.totalApis || 0 }} 条
-            <template v-if="isOverview">｜ 用例数/成功数/执行时间为最近一轮执行口径</template>
+            <template v-if="isOverview">｜ 用例数/成功数/执行时间为最近一次执行参考（不参与发版轮次）</template>
           </span>
           <a-space>
             <template v-if="isOverview">

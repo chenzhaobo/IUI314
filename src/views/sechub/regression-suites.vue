@@ -34,10 +34,10 @@ const initialTaskId = firstQueryText(route.query.task_id)
   <div class="automation-regression">
     <div class="automation-header">
       <a-tabs v-model:active-key="activeTab" size="small" type="line" lazy-load>
-        <a-tab-pane v-if="showSuites" key="suites" title="回归套件" />
-        <a-tab-pane key="tasks" title="扫描任务" />
+        <a-tab-pane v-if="showSuites" key="suites" title="定时任务" />
+        <a-tab-pane key="tasks" title="单次任务" />
       </a-tabs>
-      <span class="automation-hint">套件用于多环境定时回归；扫描任务是单环境执行单元</span>
+      <span class="automation-hint">定时任务用于多环境按迭代定时回归；单次任务是单环境执行单元</span>
     </div>
     <div class="automation-body">
       <RegressionSuitesPanel

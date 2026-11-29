@@ -6,10 +6,11 @@ import type { ReleaseScopeField, ReleaseScopeSelection } from './releaseScopeRul
  * 改动范围后自增，页面据此回到第 1 页重新取数。选项全部来自
  * `GET /sechub/release/scope-options`，组件不自行请求。
  */
-import type { ReleaseScopeOptions, ReleaseScopeQuery, ReleaseTreeLabels, ReleaseTreeScope } from '@/types/sechub-release'
+import type { ExecutionRound, ReleaseScopeOptions, ReleaseScopeQuery, ReleaseTreeLabels, ReleaseTreeScope } from '@/types/sechub-release'
 import { computed, ref } from 'vue'
 
 import { useRoute } from 'vue-router'
+import { fetchExecutionRounds } from '../services/releaseDashboardService'
 import { fetchScopeOptions } from '../services/releaseScopeService'
 import { emptyScopeSelection, mergeSelection, selectionFromRoute } from './releaseScopeRoute'
 import {
@@ -45,6 +46,9 @@ export function useReleaseScope() {
   const productDomain = ref('')
   const businessArea = ref('')
   const projectGroup = ref('')
+  const roundId = ref('')
+  const rounds = ref<ExecutionRound[]>([])
+  const roundLoading = ref(false)
   const appNumber = ref('')
   const handler = ref('')
   const mine = ref(false)
@@ -152,6 +156,7 @@ export function useReleaseScope() {
     const result = await loadOptions(productLine.value)
     if (result)
       normalizeSelection(result)
+    await loadRounds()
   }
 
   /** 切换下拉：联动清空下级；产品线需要重新拉选项 */
@@ -176,6 +181,8 @@ export function useReleaseScope() {
         return
       }
       iterationId.value = defaultIterationIdOf(result)
+      roundId.value = ''
+      await loadRounds()
       version.value += 1
       return
     }
@@ -184,6 +191,10 @@ export function useReleaseScope() {
       productDomain.value = cascadeDomain.value
     setField(field, value)
     applyReset(resetOnFieldChange(field, options.value))
+    if (field === 'iterationId') {
+      roundId.value = ''
+      await loadRounds()
+    }
     version.value += 1
   }
 
@@ -228,8 +239,37 @@ export function useReleaseScope() {
     effectiveDomains.value = [...new Set(domains.filter(Boolean))]
   }
 
+  async function loadRounds() {
+    const envId = options.value?.env_id || ''
+    if (!envId || !iterationId.value) {
+      rounds.value = []
+      roundId.value = ''
+      return
+    }
+    roundLoading.value = true
+    try {
+      const result = await fetchExecutionRounds({ env_id: envId, iteration_id: iterationId.value, page_size: 50 })
+      rounds.value = result?.list ?? []
+      if (!rounds.value.some(row => row.round_id === roundId.value))
+        roundId.value = rounds.value[0]?.round_id || ''
+    }
+    finally {
+      roundLoading.value = false
+    }
+  }
+
+  function setRound(value: string) {
+    if (roundId.value === value)
+      return
+    roundId.value = value
+    version.value += 1
+  }
+
   function toQuery(): ReleaseScopeQuery {
-    return buildScopeQuery(selection.value)
+    const query = buildScopeQuery(selection.value)
+    if (roundId.value)
+      query.round_id = roundId.value
+    return query
   }
 
   return {
@@ -243,6 +283,9 @@ export function useReleaseScope() {
     appNumber,
     handler,
     mine,
+    roundId,
+    rounds,
+    roundLoading,
     version,
     effectiveDomains,
     selection,
@@ -262,6 +305,8 @@ export function useReleaseScope() {
     applyTreeScope,
     selectProjectGroup,
     syncEffectiveDomains,
+    loadRounds,
+    setRound,
     toQuery,
   }
 }

@@ -59,6 +59,11 @@ function finalizeTip(row: ReleaseSnapshotRow): string {
           </div>
         </template>
       </a-table-column>
+      <a-table-column title="执行轮次" :width="200" ellipsis tooltip>
+        <template #cell="{ record }">
+          {{ record.round_name || record.round_id || '历史汇总' }}
+        </template>
+      </a-table-column>
       <a-table-column title="产品线" :width="100">
         <template #cell="{ record }">
           {{ record.product_line || '-' }}

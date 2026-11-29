@@ -418,8 +418,9 @@ export enum ApiSecScan {
   taskDelete = '/sechub/scan/tasks/{id}/delete',
   taskRun = '/sechub/scan/tasks/{id}/run',
   taskSchedule = '/sechub/scan/tasks/{id}/schedule',
-  // 运行记录
+  // 运行记录 / 迭代执行轮次
   runList = '/sechub/scan/runs',
+  executionRounds = '/sechub/scan/rounds',
   runGetById = '/sechub/scan/runs/{id}',
   runResults = '/sechub/scan/runs/{id}/results',
   runResultDetail = '/sechub/scan/runs/{id}/results/{result_id}',
@@ -526,6 +527,8 @@ export interface SecRegressionSuite {
   status: string
   last_scheduled_at: string | null
   next_run_at: string | null
+  iteration_id: string | null
+  current_round_id: string | null
   created_at: string | null
   updated_at: string | null
   create_by: string | null
@@ -540,6 +543,8 @@ export interface SecRegressionSuiteInput {
   scope: string | null
   schedule_cron: string | null
   schedule_enabled: string
+  /** 绑定迭代；空=触发时取当前迭代 */
+  iteration_id?: string | null
   status?: string
 }
 
@@ -575,10 +580,13 @@ export interface SecRegressionSuiteRun {
   finished_at: string | null
   created_at: string | null
   task_name: string | null
+  iteration_id: string | null
+  round_id: string | null
 }
 
 export interface SecRegressionSuiteTriggerResult {
   suite_id: string
+  round_id?: string
   triggered: number
   skipped: number
   runs: Array<{ env_id: string, task_id: string, task_created: boolean, run_id: string }>
