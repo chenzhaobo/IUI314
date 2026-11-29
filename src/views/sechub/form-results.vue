@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * 表单测试结果（安全测试 → 表单测试）：左侧归属树（与表单概览同一套）+ 两个 Tab。
+ * 表单测试结果（安全测试 → 表单测试）：左树由右表筛选后的表单行聚合 + 两个 Tab。
+ * 左树 = GET /sechub/test-results/forms/tree（维度→应用→表单，右表没有的节点不出现）；
  * 按表单 = GET /sechub/test-results/forms（各用例类型最新判定，含 F4 form_url）；
  * 结果流水 = 原始结果列表。路由 query `form_number` 直接开详情；
  * 矩阵下钻的范围种子以可清除 tag 展示。
@@ -10,7 +11,7 @@ import { onMounted } from 'vue'
 
 import ListPage from '@/components/common/ListPage.vue'
 import { formatTime } from '@/hooks'
-import EntityMetaTree from '@/views/metadata/components/EntityMetaTree.vue'
+import ApiInventoryTree from '@/views/metadata/components/ApiInventoryTree.vue'
 import FormResultDetailDrawer from './components/FormResultDetailDrawer.vue'
 import FormResultFlowPanel from './components/FormResultFlowPanel.vue'
 import ResultsScopeTags from './components/ResultsScopeTags.vue'
@@ -31,6 +32,7 @@ defineOptions({ name: 'form-results' })
 const {
   activeTab,
   dimension,
+  treeExtraParams,
   filters,
   loading,
   rows,
@@ -84,7 +86,16 @@ onMounted(() => {
         </div>
       </template>
       <template #aside>
-        <EntityMetaTree :dimension="dimension" :product-line="scopeSeeds.product_line" @select="handleTreeSelect" />
+        <ApiInventoryTree
+          :dimension="dimension"
+          depth="api"
+          endpoint="/sechub/test-results/forms/tree"
+          :product-line="scopeSeeds.product_line"
+          :extra-params="treeExtraParams"
+          root-label="全部表单"
+          empty-text="暂无表单结果"
+          @select="handleTreeSelect"
+        />
       </template>
 
       <template #filter>

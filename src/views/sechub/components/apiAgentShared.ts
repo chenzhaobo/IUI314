@@ -4,6 +4,7 @@ export const STATUS_META: Record<string, { label: string, color: string }> = {
   completed: { label: '已完成', color: 'green' },
   failed: { label: '失败', color: 'red' },
   timeout: { label: '超时', color: 'orangered' },
+  stopped: { label: '已停止', color: 'gray' },
 }
 
 export const PIPELINE_MODE_OPTIONS = [
@@ -25,6 +26,7 @@ export const GATE_META: Record<string, { label: string, color: string }> = {
   needs_fix: { label: '待修复', color: 'orange' },
   failed: { label: '失败', color: 'red' },
   completed: { label: '完成', color: 'green' },
+  stopped: { label: '已停止', color: 'gray' },
 }
 
 export const STAGE_LABELS: Record<string, string> = {
@@ -96,6 +98,36 @@ export function customAuditStatusMeta(s?: string) {
 
 export function statusMeta(s?: string) {
   return STATUS_META[s || ''] || { label: s || '--', color: 'gray' }
+}
+
+/** 秒数 → 紧凑耗时文案（45s / 12m30s / 4h / 4h2m） */
+export function durationText(secs?: number | null): string {
+  if (secs === null || secs === undefined || Number.isNaN(secs))
+    return '--'
+  const total = Math.max(0, Math.round(secs))
+  if (total < 60)
+    return `${total}s`
+  const minutes = Math.floor(total / 60)
+  const rest = total % 60
+  if (minutes < 60)
+    return rest ? `${minutes}m${rest}s` : `${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  const restMinutes = minutes % 60
+  return restMinutes ? `${hours}h${restMinutes}m` : `${hours}h`
+}
+
+/** AI 会话模块 → 中文标签（耗时面板/工作日志共用） */
+export const SESSION_MODULE_LABELS: Record<string, string> = {
+  api_test_agent: '主会话',
+  api_test_review: '用例评审',
+  api_test_result_review: '结果复核',
+  api_test_audit: '最终审计',
+  api_test_repair: '修复会话',
+  api_test_resume: '恢复会话',
+}
+
+export function sessionModuleLabel(module?: string | null): string {
+  return SESSION_MODULE_LABELS[module || ''] || module || '--'
 }
 
 export function modeMeta(s?: string) {

@@ -32,7 +32,48 @@ export interface AgentJournalItem {
   summary?: string | null
   detail?: Record<string, unknown>
   source: string
+  /** 会话/动作 span 的开始时间（仅 review/audit 等事件有值） */
+  started_at?: string | null
+  /** 会话/动作 span 的结束时间 */
+  finished_at?: string | null
+  /** span 耗时（毫秒） */
+  duration_ms?: number | null
   created_at?: string | null
+}
+
+/** 一次 AI 会话（主会话/评审/复核/审计）的排队与执行耗时 */
+export interface AgentSessionSpan {
+  module: string
+  agent_code?: string | null
+  status: string
+  enqueued_at?: string | null
+  started_at?: string | null
+  finished_at?: string | null
+  queue_wait_secs: number
+  run_secs: number
+  error?: string | null
+}
+
+/** 阶段耗时聚合（按工作日志时间戳） */
+export interface AgentStageTiming {
+  stage: string
+  label: string
+  started_at?: string | null
+  finished_at?: string | null
+  secs: number
+  events: number
+  status: string
+}
+
+export interface AgentTimings {
+  total_secs: number
+  stages: AgentStageTiming[]
+  wait: {
+    main_queue_secs: number
+    review_queue_secs: number
+    result_review_queue_secs: number
+    audit_queue_secs: number
+  }
 }
 
 export interface AgentPipelineView {
@@ -46,6 +87,9 @@ export interface AgentPipelineView {
   counts: Record<string, number>
   audit?: AgentAudit | null
   journal: AgentJournalItem[]
+  /** AI 会话排队/执行耗时（含排队被取消的会话） */
+  sessions?: AgentSessionSpan[]
+  timings?: AgentTimings | null
 }
 
 export interface AgentCandidateAudit {
@@ -346,6 +390,12 @@ export interface AgentRunListItem {
   sec_env_id: string
   dimension: string
   code: string
+  /** 批次 id：一次派发拆成多个单 API 任务时共享；单任务为 null */
+  batch_id?: string | null
+  /** 同批次任务总数（含跨页） */
+  batch_total?: number
+  /** 单 API 任务对应的调用路径（批次拆分/单候选时填） */
+  api_path?: string | null
   status: string
   /** 阶段加权进度，0-100 整数；Arco a-progress 需 /100 */
   progress: number

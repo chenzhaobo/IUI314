@@ -292,26 +292,27 @@ export function seedQueryParams(seeds: ResultsScopeSeeds): ResultsScopeParams {
 export const UNCLASSIFIED_FILTER = '__unclassified__'
 
 /**
- * EntityMetaTree 选中 → 表单列表范围参数（form-overview 同款语义）：
- * group 按维度键（app 维度归 app_number）；「未分类」组 → unclassified=true；
- * app → app_number；menu → form_number；应用下「未归类」叶子退化为按应用过滤。
+ * 表单结果页左树（ApiInventoryTree，叶子=表单）选中 → 右表范围参数：
+ * 叶子（kind=api）按 form_number；应用按 app_number；
+ * 维度组按 project_group / business_area / product_domain；「未分类」→ unclassified。
+ * app 维度的单组 code=all 等价于不筛。
  */
-export function formTreeScopeParams(
+export function formResultTreeScopeParams(
   dimension: string,
   scope?: { kind: string, code: string } | null,
 ): ResultsScopeParams {
   const code = (scope?.code || '').trim()
   if (!scope || !code || scope.kind === 'all')
     return {}
-  if (scope.kind === 'app')
-    return { app_number: code }
-  if (scope.kind === 'menu')
+  if (scope.kind === 'api')
     return { form_number: code }
-  if (scope.kind === 'unclassified')
+  if (scope.kind === 'app')
     return { app_number: code }
   if (scope.kind === 'group') {
     if (code === UNCLASSIFIED_FILTER)
       return { unclassified: true }
+    if (code === 'all')
+      return {}
     switch (dimension) {
       case 'project_group':
         return { project_group: code }

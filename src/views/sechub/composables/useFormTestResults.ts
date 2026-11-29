@@ -1,23 +1,30 @@
 /**
  * 「表单测试结果」页状态：归属左树 + 按表单分组列表 + 详情抽屉 + 原始结果流水筛选。
  *
- * 结果流水列表由 `FormResultFlowPanel` 取数；这里只保存筛选条件与触发。
- * 矩阵下钻的范围种子（product_line / iteration_id / project_group / unclassified 等）
- * 以 tag 展示；左树点选接管归属筛选（映射见 testResultsRules.formTreeScopeParams）。
+ * 左树与 API 测试用例页同构：数据来自「右表筛选后的表单行」（/forms/tree），
+ * 叶子是表单编码；点树按 form_number / app_number / 维度键刷新右表
+ * （映射见 testResultsRules.formResultTreeScopeParams）。
+ * 矩阵下钻的范围种子仍以 tag 展示，左树点选时清掉结构类种子避免冲突。
  */
 import type { ScopeSeedKey } from './testResultsRules'
 import type {
   FormResultListResponse,
   FormResultRow,
 } from '@/types/sechub-test-results'
-import type { TreeScope } from '@/views/metadata/components/EntityMetaTree.vue'
 import { computed, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { fetchFormResults } from '../services/testResultsService'
 import { firstQueryText } from './secNavigation'
-import { formNumberFromQuery, formTreeScopeParams, seedQueryParams } from './testResultsRules'
+import { formNumberFromQuery, formResultTreeScopeParams, seedQueryParams } from './testResultsRules'
 import { useResultsScopeSeeds } from './useResultsScopeSeeds'
+
+/** 左树选中节点（与 ApiInventoryTree select 事件同形；叶子 kind=api 的 code 是表单编码） */
+export interface FormResultTreeScope {
+  dimension?: string
+  kind: 'all' | 'group' | 'app' | 'api'
+  code: string
+}
 
 export type FormResultTab = 'forms' | 'flow'
 
@@ -37,12 +44,18 @@ export function useFormTestResults() {
   const activeTab = ref<FormResultTab>('forms')
   const seedState = useResultsScopeSeeds(route.query as Record<string, unknown>)
 
-  // ── 归属左树（EntityMetaTree，与表单概览同一套）────────────
+  // ── 归属左树（ApiInventoryTree，数据来自右表筛选后的表单行）──
   const dimension = ref('app')
-  const treeScope = ref<TreeScope | null>(null)
+  const treeScope = ref<FormResultTreeScope | null>(null)
 
   // ── 按表单 ────────────────────────────────────
   const filters = reactive({ case_type: '', verdict: firstQueryText(route.query.verdict), keyword: '' })
+  /** 非范围筛选项传给树，保证树与右表同口径；范围键来自树自身选择，防止互相覆盖 */
+  const treeExtraParams = computed<Record<string, string | undefined>>(() => ({
+    keyword: filters.keyword.trim() || undefined,
+    case_type: filters.case_type || undefined,
+    verdict: filters.verdict || undefined,
+  }))
   const pageNum = ref(1)
   const pageSize = ref(20)
   const loading = ref(false)
@@ -63,7 +76,7 @@ export function useFormTestResults() {
     try {
       const res = await fetchFormResults({
         ...seedQueryParams(seedState.seeds),
-        ...formTreeScopeParams(dimension.value, treeScope.value),
+        ...formResultTreeScopeParams(dimension.value, treeScope.value),
         case_type: filters.case_type || undefined,
         verdict: filters.verdict || undefined,
         keyword: filters.keyword.trim() || undefined,
@@ -79,7 +92,7 @@ export function useFormTestResults() {
   }
 
   /** 左树每次刷新都会 emit 一次 all，这也是首屏列表的加载入口 */
-  function handleTreeSelect(selected: TreeScope) {
+  function handleTreeSelect(selected: FormResultTreeScope) {
     treeScope.value = selected
     if (selected.kind !== 'all')
       seedState.clearStructuralSeeds()
@@ -160,6 +173,7 @@ export function useFormTestResults() {
     activeTab,
     dimension,
     treeScope,
+    treeExtraParams,
     filters,
     loading,
     rows,

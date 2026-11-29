@@ -478,6 +478,8 @@ export enum ApiSecScan {
   apiAgentRepair = '/sechub/scan/api-agent/runs/{run_id}/repair',
   apiAgentResultReview = '/sechub/scan/api-agent/runs/{run_id}/result-review',
   apiAgentResume = '/sechub/scan/api-agent/runs/{run_id}/resume',
+  apiAgentStop = '/sechub/scan/api-agent/runs/{run_id}/stop',
+  apiAgentStopBatch = '/sechub/scan/api-agent/runs/batch-stop',
   apiAgentAudit = '/sechub/scan/api-agent/runs/{run_id}/audit',
   apiAgentAuditOverride = '/sechub/scan/api-agent/runs/{run_id}/audit/override',
   apiAgentConfig = '/sechub/scan/api-agent/config',
@@ -602,6 +604,7 @@ export enum ApiSecTestResults {
   apis = '/sechub/test-results/apis',
   apiDetail = '/sechub/test-results/apis/detail',
   forms = '/sechub/test-results/forms',
+  formsTree = '/sechub/test-results/forms/tree',
   formDetail = '/sechub/test-results/forms/detail',
 }
 
