@@ -70,7 +70,7 @@ const pagination = computed(() => ({
 }))
 
 function isSuiteTask(record: Record<string, any>): boolean {
-  return Boolean(record.suite_id)
+  return String(record.suite_id || '').trim().length > 0
 }
 
 /** 从执行记录跳来时只保留该任务，命中行加底色便于确认定位结果 */

@@ -104,6 +104,14 @@ export function useFormOverviewFilters() {
     })
   }
 
+  function domainExtra() {
+    return {
+      product_domain: filters.value.product_domain || undefined,
+      business_area: filters.value.business_area || undefined,
+      project_group: filters.value.project_group || undefined,
+    }
+  }
+
   function loadDomains() {
     return loadOptions('domain', 'product_domain', {}, productDomainOptions)
   }
@@ -120,15 +128,19 @@ export function useFormOverviewFilters() {
   }
 
   function loadClouds() {
-    return loadOptions('cloud', 'cloud', {}, cloudOptions)
+    return loadOptions('cloud', 'cloud', domainExtra(), cloudOptions)
   }
 
   function loadApps() {
-    return loadOptions('app', 'app', { cloud: filters.value.cloud || undefined }, appOptions)
+    return loadOptions('app', 'app', {
+      ...domainExtra(),
+      cloud: filters.value.cloud || undefined,
+    }, appOptions)
   }
 
   function loadForms(keyword?: string) {
     return loadOptions('form', 'form', {
+      ...domainExtra(),
       cloud: filters.value.cloud || undefined,
       app_number: filters.value.app_number || undefined,
     }, formOptions, keyword)
@@ -150,6 +162,7 @@ export function useFormOverviewFilters() {
         formOptions.value = []
         void loadDomains()
         void loadClouds()
+        void loadForms()
         break
       case 'product_domain':
         filters.value.business_area = ''
@@ -157,10 +170,21 @@ export function useFormOverviewFilters() {
         projectGroupOptions.value = []
         void loadAreas()
         void loadGroups()
+        void loadClouds()
+        void loadApps()
+        void loadForms()
         break
       case 'business_area':
         filters.value.project_group = ''
         void loadGroups()
+        void loadClouds()
+        void loadApps()
+        void loadForms()
+        break
+      case 'project_group':
+        void loadClouds()
+        void loadApps()
+        void loadForms()
         break
       case 'cloud':
         filters.value.app_number = ''
@@ -190,6 +214,7 @@ export function useFormOverviewFilters() {
     formOptions.value = []
     void loadDomains()
     void loadClouds()
+    void loadForms()
   }
 
   /** 左树跟随的查询条件：只含下拉维度，不含 verdict/keyword（避免逐字重拉树） */
@@ -205,6 +230,7 @@ export function useFormOverviewFilters() {
   loadProductLines()
   void loadDomains()
   void loadClouds()
+  void loadForms()
 
   return {
     filters,
