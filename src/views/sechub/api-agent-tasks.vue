@@ -340,7 +340,7 @@ onUnmounted(() => {
                   {{ modeMeta(record.pipeline?.mode).label }}
                 </a-tag>
                 <div class="stage-hint">
-                  {{ stageLabel(record.pipeline?.stage) }}
+                  {{ record.pipeline?.stage_status === 'paused' ? '已暂停，等待门禁完成唤醒' : stageLabel(record.pipeline?.stage) }}
                 </div>
               </template>
             </a-table-column>
@@ -421,7 +421,7 @@ onUnmounted(() => {
                     停止
                   </a-link>
                   <a-link
-                    v-if="(record.status === 'failed' || record.status === 'timeout') && record.pipeline?.mode !== 'strict'"
+                    v-if="(record.status === 'failed' || record.status === 'timeout' || record.pipeline?.stage_status === 'paused') && record.pipeline?.mode !== 'strict'"
                     @click="resumeRun(record)"
                   >
                     继续
