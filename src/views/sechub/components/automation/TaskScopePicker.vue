@@ -58,12 +58,14 @@ const moreCount = computed(() => Math.max(0, selectedIds.value.length - 3))
 function toTreeOptions(nodes: ScopeNode[]): TreeOption[] {
   const options: TreeOption[] = []
   for (const node of nodes) {
-    if (node.node_type === 'form' || node.node_type === 'api') {
+    if (node.node_type === 'api') {
+      continue
+    }
+    if (node.node_type === 'form') {
       options.push({
         key: node.key,
         title: node.title,
         isLeaf: true,
-        disableCheckbox: node.node_type === 'api',
       })
       continue
     }
