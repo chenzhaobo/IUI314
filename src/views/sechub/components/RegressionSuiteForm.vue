@@ -13,6 +13,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { ApiSecRegressionSuite, resolveStaticScanApi } from '@/api/sechubApis'
 import { postAction, putAction } from '@/hooks'
 import { validateCron } from '@/utils/cron'
+import SuiteScopeSelector from './automation/SuiteScopeSelector.vue'
 import TaskScheduleFields from './TaskScheduleFields.vue'
 
 const props = defineProps<{
@@ -40,6 +41,8 @@ const PRODUCT_LINES: SecProductLine[] = ['星瀚', '星空']
 
 const isEdit = computed(() => Boolean(props.suite))
 const submitting = ref(false)
+const scopeRef = ref<InstanceType<typeof SuiteScopeSelector>>()
+const formKey = ref(0)
 
 const form = reactive({
   suite_code: '',
@@ -51,6 +54,8 @@ const form = reactive({
   schedule_cron: '',
   status: 'active',
 })
+
+const isReleaseSuite = computed(() => form.suite_code.trim().startsWith('RELEASE-'))
 
 function parseTestTypes(raw?: string | null): string[] {
   if (!raw)
@@ -77,8 +82,11 @@ function fill(suite: SecRegressionSuite | null) {
 }
 
 watch(() => props.visible, (visible) => {
-  if (visible)
+  if (visible) {
     fill(props.suite)
+    // 每次打开强制重置选择器内部状态（取消编辑后不能残留上次未保存的维度/多选）
+    formKey.value += 1
+  }
 }, { immediate: true })
 
 function close() {
@@ -108,12 +116,18 @@ async function submit() {
     return
   }
 
+  const builtScope = scopeRef.value?.buildScope()
+  if (builtScope?.error) {
+    Message.warning(builtScope.error)
+    return
+  }
+
   const payload: SecRegressionSuiteInput = {
     suite_code: code,
     name: form.name.trim(),
     product_line: form.product_line,
     test_types: JSON.stringify(form.test_types),
-    scope: form.scope.trim() || null,
+    scope: builtScope?.value ?? (form.scope.trim() || null),
     schedule_cron: form.schedule_cron.trim() || null,
     schedule_enabled: form.schedule_enabled ? '1' : '0',
     status: form.status,
@@ -162,13 +176,14 @@ async function submit() {
       <a-form-item label="测试类型" required>
         <a-checkbox-group v-model="form.test_types" :options="TEST_TYPE_OPTIONS" />
       </a-form-item>
-      <a-form-item label="范围">
-        <a-textarea
-          v-model="form.scope"
-          placeholder="可选：限定项目组 / 应用 / 表单，留空表示全部范围"
-          :auto-size="{ minRows: 2, maxRows: 4 }"
-        />
-      </a-form-item>
+      <SuiteScopeSelector
+        :key="formKey"
+        ref="scopeRef"
+        :scope="form.scope"
+        :product-line="form.product_line"
+        :test-types="form.test_types"
+        :readonly="isReleaseSuite"
+      />
       <a-form-item label="定时执行">
         <TaskScheduleFields
           v-model:enabled="form.schedule_enabled"
