@@ -29,6 +29,6 @@ onMounted(() => {
 </script>
 
 <template>
-  <RegressionSuitesPage v-if="fallback" initial-tab="tasks" />
+  <RegressionSuitesPage v-if="fallback" initial-tab="tasks" :show-suites="false" />
   <div v-else />
 </template>

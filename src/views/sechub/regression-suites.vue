@@ -19,11 +19,13 @@ defineOptions({ name: 'regression-suites' })
 const props = withDefaults(defineProps<{
   /** 旧路由兜底渲染时可指定初始 Tab；正常路由从 query 推导 */
   initialTab?: 'suites' | 'tasks' | ''
-}>(), { initialTab: '' })
+  /** 无 regression-suites 菜单授权的旧路由兜底时隐藏套件页签 */
+  showSuites?: boolean
+}>(), { initialTab: '', showSuites: true })
 
 const route = useRoute()
 const defaultTab = props.initialTab || (route.query.tab === 'tasks' || Boolean(route.query.task_id) ? 'tasks' : 'suites')
-const activeTab = ref(defaultTab)
+const activeTab = ref(props.showSuites ? defaultTab : 'tasks')
 const initialSuiteCode = firstQueryText(route.query.suite_code)
 const initialTaskId = firstQueryText(route.query.task_id)
 </script>
@@ -32,14 +34,14 @@ const initialTaskId = firstQueryText(route.query.task_id)
   <div class="automation-regression">
     <div class="automation-header">
       <a-tabs v-model:active-key="activeTab" size="small" type="line" lazy-load>
-        <a-tab-pane key="suites" title="回归套件" />
+        <a-tab-pane v-if="showSuites" key="suites" title="回归套件" />
         <a-tab-pane key="tasks" title="扫描任务" />
       </a-tabs>
       <span class="automation-hint">套件用于多环境定时回归；扫描任务是单环境执行单元</span>
     </div>
     <div class="automation-body">
       <RegressionSuitesPanel
-        v-if="activeTab === 'suites'"
+        v-if="showSuites && activeTab === 'suites'"
         :initial-suite-code="initialSuiteCode"
       />
       <ScanTasksPanel
