@@ -1,21 +1,24 @@
-<script lang="ts" setup>
+<script setup lang="ts">
+import type { FormOverviewFilterValues } from './composables/useFormOverviewFilters'
+
+import type { TreeScope } from '@/views/metadata/components/EntityMetaTree.vue'
 /**
  * 表单概览（安全测试 → 表单测试）
  *
  * 数据：GET /sechub/form-test/overview
  *   · 表单宇宙 = perf_entity_meta（与「基础配置 → 实体元数据」同一套左树/归属）；
- *   · 每个表单一行：各测试类型的用例数/通过数/状态 + 元数据扫描三态（不通过/不涉及/总数）；
- *   · 点「元数据扫描」列 → 抽屉看该表单的检测点明细（权限 1 + 6 敏感操作，逐个是否通过）。
+ *   · 每个表单一行：各测试类型的用例数/通过数/状态 + 元数据扫描三态；
+ *   · 新增领域/云/应用/表单级联筛选与表单级结论（用例或元数据扫描任一不通过 = 不通过）。
  */
 import { computed, ref } from 'vue'
-import { type TableColumnData } from '@arco-design/web-vue'
-
 import { ApiSecFormTest } from '@/api/sechubApis'
-import { ApiSysDictData } from '@/api/apis'
 import ListPage from '@/components/common/ListPage.vue'
-import { getAction, useGet } from '@/hooks'
-import EntityMetaTree, { type TreeScope } from '@/views/metadata/components/EntityMetaTree.vue'
+import { useGet } from '@/hooks'
+import EntityMetaTree from '@/views/metadata/components/EntityMetaTree.vue'
+import FormOverviewFilters from './components/FormOverviewFilters.vue'
+import FormOverviewScanDrawer from './components/FormOverviewScanDrawer.vue'
 import FormOverviewTable from './components/FormOverviewTable.vue'
+import { useFormOverviewFilters } from './composables/useFormOverviewFilters'
 
 // 组件名必须与路由 name（= sys_menu.path）一致，keep-alive :include 按它对上缓存
 // eslint-disable-next-line vue/component-definition-name-casing
@@ -31,48 +34,68 @@ const DIMENSION_OPTIONS = [
 const treeRef = ref<InstanceType<typeof EntityMetaTree>>()
 const dimension = ref('app')
 const scope = ref<TreeScope>({ dimension: 'app', kind: 'all', code: '', label: '全部实体', appNumber: '' })
-const keyword = ref('')
+
+const {
+  filters,
+  productLineOptions,
+  productDomainOptions,
+  businessAreaOptions,
+  projectGroupOptions,
+  cloudOptions,
+  appOptions,
+  formOptions,
+  loading: optionLoading,
+  verdictOptions,
+  treeExtraParams,
+  handleChange,
+  searchForms,
+  resetFilters,
+} = useFormOverviewFilters()
 
 const pageNum = ref(1)
 const pageSize = ref(20)
 
-// ── 产品线（数据字典，缺省星瀚）────────────────────
-const productLine = ref('')
-const { data: dictRaw } = useGet<Array<Record<string, string>>>(ApiSysDictData.getByType, { dict_type: 'perf_product_line' }, { immediate: true })
-const productLineOptions = computed(() => (Array.isArray(dictRaw.value) ? dictRaw.value : []).map(d => ({ label: d.dict_label, value: d.dict_value })))
-
 /** 左树选中 → 查询参数（与实体元数据同一套语义） */
 const scopeParams = computed<Record<string, string | boolean>>(() => {
-  const s = scope.value
-  const p: Record<string, string | boolean> = {}
-  if (s.kind === 'group') {
+  const selected = scope.value
+  const params: Record<string, string | boolean> = {}
+  if (selected.kind === 'group') {
     if (dimension.value === 'app')
-      p.cloud = s.code
+      params.cloud = selected.code
     else
-      p[dimension.value] = s.code
+      params[dimension.value] = selected.code
   }
-  else if (s.kind === 'app') {
-    p.app_number = s.code
+  else if (selected.kind === 'app') {
+    params.app_number = selected.code
   }
-  else if (s.kind === 'menu') {
-    p.form_number = s.code
+  else if (selected.kind === 'menu') {
+    params.form_number = selected.code
   }
-  else if (s.kind === 'unclassified') {
-    p.app_number = s.code
-    p.unclassified = true
+  else if (selected.kind === 'unclassified') {
+    params.app_number = selected.code
+    params.unclassified = true
   }
-  return p
+  return params
 })
+
+const queryParams = computed(() => ({
+  product_line: filters.value.product_line || undefined,
+  product_domain: filters.value.product_domain || undefined,
+  business_area: filters.value.business_area || undefined,
+  project_group: filters.value.project_group || undefined,
+  cloud: filters.value.cloud || undefined,
+  app_number: filters.value.app_number || undefined,
+  form_number: filters.value.form_number || undefined,
+  verdict: filters.value.verdict || undefined,
+  keyword: filters.value.keyword || undefined,
+  page_num: pageNum.value,
+  page_size: pageSize.value,
+  ...scopeParams.value,
+}))
 
 const { isFetching: loading, data: rawData, execute: fetchData } = useGet<Record<string, unknown>>(
   ApiSecFormTest.overview,
-  computed(() => ({
-    product_line: productLine.value || undefined,
-    page_num: pageNum.value,
-    page_size: pageSize.value,
-    keyword: keyword.value || undefined,
-    ...scopeParams.value,
-  })),
+  queryParams,
   { immediate: false },
 )
 
@@ -95,9 +118,34 @@ function handleSearch() {
   fetchData()
 }
 
-function handleTreeSelect(s: TreeScope) {
-  scope.value = s
-  handleSearch()
+function handleTreeSelect(selected: TreeScope) {
+  scope.value = selected
+  pageNum.value = 1
+  fetchData()
+}
+
+function handleFilterChange(field: string) {
+  handleChange(field as keyof FormOverviewFilterValues)
+  if (field === 'verdict') {
+    pageNum.value = 1
+    fetchData()
+  }
+  // 其余下拉会改变 treeExtraParams，由左树 watch 重拉后 emit select('all') 触发列表刷新
+}
+
+function handleReset() {
+  const previousTreeParams = JSON.stringify(treeExtraParams.value)
+  resetFilters()
+  pageNum.value = 1
+  // 树参数未变化时（例如只重置了结论/关键字），手动重拉以触发列表刷新
+  if (JSON.stringify(treeExtraParams.value) === previousTreeParams) {
+    if (treeRef.value) {
+      void treeRef.value.reload()
+    }
+    else {
+      fetchData()
+    }
+  }
 }
 
 function handlePageChange(page: number) {
@@ -111,96 +159,14 @@ function handlePageSizeChange(size: number) {
   fetchData()
 }
 
-// 产品线变化：树重拉后 emit select('all') → handleTreeSelect 刷新数据
-function handleProductLineChange() {
-  void treeRef.value?.reload()
-}
-
-// ── 元数据扫描明细抽屉（点行尾「元数据扫描」列）──────────
-interface ScanPoint {
-  oper_key: string
-  oper_name?: string | null
-  exists?: boolean
-  log_enable?: boolean
-  permission_bound?: boolean
-  state?: string
-}
-interface ScanDetail {
-  form_number: string
-  form_name?: string | null
-  app_name?: string | null
-  perm_state: string
-  fail_total: number
-  na_total: number
-  check_total: number
-  synced_at?: string | null
-  detail?: ScanPoint[]
-}
-
+// ── 元数据扫描明细抽屉 ─────────────────────────────
 const detailVisible = ref(false)
-const detailLoading = ref(false)
-const detail = ref<ScanDetail | null>(null)
 const detailFormNumber = ref('')
 
-const PERM_LABEL: Record<string, string> = { pass: '通过', fail: '不通过', na: '不涉及' }
-const POINT_LABEL: Record<string, string> = {
-  pass: '通过',
-  fail: '不通过',
-  na: '不涉及',
-}
-const POINT_COLOR: Record<string, string> = { pass: 'green', fail: 'red', na: 'gray' }
-
-/** 明细清单：权限 1 项 + 6 个操作检测点（操作名有中文时优先展示中文） */
-const detailPoints = computed(() => {
-  const d = detail.value
-  if (!d)
-    return []
-  const points: Array<{ key: string, name: string, state: string, note: string }> = [
-    {
-      key: '__perm__',
-      name: '权限配置检查',
-      state: d.perm_state,
-      note: d.perm_state === 'fail'
-        ? '开了功能权限控制（ControlFunction=true）但未配置权限项（PermissionItems）'
-        : (d.perm_state === 'na' ? '元数据未开启权限控制开关（不涉及）' : '已配置权限项'),
-    },
-  ]
-  for (const p of d.detail || []) {
-    const state = p.state || (p.exists === false ? 'na' : (p.log_enable ? 'pass' : 'fail'))
-    points.push({
-      key: p.oper_key,
-      name: p.oper_name || p.oper_key,
-      state,
-      note: p.exists === false
-        ? '该表单没有此操作（不涉及）'
-        : (p.log_enable ? '已开启操作日志' : '未开启操作日志（logEnable != true）'),
-    })
-  }
-  return points
-})
-
-async function openScanDetail(record: Record<string, unknown>) {
-  detailVisible.value = true
-  detailLoading.value = true
-  detail.value = null
+function openScanDetail(record: Record<string, unknown>) {
   detailFormNumber.value = String(record.form_number || '')
-  try {
-    const res = await getAction<ScanDetail>(ApiSecFormTest.formDetail, {
-      form_number: detailFormNumber.value,
-      product_line: productLine.value || undefined,
-    })
-    detail.value = res || null
-  }
-  finally {
-    detailLoading.value = false
-  }
+  detailVisible.value = true
 }
-
-const detailColumns: TableColumnData[] = [
-  { title: '检测点', dataIndex: 'name', width: 160 },
-  { title: '状态', dataIndex: 'state', width: 90, slotName: 'state' },
-  { title: '说明', dataIndex: 'note' },
-]
 </script>
 
 <template>
@@ -220,39 +186,41 @@ const detailColumns: TableColumnData[] = [
         <EntityMetaTree
           ref="treeRef"
           :dimension="dimension"
-          :product-line="productLine"
+          :product-line="filters.product_line"
+          :extra-params="treeExtraParams"
           @select="handleTreeSelect"
         />
       </template>
 
       <template #filter>
-        <div class="filter-bar">
-          <div class="f-mid">
-            <a-select v-model="productLine" placeholder="产品线" @change="handleProductLineChange">
-              <a-option v-for="p in productLineOptions" :key="p.value" :value="p.value">
-                {{ p.label }}
-              </a-option>
-            </a-select>
-          </div>
-          <div class="f-wide">
-            <a-input
-              v-model="keyword"
-              placeholder="表单编码 / 名称"
-              allow-clear
-              @press-enter="handleSearch"
-              @clear="handleSearch"
-            />
-          </div>
-          <a-button type="primary" @click="handleSearch">
-            查询
-          </a-button>
-        </div>
+        <FormOverviewFilters
+          v-model="filters"
+          :product-line-options="productLineOptions"
+          :product-domain-options="productDomainOptions"
+          :business-area-options="businessAreaOptions"
+          :project-group-options="projectGroupOptions"
+          :cloud-options="cloudOptions"
+          :app-options="appOptions"
+          :form-options="formOptions"
+          :verdict-options="verdictOptions"
+          :loading="optionLoading"
+          @change="handleFilterChange"
+          @search="handleSearch"
+          @reset="handleReset"
+          @form-search="searchForms"
+        />
       </template>
 
       <template #toolbar>
         <div class="summary-bar">
           <span class="summary-item">
             数据源：{{ envName }} ｜ 表单 {{ (summary.forms || 0).toLocaleString('en-US') }}
+          </span>
+          <a-divider direction="vertical" />
+          <span class="summary-item">
+            结论：通过 <b class="ok">{{ (summary.verdict_pass_forms || 0).toLocaleString('en-US') }}</b>
+            ／ 不通过 <b class="bad">{{ (summary.verdict_fail_forms || 0).toLocaleString('en-US') }}</b>
+            ／ 未测 {{ (summary.verdict_untested_forms || 0).toLocaleString('en-US') }}
           </span>
           <a-divider direction="vertical" />
           <span class="summary-item">
@@ -286,33 +254,11 @@ const detailColumns: TableColumnData[] = [
       </template>
     </ListPage>
 
-    <a-drawer
+    <FormOverviewScanDrawer
       v-model:visible="detailVisible"
-      :width="620"
-      :title="`元数据扫描明细：${detailFormNumber}`"
-      unmount-on-close
-    >
-      <a-spin :loading="detailLoading" style="display: block">
-        <template v-if="detail">
-          <a-descriptions :column="2" size="small" bordered style="margin-bottom: 12px">
-            <a-descriptions-item label="表单名称">{{ detail.form_name || '--' }}</a-descriptions-item>
-            <a-descriptions-item label="应用">{{ detail.app_name || '--' }}</a-descriptions-item>
-            <a-descriptions-item label="不通过">{{ detail.fail_total }}</a-descriptions-item>
-            <a-descriptions-item label="不涉及">{{ detail.na_total }}</a-descriptions-item>
-            <a-descriptions-item label="检测点总数">{{ detail.check_total }}</a-descriptions-item>
-            <a-descriptions-item label="扫描时间">{{ detail.synced_at || '--' }}</a-descriptions-item>
-          </a-descriptions>
-          <a-table :data="detailPoints" :columns="detailColumns" :pagination="false" row-key="key" size="small">
-            <template #state="{ record }">
-              <a-tag :color="POINT_COLOR[record.state] || 'gray'" size="small">
-                {{ POINT_LABEL[record.state] || record.state }}
-              </a-tag>
-            </template>
-          </a-table>
-        </template>
-        <a-empty v-else-if="!detailLoading" description="该表单暂无元数据扫描记录（先执行一次包含静态扫描的测试任务）" />
-      </a-spin>
-    </a-drawer>
+      :form-number="detailFormNumber"
+      :product-line="filters.product_line"
+    />
   </div>
 </template>
 
@@ -327,26 +273,6 @@ const detailColumns: TableColumnData[] = [
 .form-overview > :deep(.list-page) {
   flex: 1 1 auto;
   min-height: 0;
-}
-
-.filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-.f-wide {
-  width: 260px;
-}
-
-.f-mid {
-  width: 150px;
-}
-
-.filter-bar > div :deep(.arco-select),
-.filter-bar > div :deep(.arco-input-wrapper) {
-  width: 100%;
 }
 
 .aside-title-row {

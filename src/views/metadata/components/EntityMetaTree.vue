@@ -61,11 +61,15 @@ const props = withDefaults(defineProps<{
   /** 已同步的测试环境；缺省由后端挑「已有数据的环境」 */
   envId?: string
   productLine?: string
-}>(), { envId: '', productLine: '' })
+  /** 页面筛选条件（云/应用/表单/三维度/关键字），树跟随查询收敛 */
+  extraParams?: Record<string, string | boolean | undefined>
+}>(), { envId: '', productLine: '', extraParams: () => ({}) })
 
 const emit = defineEmits<{
   (e: 'select', scope: TreeScope): void
 }>()
+
+const extraKey = computed(() => JSON.stringify(props.extraParams || {}))
 
 /** 「未分类」哨兵：值必须与后端 `service::metadata::api_inventory::UNCLASSIFIED_FILTER` 一致 */
 const UNCLASSIFIED_FILTER = '__unclassified__'
@@ -173,14 +177,21 @@ function handleSelect(keys: unknown) {
   emit('select', scopeOf(selectedKeys.value[0] || 'all'))
 }
 
+let fetchSeq = 0
+
 async function fetchTree() {
+  const ticket = ++fetchSeq
   loading.value = true
   try {
     const res = await getAction<TreeResp>(ApiMetadataEntityMeta.tree, {
       dimension: props.dimension,
       env_id: props.envId || undefined,
       product_line: props.productLine || undefined,
+      ...props.extraParams,
     })
+    if (ticket !== fetchSeq) {
+      return
+    }
     if (res) {
       envName.value = res.env?.name || ''
       totalEntities.value = res.total || 0
@@ -189,10 +200,12 @@ async function fetchTree() {
     }
   }
   finally {
-    loading.value = false
-    // 无条件 emit：树拉失败时页面也要把列表拉一次（否则右表永远空白）
-    selectedKeys.value = ['all']
-    emit('select', scopeOf('all'))
+    if (ticket === fetchSeq) {
+      loading.value = false
+      // 无条件 emit：树拉失败时页面也要把列表拉一次（否则右表永远空白）
+      selectedKeys.value = ['all']
+      emit('select', scopeOf('all'))
+    }
   }
 }
 
@@ -200,7 +213,7 @@ async function fetchTree() {
 defineExpose({ reload: fetchTree, envName, totalEntities })
 
 watch(
-  () => [props.dimension, props.envId, props.productLine],
+  () => [props.dimension, props.envId, props.productLine, extraKey.value],
   () => {
     selectedKeys.value = ['all']
     void fetchTree()

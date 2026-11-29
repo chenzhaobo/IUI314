@@ -1,18 +1,14 @@
 <script setup lang="ts">
 /**
- * 自动化回归入口（撤组降为隐藏页后，结果页保留直达链接）：扫描任务 / 回归套件。
+ * 自动化回归入口（整组隐藏后的唯一入口）：套件与扫描任务已合并为同页 Tab。
  */
-import { toSuite, toTask } from '../composables/secNavigation'
+import { toSuite } from '../composables/secNavigation'
 </script>
 
 <template>
   <div class="scan-entry">
-    <router-link class="scan-entry-link" :to="toTask()">
-      扫描任务
-    </router-link>
-    <a-divider direction="vertical" />
     <router-link class="scan-entry-link" :to="toSuite()">
-      回归套件
+      自动化回归
     </router-link>
   </div>
 </template>

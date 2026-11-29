@@ -34,8 +34,8 @@ test('toRunResults 带 run_id；空 id 只打开列表', () => {
 })
 
 test('toTask / toTaskRuns / toSuite 使用对应路由名', () => {
-  assert.deepEqual(toTask('task-1'), { name: 'scan-task-list', query: { task_id: 'task-1' } })
-  assert.deepEqual(toTask(undefined), { name: 'scan-task-list', query: {} })
+  assert.deepEqual(toTask('task-1'), { name: 'regression-suites', query: { tab: 'tasks', task_id: 'task-1' } })
+  assert.deepEqual(toTask(undefined), { name: 'regression-suites', query: { tab: 'tasks' } })
   assert.deepEqual(toTaskRuns('task-1'), { name: 'scan-runs', query: { task_id: 'task-1' } })
   assert.deepEqual(toSuite('SUITE_A'), { name: 'regression-suites', query: { suite_code: 'SUITE_A' } })
   assert.deepEqual(toSuite(''), { name: 'regression-suites', query: {} })

@@ -12,7 +12,8 @@ import type { LocationQueryRaw, RouteLocationRaw } from 'vue-router'
 
 const ROUTES = {
   runs: 'scan-runs',
-  tasks: 'scan-task-list',
+  /** 自动化回归页：套件为主视图，扫描任务是同页 tab */
+  tasks: 'regression-suites',
   suites: 'regression-suites',
   dashboard: 'release-dashboard',
   coverage: 'release-coverage',
@@ -64,12 +65,12 @@ export function toSuiteRuns(suiteId?: string | null, suiteName?: string | null):
   }
 }
 
-/** 扫描任务页：定位 / 过滤某个任务 */
+/** 自动化回归页：定位 / 过滤某个扫描任务 */
 export function toTask(taskId?: string | null): RouteLocationRaw {
-  return { name: ROUTES.tasks, query: compactQuery({ task_id: taskId }) }
+  return { name: ROUTES.tasks, query: compactQuery({ tab: 'tasks', task_id: taskId }) }
 }
 
-/** 回归套件页：按套件编码过滤 */
+/** 自动化回归页：按套件编码过滤（默认落在套件 tab） */
 export function toSuite(suiteCode?: string | null): RouteLocationRaw {
   return { name: ROUTES.suites, query: compactQuery({ suite_code: suiteCode }) }
 }

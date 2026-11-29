@@ -22,4 +22,5 @@ export enum ApiMetadataInventory {
 export enum ApiMetadataEntityMeta {
   tree = '/metadata/entity-meta/tree',
   list = '/metadata/entity-meta/list',
+  options = '/metadata/entity-meta/options',
 }
