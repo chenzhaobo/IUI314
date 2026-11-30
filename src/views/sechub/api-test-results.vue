@@ -227,6 +227,22 @@ function handleTreeSelect(next: typeof scope.value) {
   reloadCurrent()
 }
 
+function handleCaseTreeSelect(next: { caseId: string, apiPath: string, label: string, appNumber: string }) {
+  scope.value = {
+    kind: 'case',
+    code: next.caseId,
+    label: next.label,
+    appNumber: next.appNumber,
+    apiPath: next.apiPath,
+    caseId: next.caseId,
+  }
+  rows.value = []
+  historyRows.value = []
+  historyCase.value = null
+  pageNum.value = 1
+  void loadHistory()
+}
+
 function handleSearch() {
   pageNum.value = 1
   reloadCurrent()
@@ -322,6 +338,7 @@ onMounted(() => {
           :extra-params="treeExtraParams"
           show-api-uri
           @select="handleTreeSelect"
+          @select-case="handleCaseTreeSelect"
         />
       </template>
 

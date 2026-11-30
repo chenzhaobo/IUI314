@@ -18,17 +18,23 @@ import { getAction } from '@/hooks'
 /** 选中节点的规范化描述 */
 interface TreeScope {
   dimension: string
-  kind: 'all' | 'group' | 'app' | 'api' | 'case'
+  kind: 'all' | 'group' | 'app' | 'api'
   /** 维度值 / 应用编码 / 调用路径（按 kind 取义） */
   code: string
   /** 展示名（面包屑/提示用） */
   label: string
   /** API 叶子所属应用编码（kind=api/case 时有值） */
   appNumber: string
-  /** 用例叶子：所属 API 调用路径（kind=case 时有值） */
-  apiPath?: string
-  /** 用例叶子：用例主数据 id（kind=case 时有值） */
-  caseId?: string
+}
+
+/** 用例叶子选中（仅测试结果树会下发 cases） */
+interface CaseTreeScope {
+  dimension: string
+  kind: 'case'
+  caseId: string
+  apiPath: string
+  appNumber: string
+  label: string
 }
 
 const props = withDefaults(defineProps<{
@@ -59,6 +65,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   (e: 'select', scope: TreeScope): void
+  (e: 'selectCase', scope: CaseTreeScope): void
 }>()
 
 /** 「未分类」哨兵：库里没有归属（如应用没绑定项目组）的接口归到这一组。
@@ -175,19 +182,6 @@ function findCaseNode(caseId: string) {
 
 function scopeOf(key: string): TreeScope {
   const dimension = props.dimension
-  if (key.startsWith('c:')) {
-    const caseId = key.slice(2)
-    const hit = findCaseNode(caseId)
-    return {
-      dimension,
-      kind: 'case',
-      code: caseId,
-      label: hit?.item?.title || hit?.item?.case_code || caseId,
-      appNumber: hit?.app?.app_number || '',
-      apiPath: hit?.api?.code || '',
-      caseId,
-    }
-  }
   if (key.startsWith('p:')) {
     const code = key.slice(2)
     const hit = findApiNode(code)
@@ -209,7 +203,21 @@ function scopeOf(key: string): TreeScope {
 function handleSelect(keys: any) {
   const list = Array.isArray(keys) ? keys : [keys]
   selectedKeys.value = list.length ? list : ['all']
-  emit('select', scopeOf(selectedKeys.value[0] || 'all'))
+  const key = String(selectedKeys.value[0] || 'all')
+  if (key.startsWith('c:')) {
+    const caseId = key.slice(2)
+    const hit = findCaseNode(caseId)
+    emit('selectCase', {
+      dimension: props.dimension,
+      kind: 'case',
+      caseId,
+      apiPath: hit?.api?.code || '',
+      appNumber: hit?.app?.app_number || '',
+      label: hit?.item?.title || hit?.item?.case_code || caseId,
+    })
+    return
+  }
+  emit('select', scopeOf(key))
 }
 
 async function fetchTree() {
