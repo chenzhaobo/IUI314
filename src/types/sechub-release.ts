@@ -883,6 +883,8 @@ export interface ReleaseIssueInputs {
   config_waived: number
   config_new: number
   config_fixed: number
+  /** 静态扫描高危已确认、但还没有动态用例验证 */
+  unverified_high_static: number
 }
 
 /** 目标线比较项（metrics::TargetCheck） */

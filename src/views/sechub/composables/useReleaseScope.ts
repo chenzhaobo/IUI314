@@ -248,10 +248,11 @@ export function useReleaseScope() {
     }
     roundLoading.value = true
     try {
-      const result = await fetchExecutionRounds({ env_id: envId, iteration_id: iterationId.value, page_size: 50 })
+      const result = await fetchExecutionRounds({ env_id: envId, iteration_id: iterationId.value, page_size: 50, include_iteration: true })
       rounds.value = result?.list ?? []
+      // 默认不指定轮次：后端取各迭代任务最新轮并集；用户可显式选择某一轮
       if (!rounds.value.some(row => row.round_id === roundId.value))
-        roundId.value = rounds.value[0]?.round_id || ''
+        roundId.value = ''
     }
     finally {
       roundLoading.value = false

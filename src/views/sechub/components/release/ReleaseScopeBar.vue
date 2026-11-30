@@ -138,7 +138,8 @@ function onToggleMine(value: string | number | boolean) {
         :loading="roundLoading"
         :model-value="roundId"
         :options="roundSelectOptions"
-        placeholder="执行轮次"
+        allow-clear
+        placeholder="执行轮次（默认各任务最新轮）"
         style="width: 280px"
         @change="emit('roundChange', toText($event))"
       />

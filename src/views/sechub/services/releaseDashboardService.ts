@@ -28,7 +28,7 @@ import { ApiSecRelease, ApiSecScan, resolveStaticScanApi } from '@/api/sechubApi
 import { getAction, postAction } from '@/hooks'
 
 /** 迭代回归执行轮次；Agent 试跑/生成 run 不返回 */
-export function fetchExecutionRounds(query: { env_id?: string, iteration_id?: string, page_num?: number, page_size?: number }): Promise<ExecutionRoundResponse | null> {
+export function fetchExecutionRounds(query: { env_id?: string, iteration_id?: string, page_num?: number, page_size?: number, include_iteration?: boolean }): Promise<ExecutionRoundResponse | null> {
   return getAction<ExecutionRoundResponse>(ApiSecScan.executionRounds, query)
 }
 

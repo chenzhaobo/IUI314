@@ -15,6 +15,7 @@ const defectCells = computed(() => [
   { label: '新增缺陷', value: props.issues.new_defects },
   { label: '遗留缺陷', value: props.issues.legacy_defects },
   { label: '未处理高危缺陷', value: props.issues.open_high_defects },
+  { label: '静态高危未验证', value: props.issues.unverified_high_static },
 ])
 
 const configCells = computed(() => [
