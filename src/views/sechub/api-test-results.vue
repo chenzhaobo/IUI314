@@ -23,6 +23,7 @@ import { useRoute } from 'vue-router'
 import ListPage from '@/components/common/ListPage.vue'
 import { formatTime } from '@/hooks'
 import ApiInventoryTree from '@/views/metadata/components/ApiInventoryTree.vue'
+import { TEST_TYPE_LABELS } from './components/apiTestShared'
 import ResultEvidenceDrawer from './components/ResultEvidenceDrawer.vue'
 import { fetchApiCases, fetchCaseHistory } from './services/testResultsService'
 
@@ -39,11 +40,6 @@ const DIMENSION_OPTIONS = [
 /** 「未分类」哨兵：与后端 UNCLASSIFIED_FILTER 一致 */
 const UNCLASSIFIED_FILTER = '__unclassified__'
 
-const TEST_TYPE_LABELS: Record<string, string> = {
-  openapi_perm: '越权',
-  openapi_inject: '注入',
-  script: '脚本',
-}
 const VERDICT_META: Record<string, { label: string, color: string }> = {
   PASS: { label: 'PASS', color: 'green' },
   FAIL: { label: 'FAIL', color: 'red' },
