@@ -336,6 +336,7 @@ onMounted(() => {
           depth="api"
           endpoint="/sechub/test-results/tree"
           :extra-params="treeExtraParams"
+          root-label="全部用例"
           show-api-uri
           @select="handleTreeSelect"
           @select-case="handleCaseTreeSelect"
