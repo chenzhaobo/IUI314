@@ -611,6 +611,9 @@ export enum ApiSecFormTest {
 export enum ApiSecTestResults {
   apis = '/sechub/test-results/apis',
   apiDetail = '/sechub/test-results/apis/detail',
+  apiCases = '/sechub/test-results/apis/cases',
+  caseHistory = '/sechub/test-results/cases/history',
+  tree = '/sechub/test-results/tree',
   forms = '/sechub/test-results/forms',
   formsTree = '/sechub/test-results/forms/tree',
   formDetail = '/sechub/test-results/forms/detail',

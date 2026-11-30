@@ -270,3 +270,97 @@ export interface CustomApiScanTaskDetail {
   items: CustomApiScanItem[]
   repository_name: string | null
 }
+
+/** V2：API 下当前用例版本的最新结果 */
+export interface ApiCaseResultRow {
+  case_id: string
+  case_version_id: string
+  case_code: string | null
+  title: string | null
+  api_path: string
+  http_method: string
+  test_type: string
+  test_role: string
+  needs_revalidation: boolean
+  latest_verdict: string | null
+  latest_raw_verdict: string | null
+  latest_review_verdict: string | null
+  latest_source: string | null
+  latest_tested_at: string | null
+  latest_run_id: string | null
+  latest_result_id: string | null
+  latest_run_name: string | null
+}
+
+export interface ApiCasesResponse {
+  api: { api_path: string, http_method?: string | null, env_id?: string | null } | null
+  cases: ApiCaseResultRow[]
+  total: number
+}
+
+export interface CaseHistoryResult {
+  result_id: string
+  run_id: string
+  run_name: string | null
+  verdict: string
+  raw_verdict: string
+  review_verdict: string | null
+  review_comment: string | null
+  http_status: number | null
+  tested_at: string | null
+  source: string | null
+}
+
+export interface CaseHistoryResponse {
+  case: {
+    case_id: string
+    case_code: string | null
+    title: string | null
+    api_path: string
+    http_method: string
+    test_type: string
+    test_role: string
+    needs_revalidation: boolean
+  } | null
+  results: CaseHistoryResult[]
+  total: number
+}
+
+/** 测试结果左树：API 叶子下的用例节点 */
+export interface ResultsTreeCase {
+  id: string
+  case_code: string | null
+  title: string | null
+  test_type: string
+  needs_revalidation: boolean
+  executed: boolean
+  verdict: string | null
+}
+
+export interface ResultsTreeApi {
+  code: string
+  name: string
+  api_count: number
+  cases?: ResultsTreeCase[]
+}
+
+export interface ResultsTreeApp {
+  app_number: string
+  app_name: string
+  api_count: number
+  apis?: ResultsTreeApi[]
+}
+
+export interface ResultsTreeGroup {
+  code: string
+  name: string
+  api_count: number
+  apps: ResultsTreeApp[]
+}
+
+export interface ResultsTreeResponse {
+  dimension: string
+  total: number
+  groups: ResultsTreeGroup[]
+  unclassified: ResultsTreeApp[]
+}

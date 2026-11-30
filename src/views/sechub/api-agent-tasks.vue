@@ -18,6 +18,7 @@ import ApiAgentDailyDrawer from './components/ApiAgentDailyDrawer.vue'
 import ApiAgentDispatchModal from './components/ApiAgentDispatchModal.vue'
 import ApiAgentRunDetailModal from './components/ApiAgentRunDetailModal.vue'
 import { gateMeta, modeMeta, nextActionLabel, stageLabel, statusMeta } from './components/apiAgentShared'
+import { toTaskRuns } from './composables/secNavigation'
 
 // eslint-disable-next-line vue/component-definition-name-casing
 defineOptions({ name: 'api-agent-tasks' })
@@ -455,6 +456,9 @@ onUnmounted(() => {
                   </a-link>
                   <a-link v-if="record.trial_total > 0 && record.result_review_status !== 'running'" @click="resultReviewRun(record)">
                     结果复核
+                  </a-link>
+                  <a-link v-if="record.task_id" @click="router.push(toTaskRuns(record.task_id))">
+                    执行批次
                   </a-link>
                   <a-link @click="regression(record)">
                     回归

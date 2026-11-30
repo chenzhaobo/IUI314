@@ -109,7 +109,7 @@ const SORTABLE = { sortDirections: ['ascend', 'descend'] as ('ascend' | 'descend
     :data="rows"
     :loading="loading"
     :pagination="pagination"
-    :scroll="{ x: mode === 'overview' ? 2124 : 1808, y: tableHeight }"
+    :scroll="{ x: mode === 'overview' ? 2444 : 1808, y: tableHeight }"
     row-key="id"
     :row-selection="rowSelection"
     :selected-keys="selectedKeys"
@@ -227,8 +227,31 @@ const SORTABLE = { sortDirections: ['ascend', 'descend'] as ('ascend' | 'descend
           <ColumnFilterPanel v-model="columnFilters.source_updated_at" @change="onFilterChanged" />
         </template>
       </a-table-column>
-      <!-- 概览模式（API测试 → API概览）追加的 4 列 -->
+      <!-- 概览模式（API测试 → API概览）追加的列 -->
       <template v-if="mode === 'overview'">
+        <a-table-column title="用例资产" :width="140">
+          <template #cell="{ record }">
+            <a-space>
+              <span>{{ record.asset_case_count ?? 0 }}</span>
+              <a-tag v-if="record.needs_revalidation" color="orangered" size="small">
+                需重验
+              </a-tag>
+            </a-space>
+          </template>
+        </a-table-column>
+        <a-table-column title="生成参考" :width="150">
+          <template #cell="{ record }">
+            <a-tooltip v-if="record.generated_by_task_id" :content="`生成任务：${record.generated_by_task_id}`" mini>
+              <span>Agent 任务</span>
+            </a-tooltip>
+            <span v-else>--</span>
+          </template>
+        </a-table-column>
+        <a-table-column title="资产更新时间" :width="156">
+          <template #cell="{ record }">
+            {{ formatTime(record.asset_updated_at) }}
+          </template>
+        </a-table-column>
         <a-table-column title="最近用例数" :width="100">
           <template #cell="{ record }">
             {{ record.case_count ?? 0 }}

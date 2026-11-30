@@ -6,15 +6,19 @@
  */
 import type { SecRegressionSuiteEnv, SecRegressionSuiteRun } from '@/api/sechubApis'
 import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 
 import { ApiSecRegressionSuite, resolveStaticScanApi } from '@/api/sechubApis'
 import { formatTime, getAction } from '@/hooks'
+import { toRunResults } from '../composables/secNavigation'
 
 const props = defineProps<{
   suiteId: string
   envs: SecRegressionSuiteEnv[]
   refreshKey: number
 }>()
+
+const router = useRouter()
 
 const RUN_STATUS: Record<string, { label: string, color: string }> = {
   pending: { label: '待执行', color: 'gray' },
@@ -135,6 +139,13 @@ watch(() => [props.suiteId, props.refreshKey] as const, () => {
         <a-table-column title="开始时间" data-index="started_at" :width="160">
           <template #cell="{ record }">
             {{ formatTime(record.started_at) }}
+          </template>
+        </a-table-column>
+        <a-table-column title="操作" :width="90" fixed="right">
+          <template #cell="{ record }">
+            <a-link @click="router.push(toRunResults(record.id))">
+              批次证据
+            </a-link>
           </template>
         </a-table-column>
       </template>

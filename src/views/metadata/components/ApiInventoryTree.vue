@@ -18,13 +18,17 @@ import { getAction } from '@/hooks'
 /** 选中节点的规范化描述 */
 interface TreeScope {
   dimension: string
-  kind: 'all' | 'group' | 'app' | 'api'
+  kind: 'all' | 'group' | 'app' | 'api' | 'case'
   /** 维度值 / 应用编码 / 调用路径（按 kind 取义） */
   code: string
   /** 展示名（面包屑/提示用） */
   label: string
-  /** API 叶子所属应用编码（kind=api 时有值） */
+  /** API 叶子所属应用编码（kind=api/case 时有值） */
   appNumber: string
+  /** 用例叶子：所属 API 调用路径（kind=case 时有值） */
+  apiPath?: string
+  /** 用例叶子：用例主数据 id（kind=case 时有值） */
+  caseId?: string
 }
 
 const props = withDefaults(defineProps<{
@@ -49,7 +53,9 @@ const props = withDefaults(defineProps<{
   emptyText?: string
   /** 根节点标题（默认「全部接口」）；任务内树传「任务内接口」以区分全局口径 */
   rootLabel?: string
-}>(), { depth: 'app', source: '', envId: '', productLine: '', productDomain: '', businessArea: '', endpoint: '', extraParams: () => ({}), idle: false, emptyText: '暂无数据', rootLabel: '全部接口' })
+  /** API 叶子标题附带调用路径（测试结果页要求「名称 + URI」） */
+  showApiUri?: boolean
+}>(), { depth: 'app', source: '', envId: '', productLine: '', productDomain: '', businessArea: '', endpoint: '', extraParams: () => ({}), idle: false, emptyText: '暂无数据', rootLabel: '全部接口', showApiUri: false })
 
 const emit = defineEmits<{
   (e: 'select', scope: TreeScope): void
@@ -87,12 +93,31 @@ function buildAppNode(a: any, prefix: string) {
   }
   const leaves = apiLeavesOf(a)
   if (leaves.length) {
-    node.children = leaves.map((api: any) => ({
-      key: `p:${api.code}`,
-      title: `${api.name || api.code}（${api.api_count || 0}）`,
-      isLeaf: true,
-      appNumber: a.app_number || '',
-    }))
+    node.children = leaves.map((api: any) => {
+      const label = props.showApiUri && api.name && api.name !== api.code
+        ? `${api.name} ${api.code}`
+        : (api.name || api.code)
+      const apiNode: any = {
+        key: `p:${api.code}`,
+        title: `${label}（${api.api_count || 0}）`,
+        appNumber: a.app_number || '',
+      }
+      const cases = Array.isArray(api.cases) ? api.cases : []
+      if (cases.length) {
+        apiNode.children = cases.map((item: any) => ({
+          key: `c:${item.id}`,
+          title: `${item.case_code || item.title || item.id}${item.needs_revalidation ? ' [需重验]' : ''}`,
+          isLeaf: true,
+          appNumber: a.app_number || '',
+          apiPath: api.code,
+          caseId: item.id,
+        }))
+      }
+      else {
+        apiNode.isLeaf = true
+      }
+      return apiNode
+    })
   }
   else {
     node.isLeaf = true
@@ -135,8 +160,34 @@ function findApiNode(callPath: string) {
   return null
 }
 
+function findCaseNode(caseId: string) {
+  for (const g of [...groups.value, ...unclassified.value]) {
+    for (const a of g.apps || []) {
+      for (const api of apiLeavesOf(a)) {
+        const hit = (Array.isArray(api.cases) ? api.cases : []).find((item: any) => item.id === caseId)
+        if (hit)
+          return { item: hit, api, app: a, group: g }
+      }
+    }
+  }
+  return null
+}
+
 function scopeOf(key: string): TreeScope {
   const dimension = props.dimension
+  if (key.startsWith('c:')) {
+    const caseId = key.slice(2)
+    const hit = findCaseNode(caseId)
+    return {
+      dimension,
+      kind: 'case',
+      code: caseId,
+      label: hit?.item?.title || hit?.item?.case_code || caseId,
+      appNumber: hit?.app?.app_number || '',
+      apiPath: hit?.api?.code || '',
+      caseId,
+    }
+  }
   if (key.startsWith('p:')) {
     const code = key.slice(2)
     const hit = findApiNode(code)
