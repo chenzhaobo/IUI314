@@ -24,13 +24,13 @@ import { useDefectVerifyScript } from './useDefectVerifyScript'
 import { useReleaseScope } from './useReleaseScope'
 
 /** 表格上方的明细筛选（范围由 ReleaseScopeBar 提供） */
-type DefectTableFilters = Pick<DefectFilters, 'status' | 'source' | 'keyword'>
+type DefectTableFilters = Pick<DefectFilters, 'status' | 'source' | 'domain' | 'keyword'>
 
 export function useDefectDrafts() {
   const scope = useReleaseScope()
   const loading = ref(false)
   const exporting = ref(false)
-  const filters = reactive<DefectTableFilters>({ status: '', source: '', keyword: '' })
+  const filters = reactive<DefectTableFilters>({ status: '', source: '', domain: '', keyword: '' })
   const pageNum = ref(1)
   const pageSize = ref(20)
   const data = ref<DefectListResponse | null>(null)
@@ -124,6 +124,7 @@ export function useDefectDrafts() {
   function handleReset() {
     filters.status = ''
     filters.source = ''
+    filters.domain = ''
     filters.keyword = ''
     handleSearch()
   }

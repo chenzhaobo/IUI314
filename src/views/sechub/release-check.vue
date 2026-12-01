@@ -14,10 +14,8 @@ import CheckPlanPanel from './components/release/check/CheckPlanPanel.vue'
 import CheckRunsTable from './components/release/check/CheckRunsTable.vue'
 import CheckSnapshotPanel from './components/release/check/CheckSnapshotPanel.vue'
 import CheckSuitePanel from './components/release/check/CheckSuitePanel.vue'
-import ReleaseCheckMatrix from './components/release/check/ReleaseCheckMatrix.vue'
 import ReleaseScopeBar from './components/release/ReleaseScopeBar.vue'
 import { confirmLines } from './composables/releaseCheckPlanRules'
-import { conclusionMeta } from './composables/releaseDashboardRules'
 import { toRunResults } from './composables/secNavigation'
 import { useReleaseCheck } from './composables/useReleaseCheck'
 
@@ -26,12 +24,11 @@ import { useReleaseCheck } from './composables/useReleaseCheck'
 defineOptions({ name: 'release-check' })
 
 const router = useRouter()
-const activeTab = ref('matrix')
+const activeTab = ref('plan')
 const {
   loading,
   scopeLoading,
   checking,
-  generating,
   checkPlan,
   planLoading,
   suite,
@@ -54,14 +51,9 @@ const {
   effectiveDomains,
   summaryText,
   handleScopeChange,
-  selectGroup,
-  matrixLoading,
-  matrixGroups,
-  matrixIterationId,
   refresh,
   triggerCheck,
   triggerReview,
-  generateReport,
 } = useReleaseCheck()
 
 async function handleTrigger() {
@@ -113,13 +105,6 @@ async function handleReview(run: ReleaseSuiteRun) {
   Message.info(result.message || '没有待复核的 FAIL / REVIEW 结果')
 }
 
-async function handleGenerate() {
-  const result = await generateReport()
-  if (!result)
-    return
-  Message.success(`已生成发版报告（结论：${conclusionMeta(result.conclusion).label}）`)
-}
-
 /** 「查看结果」直接打开该运行的结果抽屉（执行记录页读 run_id） */
 function openScanRuns(run: ReleaseSuiteRun) {
   router.push(toRunResults(run.id))
@@ -161,16 +146,6 @@ function openScanRuns(run: ReleaseSuiteRun) {
 
     <a-card :bordered="false">
       <a-tabs v-model:active-key="activeTab">
-        <a-tab-pane key="matrix" title="检查矩阵">
-          <ReleaseCheckMatrix
-            :groups="matrixGroups"
-            :iteration-id="matrixIterationId"
-            :loading="matrixLoading"
-            :product-line="productLine"
-            @retry="refresh"
-            @select-group="selectGroup"
-          />
-        </a-tab-pane>
         <a-tab-pane key="plan" title="检查计划">
           <CheckPlanPanel
             :checking="checking"
@@ -200,11 +175,7 @@ function openScanRuns(run: ReleaseSuiteRun) {
               />
             </a-collapse-item>
             <a-collapse-item key="snapshot" header="最近快照">
-              <CheckSnapshotPanel
-                :generating="generating"
-                :snapshot="latestSnapshot"
-                @generate="handleGenerate"
-              />
+              <CheckSnapshotPanel :snapshot="latestSnapshot" />
             </a-collapse-item>
           </a-collapse>
         </a-tab-pane>

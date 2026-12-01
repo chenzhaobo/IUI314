@@ -6,23 +6,29 @@
  * 按结果维度筛选与分页。数据：GET /sechub/form-test/results。
  */
 import type { TableColumnData } from '@arco-design/web-vue'
-import type { FormFlowQuery } from '../composables/useFormTestResults'
 import { computed, ref, watch } from 'vue'
 
 import { ApiSecFormTest } from '@/api/sechubApis'
 import { useGet, withTableDefaults } from '@/hooks'
-import { CASE_TYPE_OPTIONS } from '../composables/testResultsRules'
+
+export interface FormFlowQuery {
+  form_number: string
+  test_item: string
+  verdict: string
+  keyword: string
+  run_id?: string
+}
 
 interface FormFlowRow {
   id: string
   form_number: string
-  entity_name: string | null
-  case_type: string | null
-  test_type: string | null
+  form_name: string | null
+  test_item: string
+  test_role: string
   verdict: string
   detail: string | null
-  http_status_code: number | null
-  response_time_ms: number | null
+  http_status: number | null
+  elapsed_ms: number | null
   run_name: string | null
   tested_at: string | null
 }
@@ -53,8 +59,9 @@ const { isFetching: loading, data: rawData, execute: fetchList } = useGet<FormFl
   computed(() => ({
     page_num: pageNum.value,
     page_size: pageSize.value,
+    run_id: props.query.run_id || undefined,
     form_number: props.query.form_number || undefined,
-    case_type: props.query.case_type || undefined,
+    test_item: props.query.test_item || undefined,
     verdict: props.query.verdict || undefined,
     keyword: props.query.keyword || undefined,
   })),
@@ -96,15 +103,21 @@ function formatTimeText(val: unknown): string {
   return Number.isNaN(d.getTime()) ? String(val) : d.toLocaleString('zh-CN', { hour12: false })
 }
 
+const ITEM_LABEL: Record<string, string> = {
+  f1_perm: 'F1 权限',
+  f2_inject: 'F2 注入',
+  f4_url: 'F4 URL直达',
+}
+
 const columns: TableColumnData[] = withTableDefaults([
   { title: '表单', dataIndex: 'form_number', width: 180, ellipsis: true, tooltip: true },
-  { title: '表单名称', dataIndex: 'entity_name', width: 160, ellipsis: true, tooltip: true },
-  { title: '用例类型', dataIndex: 'case_type', width: 130, slotName: 'case_type' },
-  { title: '测试类型', dataIndex: 'test_type', width: 110 },
+  { title: '表单名称', dataIndex: 'form_name', width: 160, ellipsis: true, tooltip: true },
+  { title: '测试项', dataIndex: 'test_item', width: 130, slotName: 'test_item' },
+  { title: '角色', dataIndex: 'test_role', width: 90 },
   { title: '判定', dataIndex: 'verdict', width: 90, slotName: 'verdict' },
   { title: '判定说明', dataIndex: 'detail', ellipsis: true, tooltip: true },
-  { title: 'HTTP', dataIndex: 'http_status_code', width: 70 },
-  { title: '耗时(ms)', dataIndex: 'response_time_ms', width: 90 },
+  { title: 'HTTP', dataIndex: 'http_status', width: 70 },
+  { title: '耗时(ms)', dataIndex: 'elapsed_ms', width: 90 },
   { title: '运行', dataIndex: 'run_name', width: 220, ellipsis: true, tooltip: true },
   { title: '执行时间', dataIndex: 'tested_at', width: 170, slotName: 'tested_at' },
 ])
@@ -122,9 +135,9 @@ const columns: TableColumnData[] = withTableDefaults([
     @page-change="handlePageChange"
     @page-size-change="handlePageSizeChange"
   >
-    <template #case_type="{ record }">
-      <a-tag v-if="record.case_type" size="small">
-        {{ CASE_TYPE_OPTIONS.find(t => t.value === record.case_type)?.label || record.case_type }}
+    <template #test_item="{ record }">
+      <a-tag v-if="record.test_item" size="small">
+        {{ ITEM_LABEL[record.test_item] || record.test_item }}
       </a-tag>
     </template>
     <template #verdict="{ record }">

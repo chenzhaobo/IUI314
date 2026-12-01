@@ -364,3 +364,118 @@ export interface ResultsTreeResponse {
   groups: ResultsTreeGroup[]
   unclassified: ResultsTreeApp[]
 }
+
+
+/** 表单测试项（F1/F2/F4；F3 走配置检查） */
+export type FormTestItemKey = 'f1_perm' | 'f2_inject' | 'f4_url'
+
+export interface FormTestItemResult {
+  verdict: string
+  tested_at: string | null
+  detail?: string | null
+  run_id?: string | null
+  result_id?: string | null
+}
+
+export interface FormTestF3Result {
+  verdict: string
+  tested_at: string | null
+  open: number
+  total: number
+}
+
+export interface FormOverviewItemRow {
+  env_id?: string
+  env_name?: string
+  product_line?: string
+  form_number: string
+  entity_name: string
+  app_number: string
+  app_name: string
+  cloud_number: string
+  cloud_name: string
+  product_domain: string
+  business_area: string
+  project_group_code: string
+  project_group_name: string
+  items: {
+    f1_perm: FormTestItemResult
+    f2_inject: FormTestItemResult
+    f4_url: FormTestItemResult
+    f3_meta: FormTestF3Result
+  }
+  verdict: 'pass' | 'fail' | 'untested'
+}
+
+export interface FormOverviewResponse {
+  env: { id: string, name: string } | null
+  product_line: string
+  total: number
+  page_num: number
+  page_size: number
+  summary: { total: number, pass: number, fail: number, untested: number }
+  list: FormOverviewItemRow[]
+}
+
+export interface FormRunResultRow {
+  id: string
+  run_id: string
+  run_name: string | null
+  env_id: string
+  form_number: string
+  form_name: string | null
+  app_number: string | null
+  app_name: string | null
+  project_group_code: string | null
+  project_group_name: string | null
+  business_area: string | null
+  product_domain: string | null
+  test_item: FormTestItemKey
+  test_role: string
+  verdict: string
+  detail: string | null
+  http_status: number | null
+  elapsed_ms: number | null
+  tested_at: string
+  review_verdict: string | null
+}
+
+export interface FormRunResultResponse {
+  total: number
+  total_pages: number
+  page_num: number
+  list: FormRunResultRow[]
+}
+
+export interface FormRunStatus {
+  id: string
+  name: string
+  env_id: string
+  sec_env_id: string
+  status: string
+  total_cases: number
+  pass_cnt: number
+  fail_cnt: number
+  review_cnt: number
+  block_cnt: number
+  error_cnt: number
+  started_at: string | null
+  finished_at: string | null
+  result_count: number
+}
+
+export interface FormRunResultDetail {
+  id: string
+  run_id: string
+  run_name: string | null
+  form_number: string
+  form_name: string | null
+  test_item: FormTestItemKey
+  test_role: string
+  verdict: string
+  detail: string | null
+  http_status: number | null
+  elapsed_ms: number | null
+  tested_at: string
+  evidence: unknown
+}

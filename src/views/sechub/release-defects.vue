@@ -17,6 +17,7 @@ import ReleaseScopeBar from './components/release/ReleaseScopeBar.vue'
 import ReleaseScopeTree from './components/release/ReleaseScopeTree.vue'
 import { copyDefectText } from './composables/defectClipboard'
 import {
+  DEFECT_DOMAIN_OPTIONS,
   DEFECT_SOURCE_OPTIONS,
   DEFECT_STATUS_OPTIONS,
   defectContentText,
@@ -190,11 +191,19 @@ onMounted(() => {
               @change="handleSearch"
             />
             <a-select
+              v-model="filters.domain"
+              :options="DEFECT_DOMAIN_OPTIONS"
+              allow-clear
+              placeholder="域"
+              style="width: 110px"
+              @change="handleSearch"
+            />
+            <a-select
               v-model="filters.source"
               :options="DEFECT_SOURCE_OPTIONS"
               allow-clear
               placeholder="来源"
-              style="width: 140px"
+              style="width: 150px"
               @change="handleSearch"
             />
             <a-input-search

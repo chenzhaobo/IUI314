@@ -165,6 +165,7 @@ export function useReleaseDashboard() {
     data,
     trend,
     init,
+    toQuery,
     refresh,
     handleScopeChange,
     selectGroup,

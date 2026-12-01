@@ -1,0 +1,43 @@
+/** 表单测试独立运行/结果 API（不再经过用例表）。 */
+import type {
+  FormOverviewResponse,
+  FormRunResultDetail,
+  FormRunResultResponse,
+  FormRunStatus,
+} from '@/types/sechub-test-results'
+import { ApiSecFormTest, resolveStaticScanApi } from '@/api/sechubApis'
+import { getAction, postAction } from '@/hooks'
+
+export function fetchFormOverview(query: Record<string, unknown>): Promise<FormOverviewResponse | null> {
+  return getAction<FormOverviewResponse>(ApiSecFormTest.overview, query)
+}
+
+export function createFormRun(input: {
+  env_id?: string
+  sec_env_id?: string
+  product_line?: string
+  form_numbers: string[]
+  test_items: string[]
+}): Promise<{ run_id: string } | null> {
+  return postAction<{ run_id: string }>(ApiSecFormTest.runs, input)
+}
+
+export function fetchFormRuns(query: Record<string, unknown>): Promise<{ list: FormRunStatus[], total: number } | null> {
+  return getAction<{ list: FormRunStatus[], total: number }>(ApiSecFormTest.runs, query)
+}
+
+export function fetchFormRun(runId: string): Promise<FormRunStatus | null> {
+  return getAction<FormRunStatus>(resolveStaticScanApi(ApiSecFormTest.run, { id: runId }))
+}
+
+export function fetchFormRunResults(query: Record<string, unknown>): Promise<FormRunResultResponse | null> {
+  return getAction<FormRunResultResponse>(ApiSecFormTest.results, query)
+}
+
+export function fetchFormF3Detail(query: { env_id: string, form_number: string }): Promise<{ form_number: string, list: Array<Record<string, unknown>>, total: number } | null> {
+  return getAction(ApiSecFormTest.f3Detail, query)
+}
+
+export function fetchFormRunResultDetail(resultId: string): Promise<FormRunResultDetail | null> {
+  return getAction<FormRunResultDetail>(resolveStaticScanApi(ApiSecFormTest.resultDetail, { id: resultId }))
+}

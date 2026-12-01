@@ -1,17 +1,12 @@
 /** 安全扫描任务共享元数据：面板与编辑弹窗共用，避免测试类型/状态映射各写一份 */
 
 export const SCAN_TEST_TYPE_OPTIONS = [
-  { value: 'form_perm', label: '表单权限测试' },
-  { value: 'form_url', label: '表单URL直达' },
-  { value: 'xss', label: 'XSS注入' },
-  { value: 'sqli', label: 'SQL注入' },
-  { value: 'java_reflect', label: 'Java反射注入' },
   { value: 'openapi', label: 'OpenAPI测试' },
   { value: 'script', label: 'Python脚本' },
 ]
 
-/** 消费 scope.form_ids 的测试类型 */
-export const FORM_SCOPE_TEST_TYPES = ['form_perm', 'form_url', 'xss', 'sqli', 'java_reflect']
+/** 表单测试已迁移到「表单测试 → 自动化回归」独立运行，不再走扫描任务。 */
+export const FORM_SCOPE_TEST_TYPES: string[] = []
 
 export const SCAN_RUN_STATUS: Record<string, { label: string, color: string }> = {
   pending: { label: '待执行', color: 'gray' },

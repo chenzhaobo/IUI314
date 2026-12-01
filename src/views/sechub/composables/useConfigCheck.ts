@@ -28,8 +28,10 @@ const TREE_MODES: TreeModeOption[] = [
 
 export function useConfigCheck() {
   const scope = useReleaseScope()
-  const summary = useConfigCheckSummary(scope)
-  const items = useConfigCheckItems(scope)
+  const domainTab = ref<'api' | 'form'>('api')
+  const familyOfTab = computed(() => (domainTab.value === 'form' ? 'meta' : 'api'))
+  const summary = useConfigCheckSummary(scope, () => familyOfTab.value)
+  const items = useConfigCheckItems(scope, () => familyOfTab.value)
   /** 左树实例（页面通过 ref 绑到 ReleaseScopeTree） */
   const scopeTreeRef = ref<{ reload: () => void }>()
 
@@ -49,7 +51,7 @@ export function useConfigCheck() {
 
   /** 左树与明细共用一份 query；结构键 / 分页键由树组件剔除。产品领域不参与左树，口径固定为全部领域，避免选领域时树白刷一次 */
   const treeQuery = computed(() => ({
-    ...configItemsQueryOf(items.filters, scope.toQuery(), items.pageNum.value, items.pageSize.value),
+    ...configItemsQueryOf(items.filters, scope.toQuery(), items.pageNum.value, items.pageSize.value, familyOfTab.value),
     scope: 'all' as const,
   }))
   /** 高亮 = 当前结构范围 + 规则（规则由明细筛选管理） */
@@ -67,6 +69,24 @@ export function useConfigCheck() {
   async function init() {
     await scope.init()
     await Promise.all([summary.load(), items.load(), items.loadFields()])
+  }
+
+  function setDomainTab(tab: 'api' | 'form') {
+    if (domainTab.value === tab)
+      return
+    domainTab.value = tab
+    items.filters.ruleCode = ''
+    items.resetPage()
+    void reloadAll()
+    scopeTreeRef.value?.reload()
+  }
+
+  function runCurrent() {
+    return actions.runCheck(familyOfTab.value)
+  }
+
+  function runAll() {
+    return actions.runCheck('all')
   }
 
   watch(scope.version, () => {
@@ -120,6 +140,10 @@ export function useConfigCheck() {
     handlePageChange: items.handlePageChange,
     handlePageSizeChange: items.handlePageSizeChange,
     // 动作
+    domainTab,
+    setDomainTab,
+    runCurrent,
+    runAll,
     family: actions.family,
     running: actions.running,
     rowDefectLoadingId: actions.rowDefectLoadingId,

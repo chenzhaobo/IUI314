@@ -26,7 +26,7 @@ function emptyFilters(): ConfigItemFilters {
  *
  * 任一筛选变化都回到第 1 页；汇总条点击通过 `applySummaryPreset` 写入筛选。
  */
-export function useConfigCheckItems(scope: ReturnType<typeof useReleaseScope>) {
+export function useConfigCheckItems(scope: ReturnType<typeof useReleaseScope>, family: () => string) {
   const filters = reactive<ConfigItemFilters>(emptyFilters())
   const pageNum = ref(1)
   const pageSize = ref(20)
@@ -49,7 +49,7 @@ export function useConfigCheckItems(scope: ReturnType<typeof useReleaseScope>) {
     loading.value = true
     try {
       const result = await fetchConfigItems(
-        configItemsQueryOf(filters, scope.toQuery(), pageNum.value, pageSize.value),
+        configItemsQueryOf(filters, scope.toQuery(), pageNum.value, pageSize.value, family()),
       )
       if (result)
         items.value = result

@@ -50,6 +50,8 @@ export function conclusionMeta(value: string | null | undefined): ConclusionMeta
       return { key: 'risky', label: '有风险', color: 'orange' }
     case 'passed':
       return { key: 'passed', label: '通过', color: 'green' }
+    case 'untested':
+      return { key: 'untested', label: '未测试', color: 'gray' }
     default:
       return { key: '', label: '未评估', color: 'gray' }
   }

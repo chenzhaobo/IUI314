@@ -1,75 +1,168 @@
 <script setup lang="ts">
+import type { FormOverviewItemRow, FormOverviewResponse, FormTestItemKey } from '@/types/sechub-test-results'
 /**
- * 表单测试结果（安全测试 → 表单测试）：左树由右表筛选后的表单行聚合 + 两个 Tab。
- * 左树 = GET /sechub/test-results/forms/tree（维度→应用→表单，右表没有的节点不出现）；
- * 按表单 = GET /sechub/test-results/forms（各用例类型最新判定，含 F4 form_url）；
- * 结果流水 = 原始结果列表。路由 query `form_number` 直接开详情；
- * 矩阵下钻的范围种子以可清除 tag 展示。
+ * 表单测试结果（安全测试 → 表单测试）
+ *
+ * 左树：产品领域→项目组→云→应用→表单（实体元数据同源）；
+ * 按表单：GET /sechub/form-test/overview?only_executed=1，一行一表单 F1/F2/F3/F4；
+ * 结果流水：GET /sechub/form-test/results（表单+测试项+角色+运行）。
  */
-import type { TableColumnData } from '@arco-design/web-vue'
-import { onMounted } from 'vue'
+import type { TreeScope } from '@/views/metadata/components/EntityMetaTree.vue'
+import { computed, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 
+import { ApiSecFormTest } from '@/api/sechubApis'
 import ListPage from '@/components/common/ListPage.vue'
-import { formatTime } from '@/hooks'
-import ApiInventoryTree from '@/views/metadata/components/ApiInventoryTree.vue'
-import FormResultDetailDrawer from './components/FormResultDetailDrawer.vue'
+import { useGet } from '@/hooks'
+import EntityMetaTree from '@/views/metadata/components/EntityMetaTree.vue'
+import FormItemMatrixTable from './components/FormItemMatrixTable.vue'
+import FormOverviewScanDrawer from './components/FormOverviewScanDrawer.vue'
 import FormResultFlowPanel from './components/FormResultFlowPanel.vue'
-import ResultsScopeTags from './components/ResultsScopeTags.vue'
-import ScanEntryLinks from './components/ScanEntryLinks.vue'
-import {
-  CASE_TYPE_OPTIONS,
-  caseTypeLabel,
-  RESULT_VERDICT_OPTIONS,
-  TREE_DIMENSION_OPTIONS,
-  verdictColor,
-} from './composables/testResultsRules'
-import { useFormTestResults } from './composables/useFormTestResults'
+import FormRunEvidenceDrawer from './components/FormRunEvidenceDrawer.vue'
+import FormTestRunModal from './components/FormTestRunModal.vue'
 
 // 组件名必须与路由 name（= sys_menu.path）一致，keep-alive :include 按它对上缓存
 // eslint-disable-next-line vue/component-definition-name-casing
 defineOptions({ name: 'form-results' })
 
-const {
-  activeTab,
-  dimension,
-  treeExtraParams,
-  filters,
-  loading,
-  rows,
-  total,
-  pagination,
-  scopeSeeds,
-  scopeTags,
-  clearScopeSeed,
-  clearAllScopeSeeds,
-  handleTreeSelect,
-  handleSearch,
-  handleReset,
-  handlePageChange,
-  handlePageSizeChange,
-  flowSearchForm,
-  flowQuery,
-  applyFlowSearch,
-  resetFlowSearch,
-  detailVisible,
-  detailFormNumber,
-  openDetail,
-  openSeedDetail,
-} = useFormTestResults()
-
-const columns: TableColumnData[] = [
-  { title: '表单编码', slotName: 'formNumber', width: 240 },
-  { title: '各用例类型判定', slotName: 'byType', minWidth: 320 },
-  { title: '用例数', dataIndex: 'case_total', width: 100 },
-  { title: '最近测试时间', slotName: 'testedAt', width: 170 },
-  { title: '最近失败说明', dataIndex: 'last_fail_detail', minWidth: 220, ellipsis: true, tooltip: true },
-  { title: '操作', slotName: 'actions', width: 80, fixed: 'right' },
+const route = useRoute()
+const DIMENSION_OPTIONS = [
+  { value: 'app', label: '按应用' },
+  { value: 'project_group', label: '按项目组' },
+  { value: 'business_area', label: '按业务领域' },
+  { value: 'product_domain', label: '按产品领域' },
 ]
+const activeTab = ref<'forms' | 'flow'>('forms')
+const dimension = ref('app')
+const scope = ref<TreeScope>({ dimension: 'app', kind: 'all', code: '', label: '全部表单', appNumber: '' })
 
-// 首屏列表由左树加载完成后的 select('all') 触发（与 API 测试结果页一致）
-onMounted(() => {
-  openSeedDetail()
+const filters = reactive({
+  form_number: String(route.query.form_number || ''),
+  verdict: '',
+  keyword: '',
 })
+const pageNum = ref(1)
+const pageSize = ref(20)
+
+const scopeParams = computed<Record<string, string | boolean>>(() => {
+  const selected = scope.value
+  const params: Record<string, string | boolean> = {}
+  if (selected.kind === 'group') {
+    if (dimension.value === 'app')
+      params.cloud = selected.code
+    else
+      params[dimension.value] = selected.code
+  }
+  else if (selected.kind === 'app') {
+    params.app_number = selected.code
+  }
+  else if (selected.kind === 'menu') {
+    params.form_number = selected.code
+  }
+  else if (selected.kind === 'unclassified') {
+    params.app_number = selected.code
+    params.unclassified = true
+  }
+  return params
+})
+
+const queryParams = computed(() => ({
+  form_number: filters.form_number || undefined,
+  verdict: filters.verdict || undefined,
+  keyword: filters.keyword || undefined,
+  only_executed: true,
+  page_num: pageNum.value,
+  page_size: pageSize.value,
+  ...scopeParams.value,
+}))
+
+const { isFetching: loading, data: rawData, execute: fetchData } = useGet<FormOverviewResponse>(
+  ApiSecFormTest.overview,
+  queryParams,
+  { immediate: true },
+)
+
+const rows = computed<FormOverviewItemRow[]>(() => rawData.value?.list || [])
+const total = computed(() => Number(rawData.value?.total || 0))
+const summary = computed(() => rawData.value?.summary || { total: 0, pass: 0, fail: 0, untested: 0 })
+const pagination = computed(() => ({
+  current: pageNum.value,
+  pageSize: pageSize.value,
+  total: total.value,
+  showTotal: true,
+  showPageSize: true,
+}))
+
+function handleTreeSelect(selected: TreeScope) {
+  scope.value = selected
+  pageNum.value = 1
+  void fetchData()
+}
+
+function handleSearch() {
+  pageNum.value = 1
+  void fetchData()
+}
+
+function handleReset() {
+  filters.form_number = ''
+  filters.verdict = ''
+  filters.keyword = ''
+  handleSearch()
+}
+
+function handlePageChange(page: number) {
+  pageNum.value = page
+  void fetchData()
+}
+
+function handlePageSizeChange(size: number) {
+  pageSize.value = size
+  pageNum.value = 1
+  void fetchData()
+}
+
+// ── 单表单测试 / 证据 ─────────────────────────────
+const testVisible = ref(false)
+const testRow = ref<FormOverviewItemRow | null>(null)
+const evidenceVisible = ref(false)
+const evidenceResultId = ref('')
+const scanVisible = ref(false)
+const scanFormNumber = ref('')
+const scanEnvId = ref('')
+
+function openTest(row: FormOverviewItemRow) {
+  testRow.value = row
+  testVisible.value = true
+}
+function onTestCompleted() {
+  void fetchData()
+}
+function openEvidence(row: FormOverviewItemRow, item: FormTestItemKey) {
+  const resultId = row.items?.[item]?.result_id
+  if (!resultId)
+    return
+  evidenceResultId.value = resultId
+  evidenceVisible.value = true
+}
+function openF3(row: FormOverviewItemRow) {
+  scanFormNumber.value = row.form_number
+  scanEnvId.value = row.env_id || ''
+  scanVisible.value = true
+}
+
+// ── 结果流水 ─────────────────────────────────────
+const flowSearch = reactive({ form_number: '', test_item: '', verdict: '', keyword: '', run_id: String(route.query.run_id || '') })
+const flowQuery = ref({ ...flowSearch })
+if (route.query.run_id)
+  activeTab.value = 'flow'
+function applyFlowSearch() {
+  flowQuery.value = { ...flowSearch }
+}
+function resetFlowSearch() {
+  Object.assign(flowSearch, { form_number: '', test_item: '', verdict: '', keyword: '', run_id: '' })
+  applyFlowSearch()
+}
 </script>
 
 <template>
@@ -79,21 +172,15 @@ onMounted(() => {
         <div class="aside-title-row">
           <span>归属维度</span>
           <a-select v-model="dimension" size="small" class="dimension-select">
-            <a-option v-for="d in TREE_DIMENSION_OPTIONS" :key="d.value" :value="d.value">
+            <a-option v-for="d in DIMENSION_OPTIONS" :key="d.value" :value="d.value">
               {{ d.label }}
             </a-option>
           </a-select>
         </div>
       </template>
       <template #aside>
-        <ApiInventoryTree
+        <EntityMetaTree
           :dimension="dimension"
-          depth="api"
-          endpoint="/sechub/test-results/forms/tree"
-          :product-line="scopeSeeds.product_line"
-          :extra-params="treeExtraParams"
-          root-label="全部表单"
-          empty-text="暂无表单结果"
           @select="handleTreeSelect"
         />
       </template>
@@ -110,28 +197,36 @@ onMounted(() => {
           </a-radio-group>
 
           <template v-if="activeTab === 'forms'">
-            <div class="f-mid">
-              <a-select v-model="filters.case_type" placeholder="用例类型" allow-clear @change="handleSearch">
-                <a-option v-for="t in CASE_TYPE_OPTIONS" :key="t.value" :value="t.value">
-                  {{ t.label }}
-                </a-option>
-              </a-select>
-            </div>
-            <div class="f-sm">
-              <a-select v-model="filters.verdict" placeholder="判定" allow-clear @change="handleSearch">
-                <a-option v-for="v in RESULT_VERDICT_OPTIONS" :key="v" :value="v">
-                  {{ v }}
-                </a-option>
-              </a-select>
-            </div>
             <div class="f-wide">
               <a-input
                 v-model="filters.keyword"
-                placeholder="表单编码 / 名称 / 用例标题"
+                placeholder="表单编码 / 名称"
                 allow-clear
                 @press-enter="handleSearch"
                 @clear="handleSearch"
               />
+            </div>
+            <div class="f-mid">
+              <a-input
+                v-model="filters.form_number"
+                placeholder="表单编码"
+                allow-clear
+                @press-enter="handleSearch"
+                @clear="handleSearch"
+              />
+            </div>
+            <div class="f-sm">
+              <a-select v-model="filters.verdict" placeholder="结论" allow-clear @change="handleSearch">
+                <a-option value="pass">
+                  通过
+                </a-option>
+                <a-option value="fail">
+                  不通过
+                </a-option>
+                <a-option value="untested">
+                  未测
+                </a-option>
+              </a-select>
             </div>
             <a-button type="primary" @click="handleSearch">
               查询
@@ -143,36 +238,42 @@ onMounted(() => {
 
           <template v-else>
             <div class="f-mid">
-              <a-input
-                v-model="flowSearchForm.form_number"
-                placeholder="表单编码"
-                allow-clear
-                @press-enter="applyFlowSearch"
-                @clear="applyFlowSearch"
-              />
+              <a-input v-model="flowSearch.form_number" placeholder="表单编码" allow-clear @press-enter="applyFlowSearch" @clear="applyFlowSearch" />
             </div>
             <div class="f-mid">
-              <a-select v-model="flowSearchForm.case_type" placeholder="用例类型" allow-clear @change="applyFlowSearch">
-                <a-option v-for="t in CASE_TYPE_OPTIONS" :key="t.value" :value="t.value">
-                  {{ t.label }}
+              <a-select v-model="flowSearch.test_item" placeholder="测试项" allow-clear @change="applyFlowSearch">
+                <a-option value="f1_perm">
+                  F1 权限
+                </a-option>
+                <a-option value="f2_inject">
+                  F2 注入
+                </a-option>
+                <a-option value="f4_url">
+                  F4 URL直达
                 </a-option>
               </a-select>
             </div>
             <div class="f-sm">
-              <a-select v-model="flowSearchForm.verdict" placeholder="判定" allow-clear @change="applyFlowSearch">
-                <a-option v-for="v in RESULT_VERDICT_OPTIONS" :key="v" :value="v">
-                  {{ v }}
+              <a-select v-model="flowSearch.verdict" placeholder="判定" allow-clear @change="applyFlowSearch">
+                <a-option value="PASS">
+                  PASS
+                </a-option>
+                <a-option value="FAIL">
+                  FAIL
+                </a-option>
+                <a-option value="REVIEW">
+                  REVIEW
+                </a-option>
+                <a-option value="BLOCKED">
+                  BLOCKED
+                </a-option>
+                <a-option value="ERROR">
+                  ERROR
                 </a-option>
               </a-select>
             </div>
             <div class="f-wide">
-              <a-input
-                v-model="flowSearchForm.keyword"
-                placeholder="表单 / 用例ID / 标题 / 接口路径"
-                allow-clear
-                @press-enter="applyFlowSearch"
-                @clear="applyFlowSearch"
-              />
+              <a-input v-model="flowSearch.keyword" placeholder="表单编码 / 名称" allow-clear @press-enter="applyFlowSearch" @clear="applyFlowSearch" />
             </div>
             <a-button type="primary" @click="applyFlowSearch">
               查询
@@ -181,23 +282,16 @@ onMounted(() => {
               重置
             </a-button>
           </template>
-          <ScanEntryLinks />
         </div>
-        <ResultsScopeTags
-          v-if="activeTab === 'forms'"
-          :tags="scopeTags"
-          @clear="clearScopeSeed"
-          @clear-all="clearAllScopeSeeds"
-        />
       </template>
 
       <template #toolbar>
-        <span class="form-results-info">
+        <span class="hint">
           <template v-if="activeTab === 'forms'">
-            共 {{ total.toLocaleString('en-US') }} 个表单（按表单编码汇总用例最新判定）
+            共 {{ total.toLocaleString('en-US') }} 个表单 ｜ 通过 {{ summary.pass }} ／ 不通过 {{ summary.fail }} ／ 未测 {{ summary.untested }}
           </template>
           <template v-else>
-            原始结果流水按执行时间倒序，可继续按判定 / 用例类型筛选
+            原始结果流水按执行时间倒序
           </template>
         </span>
         <div class="toolbar-spacer" />
@@ -209,54 +303,24 @@ onMounted(() => {
           :query="flowQuery"
           :table-height="tableHeight"
         />
-        <a-table
+        <FormItemMatrixTable
           v-else
-          :data="rows"
-          :columns="columns"
+          :rows="rows"
           :loading="loading"
           :pagination="pagination"
-          :scroll="{ minWidth: 1100, y: tableHeight }"
-          row-key="form_number"
-          size="small"
+          :table-height="tableHeight"
           @page-change="handlePageChange"
           @page-size-change="handlePageSizeChange"
-        >
-          <template #formNumber="{ record }">
-            <div class="form-number">
-              {{ record.form_number }}
-            </div>
-            <div v-if="record.form_name" class="form-name">
-              {{ record.form_name }}
-            </div>
-          </template>
-          <template #byType="{ record }">
-            <a-tag
-              v-for="item in record.by_type"
-              :key="item.case_type"
-              :color="item.verdict ? verdictColor(item.verdict) : 'gray'"
-              size="small"
-              class="type-tag"
-            >
-              {{ caseTypeLabel(item.case_type) }}：{{ item.verdict || '未测' }}
-            </a-tag>
-            <span v-if="!record.by_type.length" class="hint">--</span>
-          </template>
-          <template #testedAt="{ record }">
-            {{ formatTime(record.last_tested_at) }}
-          </template>
-          <template #actions="{ record }">
-            <a-link @click="openDetail(record)">
-              详情
-            </a-link>
-          </template>
-          <template #empty>
-            <a-empty description="暂无表单测试用例：先在「表单测试用例」里生成并评审通过" />
-          </template>
-        </a-table>
+          @open-f3="openF3"
+          @open-result="openEvidence"
+          @test-form="openTest"
+        />
       </template>
     </ListPage>
 
-    <FormResultDetailDrawer v-model:visible="detailVisible" :form-number="detailFormNumber" />
+    <FormTestRunModal v-model:visible="testVisible" :row="testRow" @completed="onTestCompleted" />
+    <FormRunEvidenceDrawer v-model:visible="evidenceVisible" :result-id="evidenceResultId" />
+    <FormOverviewScanDrawer v-model:visible="scanVisible" :form-number="scanFormNumber" :env-id="scanEnvId" />
   </div>
 </template>
 
@@ -267,46 +331,15 @@ onMounted(() => {
   height: 100%;
   min-height: 0;
 }
-
-.form-results > :deep(.list-page) {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-.f-wide { width: 280px; }
+.form-results > :deep(.list-page) { flex: 1 1 auto; min-height: 0; }
+.filter-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.f-wide { width: 260px; }
 .f-mid { width: 160px; }
-.f-sm { width: 110px; }
-
+.f-sm { width: 120px; }
 .filter-bar > div :deep(.arco-select),
-.filter-bar > div :deep(.arco-input-wrapper) {
-  width: 100%;
-}
-
-.form-results-info {
-  color: var(--color-text-3);
-  font-size: 12px;
-}
-
-.toolbar-spacer { flex: 1; }
-
-.aside-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
+.filter-bar > div :deep(.arco-input-wrapper) { width: 100%; }
+.aside-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dimension-select { width: 128px; font-weight: 400; }
-
-.form-number { word-break: break-all; }
-.form-name { color: var(--color-text-3); font-size: 12px; }
+.toolbar-spacer { flex: 1; }
 .hint { color: var(--color-text-3); font-size: 12px; }
-.type-tag { margin: 2px 4px 2px 0; }
 </style>

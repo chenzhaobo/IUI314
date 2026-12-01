@@ -24,7 +24,7 @@ function ruleRowMapOf(rows: ConfigRuleRow[]): Record<string, ConfigRuleRow> {
  * 全部统计只跟范围（产品线 / 迭代 / 领域 / 业务领域 / 项目组 / 应用 / 处理人 / 只看我的）有关，
  * 不叠加明细的处理状态 / 级别 / 关键词筛选。
  */
-export function useConfigCheckSummary(scope: ReturnType<typeof useReleaseScope>) {
+export function useConfigCheckSummary(scope: ReturnType<typeof useReleaseScope>, family: () => string) {
   const summary = ref<ConfigSummaryResponse | null>(null)
   const loading = ref(false)
 
@@ -37,7 +37,7 @@ export function useConfigCheckSummary(scope: ReturnType<typeof useReleaseScope>)
   async function load() {
     loading.value = true
     try {
-      const query = configSummaryQueryOf(scope.toQuery())
+      const query = configSummaryQueryOf(scope.toQuery(), family())
       const result = await fetchConfigSummary(query)
       if (!result)
         return

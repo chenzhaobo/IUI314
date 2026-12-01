@@ -34,13 +34,28 @@ export const DEFECT_STATUS_OPTIONS: Array<{ value: DefectStatus, label: string }
 ]
 
 const DEFECT_SOURCE_META: Record<DefectSource, string> = {
-  release_api: 'API 测试',
+  release_api: 'API 回归',
   release_config: '配置检查',
+  api_agent_trial: 'API Agent',
+  custom_api_scan: 'API 静态扫描',
+  form_scan: '表单回归',
+  security_finding: '安全 finding',
 }
 
 export const DEFECT_SOURCE_OPTIONS: Array<{ value: DefectSource, label: string }> = [
-  { value: 'release_api', label: 'API 测试' },
+  { value: 'release_api', label: 'API 回归' },
+  { value: 'api_agent_trial', label: 'API Agent' },
+  { value: 'custom_api_scan', label: 'API 静态扫描' },
+  { value: 'form_scan', label: '表单回归' },
   { value: 'release_config', label: '配置检查' },
+  { value: 'security_finding', label: '安全 finding' },
+]
+
+export const DEFECT_DOMAIN_OPTIONS: Array<{ value: string, label: string }> = [
+  { value: 'api', label: 'API' },
+  { value: 'form', label: '表单' },
+  { value: 'config', label: '配置' },
+  { value: 'other', label: '其他' },
 ]
 
 const DEFECT_PRIORITY_META: Record<string, DefectStatusMeta> = {
@@ -136,6 +151,8 @@ export function defectQueryOf(
     query.status = filters.status
   if (filters.source)
     query.source = filters.source
+  if (filters.domain)
+    query.domain = filters.domain
   const keyword = filters.keyword.trim()
   if (keyword)
     query.keyword = keyword

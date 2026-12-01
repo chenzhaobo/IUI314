@@ -16,6 +16,9 @@ export const UNCLASSIFIED_GROUP = '__unclassified__'
 export interface MatrixScope {
   productLine: string
   iterationId: string
+  roundId?: string
+  productDomain?: string
+  businessArea?: string
 }
 
 export function isUnclassifiedRow(row: ReleaseGroupRow): boolean {
@@ -26,6 +29,9 @@ function baseScope(row: ReleaseGroupRow, scope: MatrixScope): DrillScopeQuery {
   return {
     product_line: scope.productLine,
     iteration_id: scope.iterationId,
+    round_id: scope.roundId,
+    product_domain: scope.productDomain,
+    business_area: scope.businessArea,
     project_group: row.project_group_code,
   }
 }

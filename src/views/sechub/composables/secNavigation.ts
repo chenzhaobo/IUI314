@@ -82,6 +82,7 @@ export function toSuite(suiteCode?: string | null): RouteLocationRaw {
 export interface DrillScopeQuery {
   product_line?: string | null
   iteration_id?: string | null
+  round_id?: string | null
   project_group?: string | null
   business_area?: string | null
   product_domain?: string | null
@@ -95,6 +96,7 @@ function drillEntries(query: DrillScopeQuery): Record<string, string | null | un
   return {
     product_line: query.product_line,
     iteration_id: query.iteration_id,
+    round_id: query.round_id,
     project_group: query.project_group,
     business_area: query.business_area,
     product_domain: query.product_domain,

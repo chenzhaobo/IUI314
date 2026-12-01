@@ -21,6 +21,9 @@ const props = defineProps<{
   rows: ReleaseGroupRow[]
   productLine: string
   iterationId: string
+  roundId?: string
+  productDomain?: string
+  businessArea?: string
 }>()
 
 const emit = defineEmits<{
@@ -28,7 +31,13 @@ const emit = defineEmits<{
 }>()
 
 const tableData = computed(() => props.rows)
-const scope = computed(() => ({ productLine: props.productLine, iterationId: props.iterationId }))
+const scope = computed(() => ({
+  productLine: props.productLine,
+  iterationId: props.iterationId,
+  roundId: props.roundId,
+  productDomain: props.productDomain,
+  businessArea: props.businessArea,
+}))
 </script>
 
 <template>

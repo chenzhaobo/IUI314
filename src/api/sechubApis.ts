@@ -600,7 +600,11 @@ export enum ApiSecFormTest {
   overview = '/sechub/form-test/overview',
   // 单个表单的元数据扫描明细（概览下钻：权限 + 6 敏感操作逐个三态）
   formDetail = '/sechub/form-test/form-detail',
+  f3Detail = '/sechub/form-test/f3-detail',
   results = '/sechub/form-test/results',
+  resultDetail = '/sechub/form-test/results/{id}',
+  runs = '/sechub/form-test/runs',
+  run = '/sechub/form-test/runs/{id}',
   typeList = '/sechub/form-test/types',
   typeAll = '/sechub/form-test/types/all',
   typeDelete = '/sechub/form-test/types/delete',

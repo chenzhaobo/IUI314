@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { FormOverviewFilterValues } from './composables/useFormOverviewFilters'
 
+import type { FormOverviewItemRow, FormOverviewResponse, FormTestItemKey } from '@/types/sechub-test-results'
 import type { TreeScope } from '@/views/metadata/components/EntityMetaTree.vue'
 /**
  * 表单概览（安全测试 → 表单测试）
@@ -11,13 +12,16 @@ import type { TreeScope } from '@/views/metadata/components/EntityMetaTree.vue'
  *   · 新增领域/云/应用/表单级联筛选与表单级结论（用例或元数据扫描任一不通过 = 不通过）。
  */
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ApiSecFormTest } from '@/api/sechubApis'
 import ListPage from '@/components/common/ListPage.vue'
 import { useGet } from '@/hooks'
 import EntityMetaTree from '@/views/metadata/components/EntityMetaTree.vue'
+import FormItemMatrixTable from './components/FormItemMatrixTable.vue'
 import FormOverviewFilters from './components/FormOverviewFilters.vue'
 import FormOverviewScanDrawer from './components/FormOverviewScanDrawer.vue'
-import FormOverviewTable from './components/FormOverviewTable.vue'
+import FormRunEvidenceDrawer from './components/FormRunEvidenceDrawer.vue'
+import FormTestRunModal from './components/FormTestRunModal.vue'
 import { useFormOverviewFilters } from './composables/useFormOverviewFilters'
 
 // 组件名必须与路由 name（= sys_menu.path）一致，keep-alive :include 按它对上缓存
@@ -31,6 +35,7 @@ const DIMENSION_OPTIONS = [
   { value: 'product_domain', label: '按产品领域' },
 ]
 
+const router = useRouter()
 const treeRef = ref<InstanceType<typeof EntityMetaTree>>()
 const dimension = ref('app')
 const scope = ref<TreeScope>({ dimension: 'app', kind: 'all', code: '', label: '全部实体', appNumber: '' })
@@ -93,16 +98,15 @@ const queryParams = computed(() => ({
   ...scopeParams.value,
 }))
 
-const { isFetching: loading, data: rawData, execute: fetchData } = useGet<Record<string, unknown>>(
+const { isFetching: loading, data: rawData, execute: fetchData } = useGet<FormOverviewResponse>(
   ApiSecFormTest.overview,
   queryParams,
   { immediate: false },
 )
 
-const rows = computed<Array<Record<string, unknown>>>(() => (rawData.value?.list as Array<Record<string, unknown>>) || [])
-const types = computed<Array<{ code: string, name: string, source: string }>>(() => (rawData.value?.types as Array<{ code: string, name: string, source: string }>) || [])
-const summary = computed<Record<string, number>>(() => (rawData.value?.summary as Record<string, number>) || {})
-const envName = computed(() => (rawData.value?.env as { name?: string } | undefined)?.name || treeRef.value?.envName || '--')
+const rows = computed<FormOverviewItemRow[]>(() => rawData.value?.list || [])
+const summary = computed(() => rawData.value?.summary || { total: 0, pass: 0, fail: 0, untested: 0 })
+const envName = computed(() => rawData.value?.env?.name || treeRef.value?.envName || '--')
 const total = computed(() => Number(rawData.value?.total || 0))
 
 const pagination = computed(() => ({
@@ -162,10 +166,40 @@ function handlePageSizeChange(size: number) {
 // ── 元数据扫描明细抽屉 ─────────────────────────────
 const detailVisible = ref(false)
 const detailFormNumber = ref('')
+const detailEnvId = ref('')
 
-function openScanDetail(record: Record<string, unknown>) {
+function openScanDetail(record: FormOverviewItemRow) {
   detailFormNumber.value = String(record.form_number || '')
+  detailEnvId.value = String(record.env_id || '')
   detailVisible.value = true
+}
+
+const testVisible = ref(false)
+const testRow = ref<FormOverviewItemRow | null>(null)
+function openTest(row: FormOverviewItemRow) {
+  testRow.value = row
+  testVisible.value = true
+}
+
+async function onTestCompleted(runId: string) {
+  await fetchData()
+  const formNumber = testRow.value?.form_number
+  if (formNumber) {
+    void router.push({
+      name: 'form-results',
+      query: { form_number: formNumber, run_id: runId },
+    })
+  }
+}
+
+const evidenceVisible = ref(false)
+const evidenceResultId = ref('')
+function openEvidence(row: FormOverviewItemRow, item: FormTestItemKey) {
+  const resultId = row.items?.[item]?.result_id
+  if (!resultId)
+    return
+  evidenceResultId.value = resultId
+  evidenceVisible.value = true
 }
 </script>
 
@@ -214,24 +248,13 @@ function openScanDetail(record: Record<string, unknown>) {
       <template #toolbar>
         <div class="summary-bar">
           <span class="summary-item">
-            数据源：{{ envName }} ｜ 表单 {{ (summary.forms || 0).toLocaleString('en-US') }}
+            数据源：{{ envName }} ｜ 表单 {{ summary.total.toLocaleString('en-US') }}
           </span>
           <a-divider direction="vertical" />
           <span class="summary-item">
-            结论：通过 <b class="ok">{{ (summary.verdict_pass_forms || 0).toLocaleString('en-US') }}</b>
-            ／ 不通过 <b class="bad">{{ (summary.verdict_fail_forms || 0).toLocaleString('en-US') }}</b>
-            ／ 未测 {{ (summary.verdict_untested_forms || 0).toLocaleString('en-US') }}
-          </span>
-          <a-divider direction="vertical" />
-          <span class="summary-item">
-            用例 <b>{{ (summary.case_total || 0).toLocaleString('en-US') }}</b> ／ 通过 <b class="ok">{{ (summary.pass_total || 0).toLocaleString('en-US') }}</b>
-          </span>
-          <a-divider direction="vertical" />
-          <span class="summary-item">
-            元数据扫描：不通过 <b class="bad">{{ (summary.meta_fail || 0).toLocaleString('en-US') }}</b>
-            ／ 不涉及 <b>{{ (summary.meta_na || 0).toLocaleString('en-US') }}</b>
-            ／ 总数 <b>{{ (summary.meta_total || 0).toLocaleString('en-US') }}</b>
-            （涉及表单 {{ summary.meta_forms || 0 }}，有不通过 {{ summary.meta_fail_forms || 0 }}）
+            结论：通过 <b class="ok">{{ summary.pass }}</b>
+            ／ 不通过 <b class="bad">{{ summary.fail }}</b>
+            ／ 未测 {{ summary.untested }}
           </span>
         </div>
         <div class="toolbar-spacer" />
@@ -241,15 +264,16 @@ function openScanDetail(record: Record<string, unknown>) {
       </template>
 
       <template #default="{ tableHeight }">
-        <FormOverviewTable
+        <FormItemMatrixTable
           :rows="rows"
-          :types="types"
           :loading="loading"
           :pagination="pagination"
           :table-height="tableHeight ?? 0"
           @page-change="handlePageChange"
           @page-size-change="handlePageSizeChange"
-          @scan-detail="openScanDetail"
+          @open-f3="openScanDetail"
+          @open-result="openEvidence"
+          @test-form="openTest"
         />
       </template>
     </ListPage>
@@ -257,7 +281,17 @@ function openScanDetail(record: Record<string, unknown>) {
     <FormOverviewScanDrawer
       v-model:visible="detailVisible"
       :form-number="detailFormNumber"
+      :env-id="detailEnvId"
       :product-line="filters.product_line"
+    />
+    <FormTestRunModal
+      v-model:visible="testVisible"
+      :row="testRow"
+      @completed="onTestCompleted"
+    />
+    <FormRunEvidenceDrawer
+      v-model:visible="evidenceVisible"
+      :result-id="evidenceResultId"
     />
   </div>
 </template>

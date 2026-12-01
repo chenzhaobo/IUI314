@@ -35,7 +35,7 @@ export function selectionFromRoute(query: Record<string, unknown>): ReleaseScope
   return {
     productLine: routeString(query.product_line),
     iterationId: routeString(query.iteration_id),
-    productDomain: routeString(query.product_domain),
+    productDomain: routeString(query.product_domains) || routeString(query.product_domain),
     businessArea: routeString(query.business_area),
     projectGroup: routeString(query.project_group),
     appNumber: routeString(query.app_number),

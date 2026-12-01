@@ -41,10 +41,13 @@ export const HTTP_METHOD_OPTIONS: Array<{ value: string, label: string }> = [
 ]
 
 /** 规则分组标题（左栏规则列表） */
-export const CONFIG_RULE_GROUP_LABELS: Record<ConfigRuleFamily, string> = {
+export const CONFIG_RULE_GROUP_LABELS: Record<ConfigRuleFamily | 'derived', string> = {
   meta: '元数据规则（M）',
   api: '清单规则（C）',
+  derived: '覆盖派生（C03/C04/C06/C07）',
 }
+/** 由接口覆盖事实派生的配置规则 */
+const DERIVED_RULE_CODES = ['C03', 'C04', 'C06', 'C07']
 
 /** 手动检查范围（顶部「重新检查」下拉） */
 export const CONFIG_RUN_OPTIONS: Array<{ value: ConfigRuleFamily | 'all', label: string }> = [
@@ -133,7 +136,7 @@ export interface ConfigRuleRow {
 
 /** 左栏规则分组 */
 export interface ConfigRuleGroupRow {
-  family: ConfigRuleFamily
+  family: ConfigRuleFamily | 'derived'
   label: string
   rows: ConfigRuleRow[]
 }
@@ -166,14 +169,20 @@ export function ruleRowsOf(rules: ConfigRuleDef[], stats: ConfigRuleStat[]): Con
 
 /** 按 family 分组（元数据在前），保持规则定义顺序 */
 export function configRuleGroupsOf(rows: ConfigRuleRow[]): ConfigRuleGroupRow[] {
-  const families: ConfigRuleFamily[] = ['meta', 'api']
-  return families
-    .map(family => ({
-      family,
-      label: CONFIG_RULE_GROUP_LABELS[family],
-      rows: rows.filter(row => row.family === family),
-    }))
-    .filter(group => group.rows.length > 0)
+  const groups: ConfigRuleGroupRow[] = [
+    { family: 'meta', label: CONFIG_RULE_GROUP_LABELS.meta, rows: rows.filter(row => row.family === 'meta') },
+    {
+      family: 'api',
+      label: CONFIG_RULE_GROUP_LABELS.api,
+      rows: rows.filter(row => row.family === 'api' && !DERIVED_RULE_CODES.includes(row.code)),
+    },
+    {
+      family: 'derived',
+      label: CONFIG_RULE_GROUP_LABELS.derived,
+      rows: rows.filter(row => row.family === 'api' && DERIVED_RULE_CODES.includes(row.code)),
+    },
+  ]
+  return groups.filter(group => group.rows.length > 0)
 }
 
 /** 项目组分布条的一行 */
@@ -212,10 +221,12 @@ export function configItemsQueryOf(
   scope: ReleaseScopeQuery,
   pageNum: number,
   pageSize: number,
+  family = '',
 ): ConfigItemQuery {
   const query: ConfigItemQuery = {
     ...scope,
     scope: configScopeOf(scope),
+    ...(family ? { family } : {}),
     handling: filters.handling,
     page_num: pageNum,
     page_size: pageSize,
@@ -234,8 +245,8 @@ export function configItemsQueryOf(
 }
 
 /** 汇总查询：只带范围（未选领域看全部，选了按 domain），列表筛选不参与统计 */
-export function configSummaryQueryOf(scope: ReleaseScopeQuery): ConfigSummaryQuery {
-  return { ...scope, scope: configScopeOf(scope) }
+export function configSummaryQueryOf(scope: ReleaseScopeQuery, family = ''): ConfigSummaryQuery {
+  return { ...scope, scope: configScopeOf(scope), ...(family ? { family } : {}) }
 }
 
 /** 汇总条的五项（点击联动明细处理状态） */

@@ -1,3 +1,4 @@
+import type { LocationQueryRaw } from 'vue-router'
 import type { ReleaseScopeField, ReleaseScopeSelection } from './releaseScopeRules'
 /**
  * 发版范围筛选状态：产品线 / 迭代 / 产品领域 / 业务领域 / 项目组 / 应用 / 处理人 + 联动。
@@ -7,9 +8,9 @@ import type { ReleaseScopeField, ReleaseScopeSelection } from './releaseScopeRul
  * `GET /sechub/release/scope-options`，组件不自行请求。
  */
 import type { ExecutionRound, ReleaseScopeOptions, ReleaseScopeQuery, ReleaseTreeLabels, ReleaseTreeScope } from '@/types/sechub-release'
-import { computed, ref } from 'vue'
 
-import { useRoute } from 'vue-router'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { fetchExecutionRounds } from '../services/releaseDashboardService'
 import { fetchScopeOptions } from '../services/releaseScopeService'
 import { emptyScopeSelection, mergeSelection, selectionFromRoute } from './releaseScopeRoute'
@@ -37,25 +38,62 @@ function labelEntry(code: string | undefined, label: string | undefined): [strin
   return code && label ? [code, label] : undefined
 }
 
+const SCOPE_QUERY_KEYS = ['product_line', 'iteration_id', 'round_id', 'product_domains', 'business_area', 'project_group', 'app_number', 'handler', 'mine']
+
+// 发版域共享范围：产品线/迭代/轮次/领域/项目组跨页面保持。
+const sharedLoading = ref(false)
+const sharedOptions = ref<ReleaseScopeOptions | null>(null)
+const sharedProductLine = ref('')
+const sharedIterationId = ref('')
+const sharedProductDomain = ref('')
+const sharedBusinessArea = ref('')
+const sharedProjectGroup = ref('')
+const sharedRoundId = ref('')
+const sharedRounds = ref<ExecutionRound[]>([])
+const sharedRoundLoading = ref(false)
+const sharedVersion = ref(0)
+const sharedEffectiveDomains = ref<string[]>([])
+const sharedTreeLabels = ref<{ projectGroup?: [string, string], appNumber?: [string, string] }>({})
+let sharedScopeInitialized = false
+let sharedRouter: ReturnType<typeof useRouter> | null = null
+let sharedWatcherStarted = false
+
+function hasScopeQuery(query: Record<string, unknown>): boolean {
+  return SCOPE_QUERY_KEYS.some((key) => {
+    const value = query[key]
+    return typeof value === 'string' && value.trim() !== ''
+  })
+}
+
+function scopeQueryOf(selection: ReleaseScopeSelection, roundId: string): ReleaseScopeQuery {
+  const query = buildScopeQuery(selection)
+  if (roundId)
+    query.round_id = roundId
+  return query
+}
+
 export function useReleaseScope() {
   const route = useRoute()
-  const loading = ref(false)
-  const options = ref<ReleaseScopeOptions | null>(null)
-  const productLine = ref('')
-  const iterationId = ref('')
-  const productDomain = ref('')
-  const businessArea = ref('')
-  const projectGroup = ref('')
-  const roundId = ref('')
-  const rounds = ref<ExecutionRound[]>([])
-  const roundLoading = ref(false)
+  const router = useRouter()
+  if (!sharedRouter)
+    sharedRouter = router
+  const loading = sharedLoading
+  const options = sharedOptions
+  const productLine = sharedProductLine
+  const iterationId = sharedIterationId
+  const productDomain = sharedProductDomain
+  const businessArea = sharedBusinessArea
+  const projectGroup = sharedProjectGroup
+  const roundId = sharedRoundId
+  const rounds = sharedRounds
+  const roundLoading = sharedRoundLoading
   const appNumber = ref('')
   const handler = ref('')
   const mine = ref(false)
   /** 用户改动范围后自增 */
-  const version = ref(0)
+  const version = sharedVersion
   /** 后端实际生效的产品领域（coverage 回传），未选领域时用于回显默认值 */
-  const effectiveDomains = ref<string[]>([])
+  const effectiveDomains = sharedEffectiveDomains
 
   const selection = computed<ReleaseScopeSelection>(() => ({
     productLine: productLine.value,
@@ -75,7 +113,7 @@ export function useReleaseScope() {
   const businessAreaOptions = computed(() => businessAreaOptionsOf(options.value, cascadeDomain.value))
   const projectGroupOptions = computed(() => projectGroupOptionsOf(options.value, cascadeDomain.value, businessArea.value))
   /** 左树点选时记下的显示名（编码 → 名称）；当前值换掉后自然失效 */
-  const treeLabels = ref<{ projectGroup?: [string, string], appNumber?: [string, string] }>({})
+  const treeLabels = sharedTreeLabels
   const projectGroupLabel = computed(() => labelFor(treeLabels.value.projectGroup, projectGroup.value))
   const appLabel = computed(() => labelFor(treeLabels.value.appNumber, appNumber.value))
   const summaryText = computed(() => scopeSummaryText(selection.value, options.value, effectiveDomains.value, projectGroupLabel.value))
@@ -151,12 +189,38 @@ export function useReleaseScope() {
 
   /** 读路由 query 预填 → 拉选项 → 校正缺省值（产品线 is_default / 迭代 current_id） */
   async function init(initial?: Partial<ReleaseScopeSelection>) {
-    applyRouteSelection()
+    if (hasScopeQuery(route.query as Record<string, unknown>) || !sharedScopeInitialized) {
+      applyRouteSelection()
+      const routeRound = typeof route.query.round_id === 'string' ? route.query.round_id.trim() : ''
+      if (routeRound)
+        roundId.value = routeRound
+      sharedScopeInitialized = true
+    }
     applyInitial(initial)
+    startPersistWatcher()
     const result = await loadOptions(productLine.value)
     if (result)
       normalizeSelection(result)
     await loadRounds()
+  }
+
+  /** URL 为主：范围变化后写回 query，刷新/复制链接可复现。 */
+  function startPersistWatcher() {
+    if (sharedWatcherStarted || !sharedRouter)
+      return
+    sharedWatcherStarted = true
+    watch(
+      () => [productLine.value, iterationId.value, productDomain.value, businessArea.value, projectGroup.value, roundId.value, appNumber.value, handler.value, mine.value],
+      () => {
+        if (!sharedScopeInitialized || !sharedRouter)
+          return
+        const query: LocationQueryRaw = { ...route.query }
+        for (const key of SCOPE_QUERY_KEYS)
+          delete query[key]
+        Object.assign(query, scopeQueryOf(selection.value, roundId.value))
+        void sharedRouter.replace({ query })
+      },
+    )
   }
 
   /** 切换下拉：联动清空下级；产品线需要重新拉选项 */

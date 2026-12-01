@@ -62,7 +62,10 @@ const {
   handleReset,
   handlePageChange,
   handlePageSizeChange,
-  family,
+  domainTab,
+  setDomainTab,
+  runCurrent,
+  runAll,
   running,
   rowDefectLoadingId,
   batchVisible,
@@ -76,7 +79,6 @@ const {
   eventsItem,
   events,
   eventsLoading,
-  runCheck,
   createRowDefect,
   openDefect,
   openBatchDefect,
@@ -128,12 +130,18 @@ onMounted(() => {
         @toggle-mine="toggleMine"
       />
       <ConfigToolbar
-        v-model:family="family"
         :last-scan-text="lastScanText"
         :running="running"
-        @run="runCheck"
+        :scope-label="domainTab === 'api' ? 'API配置' : '表单配置'"
+        @run="runCurrent"
+        @run-all="runAll"
       />
     </div>
+
+    <a-tabs :active-key="domainTab" type="line" @change="(key: string | number) => setDomainTab(String(key) === 'form' ? 'form' : 'api')">
+      <a-tab-pane key="api" title="API配置" />
+      <a-tab-pane key="form" title="表单配置" />
+    </a-tabs>
 
     <ConfigTotalsBar
       :active="activeSummaryCell"

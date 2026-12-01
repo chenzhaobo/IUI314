@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import type { LocationQueryRaw } from 'vue-router'
 /**
  * 发版质量 → 质量看板（菜单 sys_menu.component = 'sechub/release-dashboard'）。
  *
  * 页面只做组装：范围筛选 + 结论 / KPI / 新增未覆盖 / 项目组矩阵 / 趋势 / 问题分布 /
  * 未覆盖 Top 20 与阻塞原因 / AI 投入。取数在 `useReleaseDashboard`。
  */
-import { Modal } from '@arco-design/web-vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -19,8 +19,7 @@ import KpiCards from './components/release/dashboard/KpiCards.vue'
 import TrendPanel from './components/release/dashboard/TrendPanel.vue'
 import UncoveredTopPanel from './components/release/dashboard/UncoveredTopPanel.vue'
 import ReleaseScopeBar from './components/release/ReleaseScopeBar.vue'
-import { conclusionMeta } from './composables/releaseDashboardRules'
-import { toReleaseCoverage } from './composables/secNavigation'
+import { toFormResults, toReleaseCoverage } from './composables/secNavigation'
 import { useReleaseDashboard } from './composables/useReleaseDashboard'
 
 // 组件名必须与路由 name（= sys_menu.path）一致，keep-alive :include 按它对上缓存
@@ -31,7 +30,6 @@ const router = useRouter()
 const {
   loading,
   trendLoading,
-  generating,
   scopeLoading,
   scopeOptions,
   productLine,
@@ -53,34 +51,19 @@ const {
   refresh,
   handleScopeChange,
   selectGroup,
-  generateReport,
+  toQuery,
 } = useReleaseDashboard()
 
 const activeTab = ref('overview')
 
-/** 跳转其他发版页面时带上当前产品线与迭代 */
-const scopeQuery = computed(() => {
-  const query: Record<string, string> = {}
-  if (productLine.value)
-    query.product_line = productLine.value
-  if (iterationId.value)
-    query.iteration_id = iterationId.value
-  return query
-})
+const scopeQuery = computed(() => toQuery())
 
-async function handleGenerate() {
-  const result = await generateReport()
-  if (!result)
-    return
-  Modal.success({
-    title: '发版报告已生成',
-    content: `快照 ${result.id}，结论：${conclusionMeta(result.conclusion).label}。`,
-    okText: '去发版报告',
-    cancelText: '留在本页',
-    onOk: () => {
-      void router.push({ path: '/sechub/release/release-reports', query: scopeQuery.value })
-    },
-  })
+function goReports() {
+  void router.push({ path: '/sechub/release/release-reports', query: scopeQuery.value as LocationQueryRaw })
+}
+
+function goFormResults() {
+  void router.push(toFormResults({ ...scopeQuery.value }))
 }
 
 function goUncovered() {
@@ -118,13 +101,13 @@ onMounted(() => {
     <template v-else>
       <a-card :bordered="false">
         <div class="toolbar">
-          <span class="hint">看板按当前轮次实时计算；生成报告会先重算派生检查。当前轮次：{{ data?.round?.round_name || '历史汇总' }}</span>
+          <span class="hint">看板按当前轮次实时计算；报告在「发版报告」页生成。当前轮次：{{ data?.round?.round_name || '历史汇总' }}</span>
           <a-space>
             <a-button :loading="loading" @click="refresh">
               刷新
             </a-button>
-            <a-button type="primary" :loading="generating" @click="handleGenerate">
-              生成报告
+            <a-button type="primary" @click="goReports">
+              查看报告
             </a-button>
           </a-space>
         </div>
@@ -132,27 +115,45 @@ onMounted(() => {
 
       <a-spin :loading="loading" style="width: 100%">
         <a-tabs v-if="data" v-model:active-key="activeTab" class="dashboard-tabs">
-          <a-tab-pane key="overview" title="概览">
+          <a-tab-pane key="overview" title="总览">
             <div class="pane-stack">
               <ConclusionCard
                 :conclusion="data.conclusion"
                 :iteration="data.iteration"
                 :triggers="data.triggers"
               />
+              <a-card :bordered="false">
+                <div class="section-title">
+                  项目组矩阵（API / 表单双域；点项目组名按组筛选，点数字下钻对应结果页）
+                </div>
+                <GroupMatrixTable
+                  :iteration-id="iterationId"
+                  :product-line="productLine"
+                  :round-id="roundId"
+                  :product-domain="productDomain"
+                  :business-area="businessArea"
+                  :rows="data.groups"
+                  @select-group="selectGroup"
+                />
+              </a-card>
+              <a-card :bordered="false">
+                <div class="section-title">
+                  趋势（近 6 个迭代）
+                </div>
+                <TrendPanel :trend="trend" :loading="trendLoading" />
+              </a-card>
+              <IssueDistribution :issues="data.issues" />
+            </div>
+          </a-tab-pane>
+
+          <a-tab-pane key="api" title="API质量">
+            <div class="pane-stack">
               <KpiCards
                 :coverage="data.coverage"
                 :execution="data.execution"
                 :issues="data.issues"
                 :targets="data.targets"
               />
-
-              <FormSummaryPanel
-                v-if="data.form_summary"
-                :form="data.form_summary"
-                :iteration-id="iterationId"
-                :product-line="productLine"
-              />
-
               <a-card :bordered="false">
                 <div class="new-uncovered">
                   <div>
@@ -167,44 +168,32 @@ onMounted(() => {
                     </div>
                   </div>
                   <a-button type="outline" @click="goUncovered">
-                    去接口覆盖一键测试
+                    去API覆盖一键测试
                   </a-button>
                 </div>
               </a-card>
+              <UncoveredTopPanel :apis="data.uncovered_top" :block-reasons="data.execution.block_reasons" />
+              <AiEfficiencyPanel :ai="data.ai" />
             </div>
           </a-tab-pane>
 
-          <a-tab-pane key="matrix" title="项目组矩阵">
-            <a-card :bordered="false">
-              <div class="section-title">
-                项目组矩阵（API / 表单双域；点项目组名按组筛选，点数字下钻对应结果页）
-              </div>
-              <GroupMatrixTable
+          <a-tab-pane key="form" title="表单质量">
+            <div class="pane-stack">
+              <FormSummaryPanel
+                v-if="data.form_summary"
+                :form="data.form_summary"
                 :iteration-id="iterationId"
                 :product-line="productLine"
-                :rows="data.groups"
-                @select-group="selectGroup"
               />
-            </a-card>
-          </a-tab-pane>
-
-          <a-tab-pane key="trend" title="趋势与分布">
-            <div class="pane-stack">
               <a-card :bordered="false">
                 <div class="section-title">
-                  趋势（近 6 个迭代）
+                  表单测试独立维护；发版看板按迭代时间窗口读取 F1/F2/F3/F4 最新结果。
                 </div>
-                <TrendPanel :trend="trend" :loading="trendLoading" />
+                <a-button type="outline" @click="goFormResults">
+                  去表单测试结果
+                </a-button>
               </a-card>
-
-              <IssueDistribution :issues="data.issues" />
-
-              <UncoveredTopPanel :apis="data.uncovered_top" :block-reasons="data.execution.block_reasons" />
             </div>
-          </a-tab-pane>
-
-          <a-tab-pane key="ai" title="AI 效能">
-            <AiEfficiencyPanel :ai="data.ai" />
           </a-tab-pane>
         </a-tabs>
         <a-empty v-else description="暂无看板数据" />

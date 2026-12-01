@@ -23,7 +23,6 @@ import {
   startRunReview,
 } from '../services/releaseDashboardService'
 import { locateProjectGroup } from './releaseScopeRules'
-import { useReleaseCheckMatrix } from './useReleaseCheckMatrix'
 import { useReleaseCheckPlan } from './useReleaseCheckPlan'
 import { useReleaseScope } from './useReleaseScope'
 
@@ -66,7 +65,6 @@ export function useReleaseCheck() {
     toQuery,
   } = scope
   const planState = useReleaseCheckPlan(() => toQuery())
-  const matrix = useReleaseCheckMatrix(() => toQuery())
 
   const suite = computed(() => data.value?.suite ?? null)
   const suiteCode = computed(() => suite.value?.suite_code ?? data.value?.suite_code ?? '')
@@ -147,8 +145,9 @@ export function useReleaseCheck() {
   }
 
   async function refresh() {
-    await Promise.all([loadStatus(), planState.load(), matrix.refresh()])
-    syncEffectiveDomains(matrix.effectiveDomains.value)
+    await Promise.all([loadStatus(), planState.load()])
+    if (planState.plan.value)
+      syncEffectiveDomains(planState.plan.value.scope.product_domains)
     syncStatusPolling()
     loadMissingReviews()
   }
@@ -231,7 +230,6 @@ export function useReleaseCheck() {
       const result = await generateReleaseSnapshot(toQuery())
       if (result) {
         await loadStatus()
-        void matrix.refresh()
       }
       return result
     }
@@ -303,9 +301,6 @@ export function useReleaseCheck() {
     handleScopeChange,
     selectGroup,
     setRound,
-    matrixLoading: matrix.loading,
-    matrixGroups: matrix.groups,
-    matrixIterationId: matrix.iterationId,
     refresh,
     triggerCheck,
     triggerReview,

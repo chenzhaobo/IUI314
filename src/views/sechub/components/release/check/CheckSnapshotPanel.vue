@@ -7,11 +7,6 @@ import { conclusionMeta } from '../../../composables/releaseDashboardRules'
 
 defineProps<{
   snapshot: ReleaseSnapshotRow | null
-  generating: boolean
-}>()
-
-const emit = defineEmits<{
-  (e: 'generate'): void
 }>()
 
 function finalText(isFinal: string): string {
@@ -51,15 +46,8 @@ function finalText(isFinal: string): string {
     />
     <div class="snapshot-actions">
       <span class="hint">
-        生成报告会先重算派生检查，并把当前看板指标冻结为快照。
+        报告在「发版报告」页生成；此处只读最近快照。
       </span>
-      <a-button
-        :loading="generating"
-        type="outline"
-        @click="emit('generate')"
-      >
-        生成报告
-      </a-button>
     </div>
   </div>
 </template>

@@ -58,7 +58,9 @@ export function useConfigCheckActions(
     return summary.summary.value?.env.id.trim() ?? ''
   }
 
-  async function runCheck() {
+  async function runCheck(familyOverride?: ConfigRunFamily) {
+    if (familyOverride)
+      family.value = familyOverride
     running.value = true
     try {
       const result = await runConfigCheck(family.value)

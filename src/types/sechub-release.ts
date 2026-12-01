@@ -348,7 +348,10 @@ export interface AgentRunResult {
 export type DefectStatus = 'draft' | 'submitted' | 'fixed' | 'closed'
 
 /** 发版缺陷来源（defect_draft.rs 的 SOURCE_API / SOURCE_CONFIG） */
-export type DefectSource = 'release_api' | 'release_config'
+export type DefectSource = 'release_api' | 'release_config' | 'api_agent_trial' | 'custom_api_scan' | 'form_scan' | 'security_finding'
+
+/** 缺陷域筛选 */
+export type DefectDomain = 'api' | 'form' | 'config' | 'other'
 
 /** `GET /sechub/release/defects` 的列表项（defect_view 出参） */
 export interface ReleaseDefect {
@@ -414,6 +417,7 @@ export interface DefectQuery {
   mine?: boolean
   status?: DefectStatus
   source?: DefectSource
+  domain?: DefectDomain
   keyword?: string
   page_num?: number
   page_size?: number
@@ -429,6 +433,7 @@ export interface DefectFilters {
   projectGroup?: string
   status: '' | DefectStatus
   source: '' | DefectSource
+  domain: '' | DefectDomain
   keyword: string
 }
 
@@ -630,6 +635,8 @@ export interface ConfigItem {
 /** 检查项列表查询（只带非空条件） */
 export interface ConfigItemQuery extends ReleaseScopeQuery {
   scope?: ConfigScope
+  /** meta / api / all */
+  family?: string
   rule_code?: string
   handling?: ConfigHandlingFilter
   severity?: ConfigSeverity
@@ -642,6 +649,7 @@ export interface ConfigItemQuery extends ReleaseScopeQuery {
 /** 汇总查询（summary 只吃范围，不吃列表筛选） */
 export interface ConfigSummaryQuery extends ReleaseScopeQuery {
   scope?: ConfigScope
+  family?: string
 }
 
 /** 明细表列头说明（`GET /config-check/fields`） */
@@ -817,7 +825,7 @@ export interface WaiverRevokeResult {
 // 分母为 0 时为 null；计数类字段没有 null。
 
 /** 发版结论（metrics::Conclusion 的 serde 名） */
-export type ReleaseConclusion = 'blocked' | 'risky' | 'passed'
+export type ReleaseConclusion = 'blocked' | 'risky' | 'passed' | 'untested'
 
 /** 结论触发项（Blocked 在前，最多 10 条） */
 export interface ReleaseTrigger {
@@ -1017,7 +1025,7 @@ export interface ReleaseSnapshotRow {
   product_line: string
   env_id: string
   product_domains: string
-  /** blocked / risky / passed */
+  /** blocked / risky / passed / untested */
   conclusion: string
   /** '1' 已定稿 / '0' 未定稿 */
   is_final: string

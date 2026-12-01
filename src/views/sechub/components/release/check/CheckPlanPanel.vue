@@ -8,7 +8,6 @@
 import type { ReleaseCheckPlanResponse, ReleaseCheckPlanRule } from '@/types/sechub-release'
 import { computed } from 'vue'
 import { formatTime } from '@/hooks'
-
 import {
   durationText,
   estimateText,
@@ -19,7 +18,9 @@ import {
   ruleMap,
   ruleTip,
 } from '../../../composables/releaseCheckPlanRules'
+
 import { runStatusMeta } from '../../../composables/releaseDashboardRules'
+import { toFormResults } from '../../../composables/secNavigation'
 
 const props = defineProps<{
   plan: ReleaseCheckPlanResponse | null
@@ -35,9 +36,32 @@ const emit = defineEmits<{
 const rangeParts = computed(() => (props.plan ? planRangeParts(props.plan) : []))
 const included = computed(() => (props.plan ? includedPlanItems(props.plan) : []))
 const excluded = computed(() => (props.plan ? excludedPlanItems(props.plan) : []))
+const FAMILY_LABELS: Record<string, string> = { api: 'API', config: '配置', form: '表单' }
+function groupsOf(items: typeof included.value) {
+  const order = ['api', 'config', 'form']
+  return order
+    .map(family => ({ family, label: FAMILY_LABELS[family] || family, items: items.filter(item => item.family === family) }))
+    .filter(group => group.items.length)
+}
+const includedGroups = computed(() => groupsOf(included.value))
+const excludedGroups = computed(() => groupsOf(excluded.value))
 const ruleIndex = computed<Record<string, ReleaseCheckPlanRule>>(() => ruleMap(props.plan?.rules ?? []))
 const estimate = computed(() => estimateText(props.plan?.estimate_minutes))
 const canExecute = computed(() => Boolean(props.plan) && !props.plan?.env_error && !props.running && !props.checking)
+function excludedTarget(item: { code: string }) {
+  if (item.code === 'A1')
+    return { name: 'custom-api-test' }
+  if (item.code === 'F1' || item.code === 'F2') {
+    return toFormResults({
+      product_line: props.plan?.product_line,
+      iteration_id: props.plan?.iteration?.id,
+    })
+  }
+  if (item.code === 'F4')
+    return { name: 'form-scan' }
+  return null
+}
+
 const footerHint = computed(() => {
   if (props.plan?.env_error)
     return '缺少测试环境，无法执行'
@@ -85,60 +109,77 @@ const footerHint = computed(() => {
         <div class="section-title">
           会执行（{{ included.length }} 项）
         </div>
-        <div
-          v-for="item in included"
-          :key="item.code"
-          class="plan-item"
-        >
-          <div class="item-head">
-            <a-tag color="blue" size="small">
-              {{ item.code }}
-            </a-tag>
-            <span class="item-name">{{ item.name }}</span>
-            <span class="item-detail">{{ planItemDetail(item) }}</span>
+        <template v-for="group in includedGroups" :key="group.family">
+          <div class="family-title">
+            {{ group.label }}
           </div>
-          <div class="item-desc">
-            {{ item.description }}
-          </div>
-          <div v-if="item.verdicts" class="item-sub">
-            判定口径：{{ item.verdicts }}
-          </div>
-          <a-space
-            v-if="item.rules?.length"
-            :size="4"
-            class="item-rules"
-            wrap
+          <div
+            v-for="item in group.items"
+            :key="item.code"
+            class="plan-item"
           >
-            <a-tooltip
-              v-for="code in item.rules"
-              :key="code"
-              :content="ruleTip(ruleIndex[code])"
-            >
-              <a-tag color="arcoblue" size="small">
-                {{ code }}
+            <div class="item-head">
+              <a-tag color="blue" size="small">
+                {{ item.code }}
               </a-tag>
-            </a-tooltip>
-          </a-space>
-        </div>
+              <span class="item-name">{{ item.name }}</span>
+              <span class="item-detail">{{ planItemDetail(item) }}</span>
+            </div>
+            <div class="item-desc">
+              {{ item.description }}
+            </div>
+            <div v-if="item.verdicts" class="item-sub">
+              判定口径：{{ item.verdicts }}
+            </div>
+            <a-space
+              v-if="item.rules?.length"
+              :size="4"
+              class="item-rules"
+              wrap
+            >
+              <a-tooltip
+                v-for="code in item.rules"
+                :key="code"
+                :content="ruleTip(ruleIndex[code])"
+              >
+                <a-tag color="arcoblue" size="small">
+                  {{ code }}
+                </a-tag>
+              </a-tooltip>
+            </a-space>
+          </div>
+        </template>
       </div>
 
       <div class="plan-section">
         <div class="section-title muted">
           本次不执行（{{ excluded.length }} 项）
         </div>
-        <div
-          v-for="item in excluded"
-          :key="item.code"
-          class="plan-item excluded"
-        >
-          <div class="item-head">
-            <a-tag size="small">
-              {{ item.code }}
-            </a-tag>
-            <span class="item-name">{{ item.name }}</span>
-            <span class="item-detail">{{ item.reason }}</span>
+        <template v-for="group in excludedGroups" :key="group.family">
+          <div class="family-title">
+            {{ group.label }}
           </div>
-        </div>
+          <div
+            v-for="item in group.items"
+            :key="item.code"
+            class="plan-item excluded"
+          >
+            <div class="item-head">
+              <a-tag size="small">
+                {{ item.code }}
+              </a-tag>
+              <span class="item-name">{{ item.name }}</span>
+              <span class="item-detail">{{ item.reason }}</span>
+              <router-link
+                v-if="excludedTarget(item)"
+                class="item-link"
+                :to="excludedTarget(item)!"
+              >
+                去执行
+              </router-link>
+            </div>
+          </div>
+        </template>
       </div>
 
       <div class="plan-meta">
@@ -206,6 +247,8 @@ const footerHint = computed(() => {
 .plan-head .section-title {
   margin-bottom: 4px;
 }
+.item-link { margin-left: 8px; font-size: 12px; }
+.family-title { margin: 8px 0 4px; color: var(--color-text-2); font-size: 12px; font-weight: 600; }
 .section-title.muted {
   color: var(--color-text-2);
 }
