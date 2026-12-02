@@ -338,10 +338,10 @@ watch(() => [props.visible, props.resultId], () => {
             </div>
           </div>
           <a-alert v-if="f4.none?.env_blocked" type="warning" show-icon class="env-alert">
-            NONE 账号被环境阻塞：{{ f4.none.env_blocked }}。本次无法判断 URL 直达权限，不等于发现越权漏洞。
+            NONE 账号被环境阻塞：{{ f4.none.env_blocked }} 本次无法判断 URL 直达权限，不等于发现越权漏洞。
           </a-alert>
           <a-alert v-else-if="f4.all?.env_blocked" type="warning" show-icon class="env-alert">
-            ALL 账号被环境阻塞：{{ f4.all.env_blocked }}。本次无法判断 URL 直达权限。
+            ALL 账号被环境阻塞：{{ f4.all.env_blocked }} 本次无法判断 URL 直达权限。
           </a-alert>
           <div class="stat-grid four">
             <div class="stat-tile">
