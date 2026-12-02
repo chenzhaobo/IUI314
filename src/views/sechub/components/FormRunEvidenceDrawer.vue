@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { FormRunResultDetail } from '@/types/sechub-test-results'
+import { Message } from '@arco-design/web-vue'
 import { computed, ref, watch } from 'vue'
 import { formatTime } from '@/hooks'
 import { fetchFormRunResultDetail } from '../services/formTestService'
@@ -28,9 +29,13 @@ interface DirectSide {
   opened?: boolean
   has_data?: boolean
   hint?: string | null
+  env_blocked?: string | null
   evidence?: string
 }
 interface F4Evidence {
+  form_url?: string
+  get_config_url?: string
+  load_data_url?: string
   all?: DirectSide
   none?: DirectSide
 }
@@ -112,6 +117,8 @@ function suggestionOf(item: string | undefined, verdict: string | undefined): st
   const v = String(verdict || '').toUpperCase()
   if (v === 'PASS')
     return '无需处理。'
+  if (v === 'BLOCKED')
+    return '环境/许可未就绪：先确认目标环境模块许可、账号和应用配置后重测；本次无法判断该测试项的安全结论。'
   if (item === 'f1_perm') {
     if (v === 'FAIL')
       return 'NONE 账号也能打开表单：补充菜单/功能权限校验，或在后端接口校验当前用户权限。'
@@ -143,6 +150,17 @@ function accessClass(value?: boolean | null, badWhenTrue = false): string {
 }
 function elapsedText(): string {
   return data.value?.elapsed_ms != null ? `${data.value.elapsed_ms} ms` : '--'
+}
+async function copyText(text?: string) {
+  if (!text)
+    return
+  try {
+    await navigator.clipboard.writeText(text)
+    Message.success('已复制')
+  }
+  catch {
+    Message.warning('复制失败，请手动选择地址')
+  }
 }
 
 async function load() {
@@ -297,6 +315,34 @@ watch(() => [props.visible, props.resultId], () => {
           <div class="section-head">
             <span class="section-title">直达判定</span>
           </div>
+          <div class="url-panel">
+            <template v-if="f4.form_url">
+              <div class="url-row">
+                <span class="url-label">表单页面</span>
+                <a :href="f4.form_url" target="_blank" rel="noopener noreferrer" class="url-link">{{ f4.form_url }}</a>
+                <a-button size="mini" @click="copyText(f4.form_url)">
+                  复制
+                </a-button>
+              </div>
+              <div class="url-row">
+                <span class="url-label">测试接口</span>
+                <span class="url-api">POST {{ f4.get_config_url }}</span>
+                <span class="url-api">POST {{ f4.load_data_url }}</span>
+              </div>
+              <div class="url-tip">
+                打开表单页需要目标环境登录态；getConfig / loadData 是 POST 接口，不能直接粘贴到地址栏。
+              </div>
+            </template>
+            <div v-else class="url-tip">
+              旧结果未记录测试 URL，重测后会显示表单页面地址。
+            </div>
+          </div>
+          <a-alert v-if="f4.none?.env_blocked" type="warning" show-icon class="env-alert">
+            NONE 账号被环境阻塞：{{ f4.none.env_blocked }}。本次无法判断 URL 直达权限，不等于发现越权漏洞。
+          </a-alert>
+          <a-alert v-else-if="f4.all?.env_blocked" type="warning" show-icon class="env-alert">
+            ALL 账号被环境阻塞：{{ f4.all.env_blocked }}。本次无法判断 URL 直达权限。
+          </a-alert>
           <div class="stat-grid four">
             <div class="stat-tile">
               <span class="tile-label">ALL 打开</span>
@@ -317,11 +363,11 @@ watch(() => [props.visible, props.resultId], () => {
           </div>
           <div class="hint-row">
             <span class="hint-label">ALL 提示</span>
-            <span>{{ f4.all?.hint || '--' }}</span>
+            <span>{{ f4.all?.hint || f4.all?.env_blocked || '--' }}</span>
           </div>
           <div class="hint-row">
             <span class="hint-label">NONE 提示</span>
-            <span>{{ f4.none?.hint || '--' }}</span>
+            <span>{{ f4.none?.hint || f4.none?.env_blocked || '--' }}</span>
           </div>
           <a-collapse ghost>
             <a-collapse-item key="all" header="ALL 直达证据">
@@ -362,6 +408,13 @@ watch(() => [props.visible, props.resultId], () => {
 .meta-value { display: block; overflow: hidden; color: var(--color-text-1); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .section-card { margin-top: 12px; padding: 14px 16px; background: #fff; border-radius: 8px; }
 .raw-card { padding: 0 8px; }
+.url-panel { margin-bottom: 12px; padding: 10px 12px; background: var(--color-fill-1); border-radius: 6px; }
+.url-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.url-label { flex: none; min-width: 64px; color: var(--color-text-3); font-size: 12px; }
+.url-link { flex: 1; min-width: 240px; overflow-wrap: anywhere; color: rgb(var(--primary-6)); font-size: 12px; }
+.url-api { color: var(--color-text-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+.url-tip { color: var(--color-text-3); font-size: 12px; line-height: 1.6; }
+.env-alert { margin-bottom: 10px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .section-title { color: var(--color-text-1); font-size: 14px; font-weight: 600; }
 .count { color: var(--color-text-3); font-size: 12px; }
