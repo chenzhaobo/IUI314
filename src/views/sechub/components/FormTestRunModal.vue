@@ -23,7 +23,7 @@ const ITEMS = [
   { value: 'f4_url', label: 'F4 URL 直达越权' },
   { value: 'f3_meta', label: 'F3 元数据检查' },
 ]
-const DEFAULT_SELECTED = ['f1_perm', 'f2_inject', 'f4_url']
+const DEFAULT_SELECTED = ['f1_perm', 'f2_inject', 'f4_url', 'f3_meta']
 const selected = ref<string[]>(ITEMS.map(item => item.value))
 const running = ref(false)
 const polling = ref(false)
