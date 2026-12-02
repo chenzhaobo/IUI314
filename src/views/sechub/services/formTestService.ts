@@ -34,6 +34,10 @@ export function fetchFormRunResults(query: Record<string, unknown>): Promise<For
   return getAction<FormRunResultResponse>(ApiSecFormTest.results, query)
 }
 
+export function fetchFormResultsTree(query: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+  return getAction(ApiSecFormTest.tree, query)
+}
+
 export function fetchFormF3Detail(query: { env_id: string, form_number: string }): Promise<{ form_number: string, list: Array<Record<string, unknown>>, total: number } | null> {
   return getAction(ApiSecFormTest.f3Detail, query)
 }

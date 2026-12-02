@@ -7,6 +7,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { formatTime } from '@/hooks'
+import FormAutomationRunModal from './components/FormAutomationRunModal.vue'
 import { fetchFormRuns } from './services/formTestService'
 
 // eslint-disable-next-line vue/component-definition-name-casing
@@ -14,6 +15,7 @@ defineOptions({ name: 'form-scan' })
 
 const router = useRouter()
 const loading = ref(false)
+const createVisible = ref(false)
 const rows = ref<any[]>([])
 const total = ref(0)
 const pageNum = ref(1)
@@ -51,6 +53,10 @@ async function load() {
 }
 void load()
 
+function onCreated() {
+  void load()
+}
+
 function openResults(record: any) {
   if (!record?.id)
     return
@@ -70,9 +76,14 @@ function openResults(record: any) {
             单表单/批量表单测试运行记录；F1/F2/F4 结果进「表单测试结果」，F3 元数据检查进「配置检查」。
           </div>
         </div>
-        <a-button :loading="loading" @click="load">
-          刷新
-        </a-button>
+        <a-space>
+          <a-button :loading="loading" @click="load">
+            刷新
+          </a-button>
+          <a-button type="primary" @click="createVisible = true">
+            新建测试
+          </a-button>
+        </a-space>
       </div>
       <a-table
         :data="rows"
@@ -116,6 +127,7 @@ function openResults(record: any) {
         </template>
       </a-table>
     </a-card>
+    <FormAutomationRunModal v-model:visible="createVisible" @completed="onCreated" />
   </div>
 </template>
 

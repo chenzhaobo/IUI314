@@ -258,6 +258,7 @@ function openEvidence(row: FormOverviewItemRow, item: FormTestItemKey) {
           </span>
         </div>
         <div class="toolbar-spacer" />
+        <span class="form-item-legend">F1 表单打开权限 · F2 字段注入 · F3 元数据配置检查 · F4 URL 直达越权</span>
         <a-tag v-if="scope.kind !== 'all'" size="small" color="arcoblue">
           已选：{{ scope.label }}
         </a-tag>

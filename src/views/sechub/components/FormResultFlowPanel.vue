@@ -104,8 +104,8 @@ function formatTimeText(val: unknown): string {
 }
 
 const ITEM_LABEL: Record<string, string> = {
-  f1_perm: 'F1 权限',
-  f2_inject: 'F2 注入',
+  f1_perm: 'F1 表单权限',
+  f2_inject: 'F2 字段注入',
   f4_url: 'F4 URL直达',
 }
 

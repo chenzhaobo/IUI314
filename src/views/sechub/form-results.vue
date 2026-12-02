@@ -7,14 +7,13 @@ import type { FormOverviewItemRow, FormOverviewResponse, FormTestItemKey } from 
  * 按表单：GET /sechub/form-test/overview?only_executed=1，一行一表单 F1/F2/F3/F4；
  * 结果流水：GET /sechub/form-test/results（表单+测试项+角色+运行）。
  */
-import type { TreeScope } from '@/views/metadata/components/EntityMetaTree.vue'
 import { computed, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { ApiSecFormTest } from '@/api/sechubApis'
 import ListPage from '@/components/common/ListPage.vue'
 import { useGet } from '@/hooks'
-import EntityMetaTree from '@/views/metadata/components/EntityMetaTree.vue'
+import ApiInventoryTree from '@/views/metadata/components/ApiInventoryTree.vue'
 import FormItemMatrixTable from './components/FormItemMatrixTable.vue'
 import FormOverviewScanDrawer from './components/FormOverviewScanDrawer.vue'
 import FormResultFlowPanel from './components/FormResultFlowPanel.vue'
@@ -34,7 +33,14 @@ const DIMENSION_OPTIONS = [
 ]
 const activeTab = ref<'forms' | 'flow'>('forms')
 const dimension = ref('app')
-const scope = ref<TreeScope>({ dimension: 'app', kind: 'all', code: '', label: '全部表单', appNumber: '' })
+interface FormResultTreeScope {
+  dimension?: string
+  kind: 'all' | 'group' | 'app' | 'api'
+  code: string
+  label?: string
+  appNumber?: string
+}
+const scope = ref<FormResultTreeScope>({ dimension: 'app', kind: 'all', code: '', label: '全部表单', appNumber: '' })
 
 const filters = reactive({
   form_number: String(route.query.form_number || ''),
@@ -48,23 +54,24 @@ const scopeParams = computed<Record<string, string | boolean>>(() => {
   const selected = scope.value
   const params: Record<string, string | boolean> = {}
   if (selected.kind === 'group') {
-    if (dimension.value === 'app')
+    if (dimension.value === 'app' && selected.code !== 'all')
       params.cloud = selected.code
-    else
+    else if (dimension.value !== 'app')
       params[dimension.value] = selected.code
   }
   else if (selected.kind === 'app') {
     params.app_number = selected.code
   }
-  else if (selected.kind === 'menu') {
+  else if (selected.kind === 'api') {
     params.form_number = selected.code
-  }
-  else if (selected.kind === 'unclassified') {
-    params.app_number = selected.code
-    params.unclassified = true
   }
   return params
 })
+
+const treeExtraParams = computed(() => ({
+  keyword: filters.keyword || undefined,
+  verdict: filters.verdict === 'pass' ? 'PASS' : filters.verdict === 'fail' ? 'FAIL' : undefined,
+}))
 
 const queryParams = computed(() => ({
   form_number: filters.form_number || undefined,
@@ -93,7 +100,7 @@ const pagination = computed(() => ({
   showPageSize: true,
 }))
 
-function handleTreeSelect(selected: TreeScope) {
+function handleTreeSelect(selected: FormResultTreeScope) {
   scope.value = selected
   pageNum.value = 1
   void fetchData()
@@ -179,8 +186,13 @@ function resetFlowSearch() {
         </div>
       </template>
       <template #aside>
-        <EntityMetaTree
+        <ApiInventoryTree
           :dimension="dimension"
+          depth="api"
+          endpoint="/sechub/form-test/tree"
+          :extra-params="treeExtraParams"
+          root-label="有结果表单"
+          empty-text="暂无表单测试结果"
           @select="handleTreeSelect"
         />
       </template>
@@ -243,10 +255,10 @@ function resetFlowSearch() {
             <div class="f-mid">
               <a-select v-model="flowSearch.test_item" placeholder="测试项" allow-clear @change="applyFlowSearch">
                 <a-option value="f1_perm">
-                  F1 权限
+                  F1 表单权限
                 </a-option>
                 <a-option value="f2_inject">
-                  F2 注入
+                  F2 字段注入
                 </a-option>
                 <a-option value="f4_url">
                   F4 URL直达
@@ -295,6 +307,7 @@ function resetFlowSearch() {
           </template>
         </span>
         <div class="toolbar-spacer" />
+        <span class="form-item-legend">F1 表单打开权限 · F2 字段注入 · F3 元数据配置检查 · F4 URL 直达越权</span>
       </template>
 
       <template #default="{ tableHeight }">
@@ -341,5 +354,6 @@ function resetFlowSearch() {
 .aside-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dimension-select { width: 128px; font-weight: 400; }
 .toolbar-spacer { flex: 1; }
+.form-item-legend { color: var(--color-text-3); font-size: 12px; }
 .hint { color: var(--color-text-3); font-size: 12px; }
 </style>
