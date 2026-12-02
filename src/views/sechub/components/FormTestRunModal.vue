@@ -21,7 +21,9 @@ const ITEMS = [
   { value: 'f1_perm', label: 'F1 表单打开权限' },
   { value: 'f2_inject', label: 'F2 字段注入（XSS/SQLi/Java反射）' },
   { value: 'f4_url', label: 'F4 URL 直达越权' },
+  { value: 'f3_meta', label: 'F3 元数据检查（全环境，耗时）' },
 ]
+const DEFAULT_SELECTED = ['f1_perm', 'f2_inject', 'f4_url']
 const selected = ref<string[]>(ITEMS.map(item => item.value))
 const running = ref(false)
 const polling = ref(false)
@@ -32,7 +34,7 @@ const formText = computed(() => String(props.row?.form_number || ''))
 
 watch(() => props.visible, (visible) => {
   if (visible) {
-    selected.value = ITEMS.map(item => item.value)
+    selected.value = [...DEFAULT_SELECTED]
     running.value = false
     polling.value = false
     statusText.value = ''
@@ -72,9 +74,9 @@ async function submit() {
       const run = await fetchFormRun(res.run_id)
       if (!run)
         break
-      const expected = Math.max(1, selected.value.length)
+      const expected = Math.max(1, selected.value.filter(item => item !== 'f3_meta').length)
       progress.value = Math.min(99, Math.round((run.result_count / expected) * 100))
-      statusText.value = `执行中：${run.status}（${run.result_count} / ${selected.value.length} 项）`
+      statusText.value = `执行中：${run.status}（${run.result_count} / ${Math.max(1, selected.value.filter(item => item !== 'f3_meta').length)} 项）`
       if (run.status !== 'pending' && run.status !== 'running') {
         const summary = `PASS ${run.pass_cnt} / FAIL ${run.fail_cnt} / REVIEW ${run.review_cnt} / BLOCKED ${run.block_cnt} / ERROR ${run.error_cnt}`
         if (run.fail_cnt > 0 || run.error_cnt > 0)

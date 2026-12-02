@@ -29,7 +29,9 @@ const ITEMS = [
   { value: 'f1_perm', label: 'F1 表单打开权限' },
   { value: 'f2_inject', label: 'F2 字段注入（XSS/SQLi/Java反射）' },
   { value: 'f4_url', label: 'F4 URL 直达越权' },
+  { value: 'f3_meta', label: 'F3 元数据检查（全环境，耗时）' },
 ]
+const DEFAULT_SELECTED = ['f1_perm', 'f2_inject', 'f4_url']
 const envs = ref<EnvOption[]>([])
 const secEnvId = ref('')
 const formsText = ref('')
@@ -71,7 +73,7 @@ watch(() => props.visible, (visible) => {
     return
   formsText.value = (props.initialFormNumbers || []).join('\n')
   taskName.value = ''
-  selected.value = ITEMS.map(item => item.value)
+  selected.value = [...DEFAULT_SELECTED]
   secEnvId.value = ''
   statusText.value = ''
   dimension.value = 'project_group'
@@ -163,7 +165,7 @@ async function submit() {
       const run = await fetchFormRun(res.run_id)
       if (!run)
         break
-      const expected = forms.length * selected.value.length
+      const expected = forms.length * selected.value.filter(item => item !== 'f3_meta').length
       progress.value = expected > 0
         ? Math.min(99, Math.round((run.result_count / expected) * 100))
         : Math.min(95, run.result_count * 5)
