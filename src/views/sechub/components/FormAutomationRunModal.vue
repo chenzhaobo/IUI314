@@ -41,6 +41,7 @@ const scopeLoading = ref(false)
 const selected = ref<string[]>(ITEMS.map(item => item.value))
 const running = ref(false)
 const statusText = ref('')
+const progress = ref(0)
 const formCount = computed(() => parseForms(formsText.value).length)
 const DIMENSIONS = [
   { value: 'project_group', label: '项目组' },
@@ -162,7 +163,11 @@ async function submit() {
       const run = await fetchFormRun(res.run_id)
       if (!run)
         break
-      statusText.value = `执行中：${run.status}（${run.total_cases} 项）`
+      const expected = forms.length * selected.value.length
+      progress.value = expected > 0
+        ? Math.min(99, Math.round((run.result_count / expected) * 100))
+        : Math.min(95, run.result_count * 5)
+      statusText.value = `执行中：${run.status}（${run.result_count} 项）`
       if (run.status !== 'pending' && run.status !== 'running') {
         Message.success(`表单测试完成：PASS ${run.pass_cnt} / FAIL ${run.fail_cnt} / REVIEW ${run.review_cnt}`)
         emit('completed', res.run_id)
@@ -232,6 +237,7 @@ async function submit() {
       <a-form-item label="测试项">
         <a-checkbox-group v-model="selected" :options="ITEMS" />
       </a-form-item>
+      <a-progress v-if="running" :percent="progress / 100" :status="running ? 'normal' : 'success'" />
       <a-alert v-if="statusText" type="info" :show-icon="true">
         {{ statusText }}
       </a-alert>

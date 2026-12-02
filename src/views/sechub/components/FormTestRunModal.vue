@@ -26,6 +26,7 @@ const selected = ref<string[]>(ITEMS.map(item => item.value))
 const running = ref(false)
 const polling = ref(false)
 const statusText = ref('')
+const progress = ref(0)
 const envText = computed(() => String(props.row?.env_name || props.row?.env_id || '--'))
 const formText = computed(() => String(props.row?.form_number || ''))
 
@@ -35,6 +36,7 @@ watch(() => props.visible, (visible) => {
     running.value = false
     polling.value = false
     statusText.value = ''
+    progress.value = 0
   }
 })
 
@@ -70,7 +72,9 @@ async function submit() {
       const run = await fetchFormRun(res.run_id)
       if (!run)
         break
-      statusText.value = `执行中：${run.status}（${run.total_cases} 项）`
+      const expected = Math.max(1, selected.value.length)
+      progress.value = Math.min(99, Math.round((run.result_count / expected) * 100))
+      statusText.value = `执行中：${run.status}（${run.result_count} / ${selected.value.length} 项）`
       if (run.status !== 'pending' && run.status !== 'running') {
         const summary = `PASS ${run.pass_cnt} / FAIL ${run.fail_cnt} / REVIEW ${run.review_cnt} / BLOCKED ${run.block_cnt} / ERROR ${run.error_cnt}`
         if (run.fail_cnt > 0 || run.error_cnt > 0)
@@ -117,6 +121,12 @@ async function submit() {
         F3 元数据扫描是全环境配置检查，不随单个表单执行；请到「配置检查 → 表单配置」查看。
       </div>
     </div>
+    <a-progress
+      v-if="running || polling"
+      :percent="progress / 100"
+      :status="polling ? 'normal' : 'success'"
+      :show-text="true"
+    />
     <a-alert v-if="statusText" type="info" :show-icon="true">
       {{ statusText }}
     </a-alert>

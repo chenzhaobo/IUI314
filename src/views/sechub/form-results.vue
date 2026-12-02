@@ -8,7 +8,7 @@ import type { FormOverviewItemRow, FormOverviewResponse, FormTestItemKey } from 
  * 结果流水：GET /sechub/form-test/results（表单+测试项+角色+运行）。
  */
 import { computed, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import { ApiSecFormTest } from '@/api/sechubApis'
 import ListPage from '@/components/common/ListPage.vue'
@@ -26,6 +26,7 @@ import FormTestRunModal from './components/FormTestRunModal.vue'
 defineOptions({ name: 'form-results' })
 
 const route = useRoute()
+const router = useRouter()
 const DIMENSION_OPTIONS = [
   { value: 'app', label: '按应用' },
   { value: 'project_group', label: '按项目组' },
@@ -103,6 +104,14 @@ const pagination = computed(() => ({
 
 function handleTreeSelect(selected: FormResultTreeScope) {
   scope.value = selected
+  // 左树点选是新的范围，清掉路由带入的表单/运行固定过滤
+  filters.form_number = ''
+  if (route.query.form_number || route.query.run_id) {
+    const query = { ...route.query }
+    delete query.form_number
+    delete query.run_id
+    void router.replace({ query })
+  }
   pageNum.value = 1
   void fetchData()
 }

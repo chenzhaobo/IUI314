@@ -212,7 +212,7 @@ async function runMetaCheck() {
       Message.success('已开始元数据检查，完成后刷新 F3 列')
       setTimeout(() => {
         void fetchData()
-      }, 3000)
+      }, 15000)
     }
   }
   finally {
