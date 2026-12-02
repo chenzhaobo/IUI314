@@ -16,7 +16,9 @@ interface F3Row {
   object_name: string | null
   severity: string
   state: string
-  last_seen_at: string
+  hit?: boolean
+  evidence?: unknown
+  last_seen_at: string | null
 }
 
 const props = withDefaults(defineProps<{
@@ -32,12 +34,31 @@ const rows = ref<F3Row[]>([])
 const columns: TableColumnData[] = [
   { title: '规则', dataIndex: 'rule_code', width: 76 },
   { title: '检查项', dataIndex: 'rule_title', width: 190, ellipsis: true, tooltip: true },
-  { title: '对象', dataIndex: 'object_key', width: 180, ellipsis: true, tooltip: true },
+  { title: '操作 / 对象', dataIndex: 'object_name', width: 200, ellipsis: true, tooltip: true },
   { title: '级别', dataIndex: 'severity', width: 76 },
   { title: '状态', dataIndex: 'state', width: 76, slotName: 'state' },
+  { title: '说明', dataIndex: 'rule_description', width: 240, ellipsis: true, tooltip: true },
   { title: '最近命中', dataIndex: 'last_seen_at', width: 170, slotName: 'last_seen_at' },
 ]
 const openCount = computed(() => rows.value.filter(row => row.state === 'open').length)
+
+function operationText(row: F3Row): string {
+  if (row.object_name && row.object_name.trim())
+    return row.object_name
+  if (row.object_type === 'form_op' || row.object_key.includes(':'))
+    return row.object_key.split(':').slice(1).join(':') || '表单操作'
+  return '表单级'
+}
+function detailText(row: F3Row): string {
+  if (!row.hit)
+    return `未命中（${row.rule_title}）`
+  if (row.rule_code === 'M04' && row.evidence && typeof row.evidence === 'object') {
+    const ev = row.evidence as Record<string, unknown>
+    const enable = ev.logEnable
+    return `${ev.oper_name || ev.oper_key || '操作'}：${enable ? '已开日志' : '未开启操作日志'}`
+  }
+  return row.rule_description || '命中规则'
+}
 
 async function loadDetail() {
   if (!props.formNumber.trim() || !props.envId.trim()) {
@@ -67,6 +88,12 @@ watch(() => [visible.value, props.formNumber, props.envId], () => {
         开放 {{ openCount }} / 检查项 {{ rows.length }}；F3 来自全环境配置检查，按表单过滤展示。
       </div>
       <a-table :data="rows" :columns="columns" :pagination="false" row-key="id" size="small">
+        <template #object_name="{ record }">
+          <span>{{ operationText(record) }}</span>
+        </template>
+        <template #rule_description="{ record }">
+          <span>{{ detailText(record) }}</span>
+        </template>
         <template #state="{ record }">
           <a-tag :color="record.state === 'open' ? 'red' : record.state === 'waived' ? 'orange' : 'green'" size="small">
             {{ record.state }}

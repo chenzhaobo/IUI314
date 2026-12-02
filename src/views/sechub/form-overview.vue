@@ -303,7 +303,7 @@ function openEvidence(row: FormOverviewItemRow, item: FormTestItemKey) {
         <div class="toolbar-spacer" />
         <span class="form-item-legend">F1 表单打开权限 · F2 字段注入 · F3 元数据配置检查 · F4 URL 直达越权</span>
         <a-button size="small" :loading="metaRunning" @click="runMetaCheck">
-          元数据检查
+          元数据检查（全部）
         </a-button>
         <a-button size="small" :disabled="!selectedKeys.length" @click="openBatchTest">
           测试选中{{ selectedKeys.length ? `（${selectedKeys.length}）` : '' }}

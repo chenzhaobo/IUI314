@@ -29,7 +29,7 @@ const ITEMS = [
   { value: 'f1_perm', label: 'F1 表单打开权限' },
   { value: 'f2_inject', label: 'F2 字段注入（XSS/SQLi/Java反射）' },
   { value: 'f4_url', label: 'F4 URL 直达越权' },
-  { value: 'f3_meta', label: 'F3 元数据检查（全环境，耗时）' },
+  { value: 'f3_meta', label: 'F3 元数据检查（仅选中表单）' },
 ]
 const DEFAULT_SELECTED = ['f1_perm', 'f2_inject', 'f4_url']
 const envs = ref<EnvOption[]>([])
