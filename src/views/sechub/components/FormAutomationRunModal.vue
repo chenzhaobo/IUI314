@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 表单自动化回归：批量选择表单 + F1/F2/F4 发起一次表单测试运行。 */
+/** 表单自动化回归：批量选择表单 + F1/F2/F4/F3 发起一次表单测试运行。 */
 import { Message } from '@arco-design/web-vue'
 import { computed, ref, watch } from 'vue'
 import { ApiMetadataEntityMeta } from '@/api/metadataApis'
@@ -29,7 +29,7 @@ const ITEMS = [
   { value: 'f1_perm', label: 'F1 表单打开权限' },
   { value: 'f2_inject', label: 'F2 字段注入（XSS/SQLi/Java反射）' },
   { value: 'f4_url', label: 'F4 URL 直达越权' },
-  { value: 'f3_meta', label: 'F3 元数据检查（仅选中表单）' },
+  { value: 'f3_meta', label: 'F3 元数据检查' },
 ]
 const DEFAULT_SELECTED = ['f1_perm', 'f2_inject', 'f4_url']
 const envs = ref<EnvOption[]>([])
@@ -212,7 +212,7 @@ async function submit() {
           :auto-size="{ minRows: 3, maxRows: 8 }"
         />
         <div class="hint">
-          已识别 {{ formCount }} 个表单；也可用下方维度范围批量圈定。F1/F2/F4 按表单执行，F3 元数据检查不随单次运行执行。
+          已识别 {{ formCount }} 个表单；也可用下方维度范围批量圈定。F1/F2/F4/F3 均按选中的表单执行，F3 只扫描本次范围内的表单。
         </div>
       </a-form-item>
       <a-form-item label="维度范围">

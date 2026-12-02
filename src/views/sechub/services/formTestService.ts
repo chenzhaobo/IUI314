@@ -1,5 +1,6 @@
 /** 表单测试独立运行/结果 API（不再经过用例表）。 */
 import type {
+  FormF3Detail,
   FormOverviewResponse,
   FormRunResultDetail,
   FormRunResultResponse,
@@ -61,8 +62,8 @@ export function fetchFormResultsTree(query: Record<string, unknown>): Promise<Re
   return getAction(ApiSecFormTest.tree, query)
 }
 
-export function fetchFormF3Detail(query: { env_id: string, form_number: string }): Promise<{ form_number: string, list: Array<Record<string, unknown>>, total: number } | null> {
-  return getAction(ApiSecFormTest.f3Detail, query)
+export function fetchFormF3Detail(query: { env_id: string, form_number: string }): Promise<FormF3Detail | null> {
+  return getAction<FormF3Detail>(ApiSecFormTest.f3Detail, query)
 }
 
 export function fetchFormRunResultDetail(resultId: string): Promise<FormRunResultDetail | null> {

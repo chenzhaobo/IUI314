@@ -48,19 +48,19 @@ const CONCLUSION: Record<string, { label: string, color: string }> = {
 }
 
 const columns = computed<TableColumnData[]>(() => [
-  { title: '表单编码', dataIndex: 'form_number', width: 190, ellipsis: true, tooltip: true, fixed: 'left' },
-  { title: '表单名称', dataIndex: 'entity_name', width: 160, ellipsis: true, tooltip: true },
-  { title: '应用', width: 150, slotName: 'app' },
-  { title: '云', dataIndex: 'cloud_name', width: 100, ellipsis: true, tooltip: true },
-  { title: '产品领域', dataIndex: 'product_domain', width: 120, ellipsis: true, tooltip: true },
-  { title: '业务领域', dataIndex: 'business_area', width: 110, ellipsis: true, tooltip: true },
-  { title: '项目组', width: 170, slotName: 'group' },
-  { title: 'F1 表单权限', width: 120, slotName: 'f1' },
-  { title: 'F2 字段注入', width: 120, slotName: 'f2' },
-  { title: 'F3 元数据检查', width: 130, slotName: 'f3' },
-  { title: 'F4 URL直达', width: 130, slotName: 'f4' },
-  { title: '结论', width: 90, slotName: 'conclusion' },
-  { title: '操作', width: 130, slotName: 'actions', fixed: 'right' },
+  { title: '表单编码', dataIndex: 'form_number', width: 170, ellipsis: true, tooltip: true, fixed: 'left' },
+  { title: '表单名称', dataIndex: 'entity_name', width: 140, ellipsis: true, tooltip: true },
+  { title: 'F1 表单权限', width: 90, slotName: 'f1' },
+  { title: 'F2 字段注入', width: 90, slotName: 'f2' },
+  { title: 'F3 元数据检查', width: 110, slotName: 'f3' },
+  { title: 'F4 URL直达', width: 100, slotName: 'f4' },
+  { title: '结论', width: 80, slotName: 'conclusion' },
+  { title: '操作', width: 110, slotName: 'actions', fixed: 'right' },
+  { title: '应用', width: 140, slotName: 'app' },
+  { title: '云', dataIndex: 'cloud_name', width: 80, ellipsis: true, tooltip: true },
+  { title: '产品领域', dataIndex: 'product_domain', width: 90, ellipsis: true, tooltip: true },
+  { title: '业务领域', dataIndex: 'business_area', width: 80, ellipsis: true, tooltip: true },
+  { title: '项目组', width: 140, slotName: 'group' },
 ])
 
 function meta(verdict?: string | null) {
@@ -94,7 +94,7 @@ function tipOf(row: FormOverviewItemRow, item: FormTestItemKey) {
     :pagination="pagination"
     :row-selection="selectable ? rowSelection : undefined"
     :selected-keys="selectedKeys"
-    :scroll="{ x: 1780, y: tableHeight }"
+    :scroll="{ x: 1520, y: tableHeight }"
     row-key="form_number"
     size="small"
     @selection-change="(keys: (string | number)[]) => emit('selectionChange', keys)"
@@ -137,7 +137,7 @@ function tipOf(row: FormOverviewItemRow, item: FormTestItemKey) {
       </a-tooltip>
     </template>
     <template #f3="{ record }">
-      <a-tooltip :content="f3Of(record).total === 0 ? 'F3 是元数据配置检查，需在「配置检查 → 表单配置」执行全环境扫描' : `${f3Label(record)} · 开放 ${f3Of(record).open} / 规则 ${f3Of(record).total}`">
+      <a-tooltip :content="f3Of(record).total === 0 ? 'F3 只检查当前表单；点击「测试」勾选 F3 执行' : `${f3Label(record)} · 开放 ${f3Of(record).open} / 规则 ${f3Of(record).total}；点击查看操作级明细`">
         <a-tag :color="meta(f3Of(record).verdict).color" size="small" class="clickable" @click="emit('openF3', record)">
           {{ f3Label(record) }}
         </a-tag>

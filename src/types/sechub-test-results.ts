@@ -365,7 +365,6 @@ export interface ResultsTreeResponse {
   unclassified: ResultsTreeApp[]
 }
 
-
 /** 表单测试项（F1/F2/F4；F3 走配置检查） */
 export type FormTestItemKey = 'f1_perm' | 'f2_inject' | 'f4_url'
 
@@ -381,6 +380,62 @@ export interface FormTestF3Result {
   verdict: string
   tested_at: string | null
   open: number
+  total: number
+}
+
+export interface FormF3OperationEvidence {
+  logEnable?: boolean
+  oper_key?: string
+  oper_name?: string
+  permission_bound?: boolean
+}
+
+export interface FormF3DetailItem {
+  id: string
+  rule_code: string
+  rule_title: string
+  rule_description: string
+  object_type: string
+  object_key: string
+  object_name: string | null
+  severity: string
+  state: 'open' | 'waived' | 'pass' | 'na' | string
+  hit: boolean
+  exists?: boolean
+  last_seen_at: string | null
+  evidence?: FormF3OperationEvidence | null
+}
+
+export interface FormF3DetailRule {
+  rule_code: string
+  rule_title: string
+  rule_description: string
+  severity: string
+  object_type: string
+  state: 'open' | 'waived' | 'pass' | 'na' | string
+  hit: boolean
+  count: number
+  open_count: number
+  pass_count: number
+  na_count: number
+  items: FormF3DetailItem[]
+}
+
+export interface FormF3DetailSummary {
+  rule_count: number
+  open_rules: number
+  object_count: number
+  open_objects: number
+  na_objects: number
+  operation_count: number
+  operation_open_count: number
+}
+
+export interface FormF3Detail {
+  form_number: string
+  summary: FormF3DetailSummary
+  rules: FormF3DetailRule[]
+  list: FormF3DetailItem[]
   total: number
 }
 

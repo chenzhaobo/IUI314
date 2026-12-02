@@ -14,6 +14,9 @@ interface F2Outcome {
   elapsed_ms?: number | null
   evidence?: unknown
 }
+interface F2Row extends F2Outcome {
+  _key: string
+}
 interface F1Evidence {
   all_can_open?: boolean
   none_can_open?: boolean
@@ -43,6 +46,11 @@ const ITEM_LABEL: Record<string, string> = {
   f2_inject: 'F2 字段注入',
   f4_url: 'F4 URL 直达越权',
 }
+const TEST_DESCRIPTION: Record<string, string> = {
+  f1_perm: '用 ALL 与 NONE 账号分别走「首页 → 我的应用 → 应用菜单 → 打开表单」链路，比较是否能打开目标表单。',
+  f2_inject: '在表单列表查询条件的字段中注入 XSS / SQL / Java 反射 payload，观察响应异常、回显与耗时，只读探测，不调用保存等写操作。',
+  f4_url: '不经过菜单，直接用表单编码和运行时 appId 打开表单并加载数据；ALL 与 NONE 各一次，比较是否能读到数据。',
+}
 const loading = ref(false)
 const error = ref('')
 const data = ref<FormRunResultDetail | null>(null)
@@ -51,6 +59,20 @@ const evidence = computed<Record<string, unknown>>(() => {
   return value && typeof value === 'object' ? value as Record<string, unknown> : {}
 })
 const f2Outcomes = computed<F2Outcome[]>(() => (evidence.value.outcomes as F2Outcome[] | undefined) ?? [])
+const f2Rows = computed<F2Row[]>(() => f2Outcomes.value.map((item, index) => ({
+  ...item,
+  _key: `${item.vuln_type || 'type'}-${item.field || 'field'}-${index}`,
+})))
+const f2Stats = computed(() => {
+  const order = ['PASS', 'FAIL', 'REVIEW', 'BLOCKED', 'ERROR']
+  const colors: Record<string, string> = { PASS: 'green', FAIL: 'red', REVIEW: 'orange', BLOCKED: 'gray', ERROR: 'red' }
+  const counts = new Map<string, number>()
+  for (const item of f2Rows.value) {
+    const verdict = String(item.verdict || 'REVIEW').toUpperCase()
+    counts.set(verdict, (counts.get(verdict) || 0) + 1)
+  }
+  return order.filter(key => counts.has(key)).map(key => ({ label: key, count: counts.get(key) || 0, color: colors[key] }))
+})
 const f1 = computed<F1Evidence>(() => evidence.value as F1Evidence)
 const f4 = computed<F4Evidence>(() => evidence.value as F4Evidence)
 const prettyEvidence = computed(() => {
@@ -62,6 +84,28 @@ const prettyEvidence = computed(() => {
   catch {
     return String(data.value.evidence)
   }
+})
+const itemLabel = computed(() => ITEM_LABEL[data.value?.test_item || ''] || data.value?.test_item || '--')
+const description = computed(() => TEST_DESCRIPTION[data.value?.test_item || ''] || '按测试项执行探测并记录请求与响应证据。')
+const verdictColor = computed(() => {
+  const verdict = String(data.value?.verdict || '').toUpperCase()
+  if (verdict === 'PASS')
+    return 'green'
+  if (verdict === 'FAIL' || verdict === 'ERROR')
+    return 'red'
+  if (verdict === 'BLOCKED')
+    return 'gray'
+  return 'orange'
+})
+const verdictTone = computed(() => {
+  const verdict = String(data.value?.verdict || '').toUpperCase()
+  if (verdict === 'PASS')
+    return 'pass'
+  if (verdict === 'FAIL' || verdict === 'ERROR')
+    return 'fail'
+  if (verdict === 'BLOCKED')
+    return 'blocked'
+  return 'review'
 })
 
 function suggestionOf(item: string | undefined, verdict: string | undefined): string {
@@ -84,6 +128,21 @@ function suggestionOf(item: string | undefined, verdict: string | undefined): st
     return 'ALL 账号也无法直达：确认表单编码、应用 appId、环境路由；若确认编码正确，再排查页面打开链路。'
   }
   return '请结合证据人工复核。'
+}
+
+function boolText(value?: boolean | null): string {
+  return value ? '是' : '否'
+}
+/** badWhenTrue：像 NONE 账号能打开/读到数据这种“是”反而是风险 */
+function accessClass(value?: boolean | null, badWhenTrue = false): string {
+  if (value == null)
+    return 'bool-no'
+  if (badWhenTrue)
+    return value ? 'bool-bad' : 'bool-good'
+  return value ? 'bool-good' : 'bool-warn'
+}
+function elapsedText(): string {
+  return data.value?.elapsed_ms != null ? `${data.value.elapsed_ms} ms` : '--'
 }
 
 async function load() {
@@ -109,75 +168,94 @@ watch(() => [props.visible, props.resultId], () => {
 </script>
 
 <template>
-  <a-drawer :visible="visible" title="表单测试结果详情" width="760" @cancel="emit('update:visible', false)">
+  <a-drawer
+    :visible="visible"
+    :width="880"
+    :footer="false"
+    title="表单测试结果详情"
+    @cancel="emit('update:visible', false)"
+  >
     <a-spin :loading="loading" style="width: 100%">
       <a-alert v-if="error" type="error">
         {{ error }}
       </a-alert>
       <template v-else-if="data">
-        <a-descriptions :column="2" bordered size="small">
-          <a-descriptions-item label="表单" :span="2">
-            {{ data.form_number }} {{ data.form_name || '' }}
-          </a-descriptions-item>
-          <a-descriptions-item label="测试项">
-            {{ ITEM_LABEL[data.test_item] || data.test_item }}
-          </a-descriptions-item>
-          <a-descriptions-item label="角色">
-            {{ data.test_role || '--' }}
-          </a-descriptions-item>
-          <a-descriptions-item label="判定">
-            <a-tag :color="data.verdict === 'FAIL' ? 'red' : data.verdict === 'PASS' ? 'green' : data.verdict === 'BLOCKED' ? 'gray' : 'orange'">
+        <div class="hero" :class="`hero-${verdictTone}`">
+          <div class="hero-main">
+            <div class="hero-title">
+              {{ data.form_number }} <span>{{ data.form_name || '' }}</span>
+            </div>
+            <div class="hero-sub">
+              <a-tag :color="verdictColor" size="small">
+                {{ data.verdict }}
+              </a-tag>
+              <span>{{ itemLabel }}</span>
+              <span class="dot" />
+              <span>角色 {{ data.test_role || '--' }}</span>
+              <span class="dot" />
+              <span>{{ formatTime(data.tested_at) }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="meta-strip">
+          <div class="meta-item wide">
+            <span class="meta-label">运行</span>
+            <span class="meta-value">{{ data.run_name || data.run_id }}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">HTTP</span>
+            <span class="meta-value">{{ data.http_status ?? '--' }}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">耗时</span>
+            <span class="meta-value">{{ elapsedText() }}</span>
+          </div>
+        </div>
+
+        <section class="section-card">
+          <div class="section-head">
+            <span class="section-title">测试了什么</span>
+          </div>
+          <p class="text">
+            {{ description }}
+          </p>
+        </section>
+
+        <section class="section-card">
+          <div class="section-head">
+            <span class="section-title">结果与原因</span>
+            <a-tag :color="verdictColor" size="small">
               {{ data.verdict }}
             </a-tag>
-          </a-descriptions-item>
-          <a-descriptions-item label="执行时间">
-            {{ formatTime(data.tested_at) }}
-          </a-descriptions-item>
-          <a-descriptions-item label="运行" :span="2">
-            {{ data.run_name || data.run_id }}
-          </a-descriptions-item>
-          <a-descriptions-item label="HTTP / 耗时">
-            {{ data.http_status ?? '--' }} / {{ data.elapsed_ms != null ? `${data.elapsed_ms} ms` : '--' }}
-          </a-descriptions-item>
-        </a-descriptions>
-
-        <a-card :bordered="false" class="block">
-          <div class="section-title">
-            测试了什么
           </div>
-          <div v-if="data.test_item === 'f1_perm'" class="text">
-            用 ALL 与 NONE 账号分别走「首页 → 我的应用 → 应用菜单 → 打开表单」链路，比较是否能打开目标表单。
+          <div class="result-box">
+            {{ data.detail || '--' }}
           </div>
-          <div v-else-if="data.test_item === 'f2_inject'" class="text">
-            在表单列表查询条件的字段中注入 XSS / SQL / Java 反射 payload，观察响应异常、回显与耗时，只读探测，不调用保存等写操作。
-          </div>
-          <div v-else-if="data.test_item === 'f4_url'" class="text">
-            不经过菜单，直接用表单编码和运行时 appId 打开表单并加载数据；ALL 与 NONE 各一次，比较是否能读到数据。
-          </div>
-        </a-card>
-
-        <a-card :bordered="false" class="block">
-          <div class="section-title">
-            结果与原因
-          </div>
-          <pre class="text-block">{{ data.detail || '--' }}</pre>
           <div class="suggestion">
-            建议：{{ suggestionOf(data.test_item, data.verdict) }}
+            <span class="suggestion-label">建议</span>
+            <span>{{ suggestionOf(data.test_item, data.verdict) }}</span>
           </div>
-        </a-card>
+        </section>
 
-        <a-card v-if="data.test_item === 'f2_inject'" :bordered="false" class="block">
-          <div class="section-title">
-            注入探测明细（{{ f2Outcomes.length }}）
+        <section v-if="data.test_item === 'f2_inject'" class="section-card">
+          <div class="section-head">
+            <span class="section-title">注入探测明细</span>
+            <span class="count">{{ f2Rows.length }} 条</span>
           </div>
-          <a-table :data="f2Outcomes" :pagination="false" row-key="field" size="small">
+          <div class="chips">
+            <a-tag v-for="stat in f2Stats" :key="stat.label" :color="stat.color" size="small">
+              {{ stat.label }} {{ stat.count }}
+            </a-tag>
+          </div>
+          <a-table :data="f2Rows" :pagination="false" row-key="_key" size="small" :scroll="{ x: 700 }">
             <template #columns>
-              <a-table-column title="类型" data-index="vuln_type" :width="100" />
-              <a-table-column title="字段" data-index="field" :width="140" ellipsis tooltip />
-              <a-table-column title="Payload" data-index="payload" :width="200" ellipsis tooltip />
+              <a-table-column title="类型" data-index="vuln_type" :width="110" ellipsis tooltip />
+              <a-table-column title="字段" data-index="field" :width="130" ellipsis tooltip />
+              <a-table-column title="Payload" data-index="payload" :width="190" ellipsis tooltip />
               <a-table-column title="判定" data-index="verdict" :width="90">
                 <template #cell="{ record }">
-                  <a-tag :color="record.verdict === 'FAIL' ? 'red' : record.verdict === 'PASS' ? 'green' : 'orange'" size="small">
+                  <a-tag :color="record.verdict === 'FAIL' ? 'red' : record.verdict === 'PASS' ? 'green' : record.verdict === 'BLOCKED' ? 'gray' : 'orange'" size="small">
                     {{ record.verdict }}
                   </a-tag>
                 </template>
@@ -185,23 +263,26 @@ watch(() => [props.visible, props.resultId], () => {
               <a-table-column title="说明" data-index="detail" ellipsis tooltip />
             </template>
           </a-table>
-        </a-card>
+        </section>
 
-        <a-card v-if="data.test_item === 'f1_perm'" :bordered="false" class="block">
-          <div class="section-title">
-            权限判定
+        <section v-if="data.test_item === 'f1_perm'" class="section-card">
+          <div class="section-head">
+            <span class="section-title">权限判定</span>
           </div>
-          <a-descriptions :column="2" size="small" bordered>
-            <a-descriptions-item label="ALL 可打开">
-              {{ f1.all_can_open ? '是' : '否' }}
-            </a-descriptions-item>
-            <a-descriptions-item label="NONE 可打开">
-              {{ f1.none_can_open ? '是' : '否' }}
-            </a-descriptions-item>
-            <a-descriptions-item label="拒绝提示" :span="2">
-              {{ f1.denied_hint || '--' }}
-            </a-descriptions-item>
-          </a-descriptions>
+          <div class="stat-grid two">
+            <div class="stat-tile">
+              <span class="tile-label">ALL 可打开</span>
+              <span class="tile-value" :class="accessClass(f1.all_can_open)">{{ boolText(f1.all_can_open) }}</span>
+            </div>
+            <div class="stat-tile">
+              <span class="tile-label">NONE 可打开</span>
+              <span class="tile-value" :class="accessClass(f1.none_can_open, true)">{{ boolText(f1.none_can_open) }}</span>
+            </div>
+          </div>
+          <div class="hint-row">
+            <span class="hint-label">拒绝提示</span>
+            <span>{{ f1.denied_hint || '--' }}</span>
+          </div>
           <a-collapse ghost>
             <a-collapse-item key="all" header="ALL 打开证据">
               <pre class="text-block">{{ f1.all_evidence || '--' }}</pre>
@@ -210,54 +291,103 @@ watch(() => [props.visible, props.resultId], () => {
               <pre class="text-block">{{ f1.none_evidence || '--' }}</pre>
             </a-collapse-item>
           </a-collapse>
-        </a-card>
+        </section>
 
-        <a-card v-if="data.test_item === 'f4_url'" :bordered="false" class="block">
-          <div class="section-title">
-            直达判定
+        <section v-if="data.test_item === 'f4_url'" class="section-card">
+          <div class="section-head">
+            <span class="section-title">直达判定</span>
           </div>
-          <a-descriptions :column="2" size="small" bordered>
-            <a-descriptions-item label="ALL 打开">
-              {{ f4.all?.opened ? '是' : '否' }}
-            </a-descriptions-item>
-            <a-descriptions-item label="ALL 读到数据">
-              {{ f4.all?.has_data ? '是' : '否' }}
-            </a-descriptions-item>
-            <a-descriptions-item label="NONE 打开">
-              {{ f4.none?.opened ? '是' : '否' }}
-            </a-descriptions-item>
-            <a-descriptions-item label="NONE 读到数据">
-              {{ f4.none?.has_data ? '是' : '否' }}
-            </a-descriptions-item>
-            <a-descriptions-item label="ALL 提示" :span="2">
-              {{ f4.all?.hint || '--' }}
-            </a-descriptions-item>
-            <a-descriptions-item label="NONE 提示" :span="2">
-              {{ f4.none?.hint || '--' }}
-            </a-descriptions-item>
-          </a-descriptions>
-        </a-card>
+          <div class="stat-grid four">
+            <div class="stat-tile">
+              <span class="tile-label">ALL 打开</span>
+              <span class="tile-value" :class="accessClass(f4.all?.opened)">{{ boolText(f4.all?.opened) }}</span>
+            </div>
+            <div class="stat-tile">
+              <span class="tile-label">ALL 读到数据</span>
+              <span class="tile-value" :class="accessClass(f4.all?.has_data)">{{ boolText(f4.all?.has_data) }}</span>
+            </div>
+            <div class="stat-tile">
+              <span class="tile-label">NONE 打开</span>
+              <span class="tile-value" :class="accessClass(f4.none?.opened, true)">{{ boolText(f4.none?.opened) }}</span>
+            </div>
+            <div class="stat-tile">
+              <span class="tile-label">NONE 读到数据</span>
+              <span class="tile-value" :class="accessClass(f4.none?.has_data, true)">{{ boolText(f4.none?.has_data) }}</span>
+            </div>
+          </div>
+          <div class="hint-row">
+            <span class="hint-label">ALL 提示</span>
+            <span>{{ f4.all?.hint || '--' }}</span>
+          </div>
+          <div class="hint-row">
+            <span class="hint-label">NONE 提示</span>
+            <span>{{ f4.none?.hint || '--' }}</span>
+          </div>
+          <a-collapse ghost>
+            <a-collapse-item key="all" header="ALL 直达证据">
+              <pre class="text-block">{{ f4.all?.evidence || '--' }}</pre>
+            </a-collapse-item>
+            <a-collapse-item key="none" header="NONE 直达证据">
+              <pre class="text-block">{{ f4.none?.evidence || '--' }}</pre>
+            </a-collapse-item>
+          </a-collapse>
+        </section>
 
-        <a-collapse ghost class="block">
-          <a-collapse-item key="raw" header="原始证据 JSON">
-            <pre class="text-block">{{ prettyEvidence || '--' }}</pre>
-          </a-collapse-item>
-        </a-collapse>
+        <section class="section-card raw-card">
+          <a-collapse ghost>
+            <a-collapse-item key="raw" header="原始证据 JSON">
+              <pre class="text-block">{{ prettyEvidence || '--' }}</pre>
+            </a-collapse-item>
+          </a-collapse>
+        </section>
       </template>
     </a-spin>
   </a-drawer>
 </template>
 
 <style scoped>
-.block { margin-top: 12px; }
-.section-title { margin-bottom: 8px; font-weight: 600; color: var(--color-text-1); }
-.text { color: var(--color-text-2); line-height: 1.7; }
-.suggestion { margin-top: 8px; padding: 8px; color: var(--color-text-2); background: var(--color-fill-1); border-radius: 4px; }
+:deep(.arco-drawer-body) { background: var(--color-fill-2); padding: 16px; }
+.hero { padding: 16px 18px; background: #fff; border-left: 4px solid var(--color-primary); border-radius: 8px; }
+.hero-pass { border-left-color: rgb(var(--success-6)); }
+.hero-fail { border-left-color: rgb(var(--danger-6)); }
+.hero-blocked { border-left-color: var(--color-border-3); }
+.hero-review { border-left-color: rgb(var(--warning-6)); }
+.hero-title { font-size: 18px; font-weight: 600; color: var(--color-text-1); }
+.hero-title span { margin-left: 8px; color: var(--color-text-2); font-size: 14px; font-weight: 400; }
+.hero-sub { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--color-text-3); font-size: 12px; }
+.dot { width: 3px; height: 3px; background: var(--color-text-4); border-radius: 50%; }
+.meta-strip { display: grid; grid-template-columns: 1.8fr 0.6fr 0.6fr; gap: 10px; margin-top: 12px; }
+.meta-item { padding: 10px 12px; background: #fff; border-radius: 8px; }
+.meta-label { display: block; margin-bottom: 4px; color: var(--color-text-3); font-size: 11px; }
+.meta-value { display: block; overflow: hidden; color: var(--color-text-1); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.section-card { margin-top: 12px; padding: 14px 16px; background: #fff; border-radius: 8px; }
+.raw-card { padding: 0 8px; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.section-title { color: var(--color-text-1); font-size: 14px; font-weight: 600; }
+.count { color: var(--color-text-3); font-size: 12px; }
+.text { margin: 0; color: var(--color-text-2); line-height: 1.7; }
+.result-box { padding: 10px 12px; color: var(--color-text-2); line-height: 1.7; white-space: pre-wrap; background: var(--color-fill-1); border-radius: 6px; }
+.suggestion { display: flex; gap: 8px; margin-top: 10px; padding: 10px 12px; color: var(--color-text-2); line-height: 1.6; background: #f0f7ff; border-left: 3px solid #165dff; border-radius: 4px; }
+.suggestion-label { flex: none; color: #165dff; font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.stat-grid { display: grid; gap: 10px; }
+.stat-grid.two { grid-template-columns: repeat(2, 1fr); }
+.stat-grid.four { grid-template-columns: repeat(4, 1fr); }
+.stat-tile { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; background: var(--color-fill-1); border-radius: 6px; }
+.tile-label { color: var(--color-text-3); font-size: 12px; }
+.tile-value { font-size: 16px; font-weight: 600; }
+.bool-good { color: rgb(var(--success-6)); }
+.bool-bad { color: rgb(var(--danger-6)); }
+.bool-warn { color: rgb(var(--warning-6)); }
+.bool-no { color: var(--color-text-2); }
+.hint-row { display: flex; gap: 8px; margin-top: 10px; color: var(--color-text-2); font-size: 13px; line-height: 1.6; }
+.hint-label { flex: none; min-width: 64px; color: var(--color-text-3); }
 .text-block {
-  max-height: 300px;
+  max-height: 280px;
   margin: 0;
-  padding: 8px;
+  padding: 10px;
   overflow: auto;
+  color: var(--color-text-2);
   font-size: 12px;
   white-space: pre-wrap;
   word-break: break-all;
