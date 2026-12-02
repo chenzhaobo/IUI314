@@ -11,18 +11,21 @@ import type { TreeScope } from '@/views/metadata/components/EntityMetaTree.vue'
  *   · 每个表单一行：各测试类型的用例数/通过数/状态 + 元数据扫描三态；
  *   · 新增领域/云/应用/表单级联筛选与表单级结论（用例或元数据扫描任一不通过 = 不通过）。
  */
+import { Message } from '@arco-design/web-vue'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ApiSecFormTest } from '@/api/sechubApis'
 import ListPage from '@/components/common/ListPage.vue'
 import { useGet } from '@/hooks'
 import EntityMetaTree from '@/views/metadata/components/EntityMetaTree.vue'
+import FormAutomationRunModal from './components/FormAutomationRunModal.vue'
 import FormItemMatrixTable from './components/FormItemMatrixTable.vue'
 import FormOverviewFilters from './components/FormOverviewFilters.vue'
 import FormOverviewScanDrawer from './components/FormOverviewScanDrawer.vue'
 import FormRunEvidenceDrawer from './components/FormRunEvidenceDrawer.vue'
 import FormTestRunModal from './components/FormTestRunModal.vue'
 import { useFormOverviewFilters } from './composables/useFormOverviewFilters'
+import { runConfigCheck } from './services/configCheckService'
 
 // 组件名必须与路由 name（= sys_menu.path）一致，keep-alive :include 按它对上缓存
 // eslint-disable-next-line vue/component-definition-name-casing
@@ -176,6 +179,46 @@ function openScanDetail(record: FormOverviewItemRow) {
 
 const testVisible = ref(false)
 const testRow = ref<FormOverviewItemRow | null>(null)
+const batchVisible = ref(false)
+const metaRunning = ref(false)
+const selectedKeys = ref<(string | number)[]>([])
+const batchForms = ref<string[]>([])
+const batchEnvId = ref('')
+
+function onSelectionChange(keys: (string | number)[]) {
+  selectedKeys.value = keys
+}
+
+function openBatchTest() {
+  const selectedRows = rows.value.filter(row => selectedKeys.value.includes(row.form_number))
+  if (!selectedRows.length) {
+    return
+  }
+  batchForms.value = selectedRows.map(row => row.form_number)
+  batchEnvId.value = selectedRows[0]?.env_id || ''
+  batchVisible.value = true
+}
+
+function onBatchCompleted() {
+  selectedKeys.value = []
+  void fetchData()
+}
+
+async function runMetaCheck() {
+  metaRunning.value = true
+  try {
+    const res = await runConfigCheck('meta')
+    if (res?.accepted) {
+      Message.success('已开始元数据检查，完成后刷新 F3 列')
+      setTimeout(() => {
+        void fetchData()
+      }, 3000)
+    }
+  }
+  finally {
+    metaRunning.value = false
+  }
+}
 function openTest(row: FormOverviewItemRow) {
   testRow.value = row
   testVisible.value = true
@@ -259,6 +302,12 @@ function openEvidence(row: FormOverviewItemRow, item: FormTestItemKey) {
         </div>
         <div class="toolbar-spacer" />
         <span class="form-item-legend">F1 表单打开权限 · F2 字段注入 · F3 元数据配置检查 · F4 URL 直达越权</span>
+        <a-button size="small" :loading="metaRunning" @click="runMetaCheck">
+          元数据检查
+        </a-button>
+        <a-button size="small" :disabled="!selectedKeys.length" @click="openBatchTest">
+          测试选中{{ selectedKeys.length ? `（${selectedKeys.length}）` : '' }}
+        </a-button>
         <a-tag v-if="scope.kind !== 'all'" size="small" color="arcoblue">
           已选：{{ scope.label }}
         </a-tag>
@@ -270,6 +319,9 @@ function openEvidence(row: FormOverviewItemRow, item: FormTestItemKey) {
           :loading="loading"
           :pagination="pagination"
           :table-height="tableHeight ?? 0"
+          selectable
+          :selected-keys="selectedKeys"
+          @selection-change="onSelectionChange"
           @page-change="handlePageChange"
           @page-size-change="handlePageSizeChange"
           @open-f3="openScanDetail"
@@ -289,6 +341,12 @@ function openEvidence(row: FormOverviewItemRow, item: FormTestItemKey) {
       v-model:visible="testVisible"
       :row="testRow"
       @completed="onTestCompleted"
+    />
+    <FormAutomationRunModal
+      v-model:visible="batchVisible"
+      :initial-form-numbers="batchForms"
+      :initial-env-id="batchEnvId"
+      @completed="onBatchCompleted"
     />
     <FormRunEvidenceDrawer
       v-model:visible="evidenceVisible"

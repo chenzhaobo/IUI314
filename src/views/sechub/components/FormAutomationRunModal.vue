@@ -2,9 +2,10 @@
 /** 表单自动化回归：批量选择表单 + F1/F2/F4 发起一次表单测试运行。 */
 import { Message } from '@arco-design/web-vue'
 import { computed, ref, watch } from 'vue'
+import { ApiMetadataEntityMeta } from '@/api/metadataApis'
 import { ApiSecTestEnv } from '@/api/sechubApis'
 import { getAction } from '@/hooks'
-import { createFormRun, fetchFormRun } from '../services/formTestService'
+import { createFormRun, createFormTask, fetchFormRun } from '../services/formTestService'
 
 interface EnvOption {
   id: string
@@ -12,7 +13,13 @@ interface EnvOption {
   meta_env_id?: string | null
 }
 
-const props = defineProps<{ visible: boolean }>()
+const props = defineProps<{
+  visible: boolean
+  initialFormNumbers?: string[]
+  initialEnvId?: string
+  /** run=一次性运行；task=创建可复用任务 */
+  mode?: 'run' | 'task'
+}>()
 const emit = defineEmits<{
   'update:visible': [boolean]
   'completed': [runId: string]
@@ -26,10 +33,23 @@ const ITEMS = [
 const envs = ref<EnvOption[]>([])
 const secEnvId = ref('')
 const formsText = ref('')
+const taskName = ref('')
+const dimension = ref('project_group')
+const scopeValues = ref<string[]>([])
+const scopeOptions = ref<Array<{ value: string, label: string }>>([])
+const scopeLoading = ref(false)
 const selected = ref<string[]>(ITEMS.map(item => item.value))
 const running = ref(false)
 const statusText = ref('')
 const formCount = computed(() => parseForms(formsText.value).length)
+const DIMENSIONS = [
+  { value: 'project_group', label: '项目组' },
+  { value: 'business_area', label: '业务领域' },
+  { value: 'product_domain', label: '产品领域' },
+  { value: 'cloud', label: '云' },
+  { value: 'app', label: '应用' },
+]
+const metaEnvId = computed(() => envs.value.find(env => env.id === secEnvId.value)?.meta_env_id || '')
 
 function parseForms(raw: string): string[] {
   const values = raw.split(/[\s,，;；]+/).map(value => value.trim()).filter(Boolean)
@@ -39,17 +59,48 @@ function parseForms(raw: string): string[] {
 async function loadEnvs() {
   const res = await getAction<{ list?: EnvOption[] }>(ApiSecTestEnv.getList, { page_num: 1, page_size: 200 })
   envs.value = res?.list || []
-  if (!secEnvId.value)
-    secEnvId.value = envs.value[0]?.id || ''
+  if (!secEnvId.value) {
+    const matched = props.initialEnvId ? envs.value.find(env => env.meta_env_id === props.initialEnvId) : undefined
+    secEnvId.value = matched?.id || envs.value[0]?.id || ''
+  }
 }
 
 watch(() => props.visible, (visible) => {
   if (!visible)
     return
-  formsText.value = ''
+  formsText.value = (props.initialFormNumbers || []).join('\n')
+  taskName.value = ''
   selected.value = ITEMS.map(item => item.value)
+  secEnvId.value = ''
   statusText.value = ''
+  dimension.value = 'project_group'
+  scopeValues.value = []
   void loadEnvs()
+})
+
+async function loadScopeOptions() {
+  if (!metaEnvId.value) {
+    scopeOptions.value = []
+    return
+  }
+  scopeLoading.value = true
+  try {
+    const res = await getAction<Array<{ value: string, label: string }>>(ApiMetadataEntityMeta.options, {
+      level: dimension.value,
+      env_id: metaEnvId.value,
+    })
+    scopeOptions.value = Array.isArray(res) ? res : []
+  }
+  finally {
+    scopeLoading.value = false
+  }
+}
+
+watch([() => props.visible, metaEnvId, dimension], () => {
+  if (props.visible) {
+    scopeValues.value = []
+    void loadScopeOptions()
+  }
 })
 
 function close() {
@@ -66,8 +117,12 @@ async function submit() {
     Message.warning('请选择测试环境')
     return
   }
-  if (!forms.length) {
-    Message.warning('请填写至少一个表单编码（逗号/空格/换行分隔）')
+  if (!forms.length && !scopeValues.value.length) {
+    Message.warning('请填写表单编码，或选择维度范围')
+    return
+  }
+  if (props.mode === 'task' && !taskName.value.trim()) {
+    Message.warning('请填写任务名称')
     return
   }
   if (!selected.value.length) {
@@ -75,11 +130,29 @@ async function submit() {
     return
   }
   running.value = true
-  statusText.value = '已提交，等待执行…'
+  statusText.value = props.mode === 'task' ? '正在创建任务…' : '已提交，等待执行…'
   try {
+    if (props.mode === 'task') {
+      const task = await createFormTask({
+        name: taskName.value.trim(),
+        sec_env_id: secEnvId.value,
+        form_numbers: forms,
+        dimension: scopeValues.value.length ? dimension.value : undefined,
+        scope_values: scopeValues.value,
+        test_items: selected.value,
+      })
+      if (task?.task_id) {
+        Message.success('任务已创建，可在列表中执行')
+        emit('completed', task.task_id)
+        close()
+      }
+      return
+    }
     const res = await createFormRun({
       sec_env_id: secEnvId.value,
       form_numbers: forms,
+      dimension: scopeValues.value.length ? dimension.value : undefined,
+      scope_values: scopeValues.value,
       test_items: selected.value,
     })
     if (!res?.run_id)
@@ -108,13 +181,16 @@ async function submit() {
 <template>
   <a-modal
     :visible="visible"
-    title="新建表单测试"
+    :title="mode === 'task' ? '新建表单测试任务' : '新建表单测试'"
     :ok-loading="running"
     ok-text="开始测试"
     @ok="submit"
     @cancel="close"
   >
     <a-form :model="{}" layout="vertical">
+      <a-form-item v-if="mode === 'task'" label="任务名称">
+        <a-input v-model="taskName" placeholder="如：财务共享表单回归" />
+      </a-form-item>
       <a-form-item label="测试环境">
         <a-select v-model="secEnvId" placeholder="选择测试环境">
           <a-option v-for="env in envs" :key="env.id" :value="env.id">
@@ -129,7 +205,28 @@ async function submit() {
           :auto-size="{ minRows: 3, maxRows: 8 }"
         />
         <div class="hint">
-          已识别 {{ formCount }} 个表单；F1/F2/F4 按表单执行，F3 元数据检查不随单次运行执行。
+          已识别 {{ formCount }} 个表单；也可用下方维度范围批量圈定。F1/F2/F4 按表单执行，F3 元数据检查不随单次运行执行。
+        </div>
+      </a-form-item>
+      <a-form-item label="维度范围">
+        <div class="scope-row">
+          <a-select v-model="dimension" style="width: 130px">
+            <a-option v-for="item in DIMENSIONS" :key="item.value" :value="item.value">
+              {{ item.label }}
+            </a-option>
+          </a-select>
+          <a-select
+            v-model="scopeValues"
+            multiple
+            allow-clear
+            :loading="scopeLoading"
+            placeholder="选择范围（可多选）"
+            style="flex: 1"
+          >
+            <a-option v-for="option in scopeOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </a-option>
+          </a-select>
         </div>
       </a-form-item>
       <a-form-item label="测试项">
@@ -144,4 +241,5 @@ async function submit() {
 
 <style scoped>
 .hint { margin-top: 6px; color: var(--color-text-3); font-size: 12px; }
+.scope-row { display: flex; gap: 8px; width: 100%; }
 </style>

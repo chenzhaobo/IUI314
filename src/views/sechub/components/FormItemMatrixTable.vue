@@ -5,7 +5,7 @@
  * F1 表单权限 / F2 字段注入 / F4 URL 直达来自 sec_form_result；
  * F3 元数据扫描来自配置检查 M 规则（点击看逐项明细）。
  */
-import type { TableColumnData } from '@arco-design/web-vue'
+import type { TableColumnData, TableRowSelection } from '@arco-design/web-vue'
 import type { FormOverviewItemRow, FormTestItemKey } from '@/types/sechub-test-results'
 import { computed } from 'vue'
 import { formatTime } from '@/hooks'
@@ -17,7 +17,10 @@ withDefaults(defineProps<{
   tableHeight?: number
   /** 是否显示「测试此表单」操作 */
   allowTest?: boolean
-}>(), { loading: false, tableHeight: undefined, allowTest: true })
+  selectable?: boolean
+  selectedKeys?: (string | number)[]
+  testLabel?: string
+}>(), { loading: false, tableHeight: undefined, allowTest: true, selectable: false, selectedKeys: () => [], testLabel: '测试' })
 
 const emit = defineEmits<{
   (e: 'pageChange', page: number): void
@@ -25,7 +28,10 @@ const emit = defineEmits<{
   (e: 'openResult', row: FormOverviewItemRow, item: FormTestItemKey): void
   (e: 'openF3', row: FormOverviewItemRow): void
   (e: 'testForm', row: FormOverviewItemRow): void
+  (e: 'selectionChange', keys: (string | number)[]): void
 }>()
+
+const rowSelection: TableRowSelection = { type: 'checkbox', showCheckedAll: true }
 
 const VERDICT: Record<string, { label: string, color: string }> = {
   PASS: { label: 'PASS', color: 'green' },
@@ -69,6 +75,11 @@ function itemOf(row: FormOverviewItemRow, item: FormTestItemKey) {
 function f3Of(row: FormOverviewItemRow) {
   return row.items?.f3_meta ?? { verdict: 'UNTESTED', tested_at: null, open: 0, total: 0 }
 }
+function f3Label(row: FormOverviewItemRow) {
+  const verdict = f3Of(row).verdict
+  return verdict === 'UNTESTED' ? '未检查' : meta(verdict).label
+}
+
 function tipOf(row: FormOverviewItemRow, item: FormTestItemKey) {
   const value = itemOf(row, item)
   return `${meta(value.verdict).label}${value.tested_at ? ` · ${formatTime(value.tested_at)}` : ''}${value.detail ? `\n${value.detail}` : ''}`
@@ -81,9 +92,12 @@ function tipOf(row: FormOverviewItemRow, item: FormTestItemKey) {
     :columns="columns"
     :loading="loading"
     :pagination="pagination"
+    :row-selection="selectable ? rowSelection : undefined"
+    :selected-keys="selectedKeys"
     :scroll="{ x: 1780, y: tableHeight }"
     row-key="form_number"
     size="small"
+    @selection-change="(keys: (string | number)[]) => emit('selectionChange', keys)"
     @page-change="(page: number) => emit('pageChange', page)"
     @page-size-change="(size: number) => emit('pageSizeChange', size)"
   >
@@ -100,28 +114,43 @@ function tipOf(row: FormOverviewItemRow, item: FormTestItemKey) {
     </template>
     <template #f1="{ record }">
       <a-tooltip :content="tipOf(record, 'f1_perm')">
-        <a-tag :color="meta(itemOf(record, 'f1_perm').verdict).color" size="small">
+        <a-tag
+          :color="meta(itemOf(record, 'f1_perm').verdict).color"
+          :class="{ clickable: !!itemOf(record, 'f1_perm').result_id }"
+          size="small"
+          @click="itemOf(record, 'f1_perm').result_id && emit('openResult', record, 'f1_perm')"
+        >
           {{ meta(itemOf(record, 'f1_perm').verdict).label }}
         </a-tag>
       </a-tooltip>
     </template>
     <template #f2="{ record }">
       <a-tooltip :content="tipOf(record, 'f2_inject')">
-        <a-tag :color="meta(itemOf(record, 'f2_inject').verdict).color" size="small">
+        <a-tag
+          :color="meta(itemOf(record, 'f2_inject').verdict).color"
+          :class="{ clickable: !!itemOf(record, 'f2_inject').result_id }"
+          size="small"
+          @click="itemOf(record, 'f2_inject').result_id && emit('openResult', record, 'f2_inject')"
+        >
           {{ meta(itemOf(record, 'f2_inject').verdict).label }}
         </a-tag>
       </a-tooltip>
     </template>
     <template #f3="{ record }">
-      <a-tooltip :content="`${meta(f3Of(record).verdict).label} · 开放 ${f3Of(record).open} / 规则 ${f3Of(record).total}`">
+      <a-tooltip :content="f3Of(record).total === 0 ? 'F3 是元数据配置检查，需在「配置检查 → 表单配置」执行全环境扫描' : `${f3Label(record)} · 开放 ${f3Of(record).open} / 规则 ${f3Of(record).total}`">
         <a-tag :color="meta(f3Of(record).verdict).color" size="small" class="clickable" @click="emit('openF3', record)">
-          {{ meta(f3Of(record).verdict).label }}
+          {{ f3Label(record) }}
         </a-tag>
       </a-tooltip>
     </template>
     <template #f4="{ record }">
       <a-tooltip :content="tipOf(record, 'f4_url')">
-        <a-tag :color="meta(itemOf(record, 'f4_url').verdict).color" size="small">
+        <a-tag
+          :color="meta(itemOf(record, 'f4_url').verdict).color"
+          :class="{ clickable: !!itemOf(record, 'f4_url').result_id }"
+          size="small"
+          @click="itemOf(record, 'f4_url').result_id && emit('openResult', record, 'f4_url')"
+        >
           {{ meta(itemOf(record, 'f4_url').verdict).label }}
         </a-tag>
       </a-tooltip>
@@ -137,7 +166,7 @@ function tipOf(row: FormOverviewItemRow, item: FormTestItemKey) {
           v-if="allowTest"
           @click="emit('testForm', record)"
         >
-          测试
+          {{ testLabel }}
         </a-link>
         <a-dropdown v-if="itemOf(record, 'f1_perm').result_id || itemOf(record, 'f2_inject').result_id || itemOf(record, 'f4_url').result_id" trigger="click">
           <a-link>证据</a-link>

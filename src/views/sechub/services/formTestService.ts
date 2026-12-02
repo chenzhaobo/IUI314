@@ -17,9 +17,32 @@ export function createFormRun(input: {
   sec_env_id?: string
   product_line?: string
   form_numbers: string[]
+  dimension?: string
+  scope_values?: string[]
   test_items: string[]
 }): Promise<{ run_id: string } | null> {
   return postAction<{ run_id: string }>(ApiSecFormTest.runs, input)
+}
+
+export function fetchFormTasks(query: Record<string, unknown>): Promise<{ list: Array<Record<string, unknown>>, total: number } | null> {
+  return getAction(ApiSecFormTest.tasks, query)
+}
+
+export function createFormTask(input: {
+  name: string
+  env_id?: string
+  sec_env_id?: string
+  product_line?: string
+  dimension?: string
+  scope_values: string[]
+  form_numbers: string[]
+  test_items: string[]
+}): Promise<{ task_id: string } | null> {
+  return postAction<{ task_id: string }>(ApiSecFormTest.tasks, input)
+}
+
+export function runFormTask(taskId: string): Promise<{ run_id: string, task_id: string } | null> {
+  return postAction(resolveStaticScanApi(ApiSecFormTest.taskRun, { id: taskId }), {})
 }
 
 export function fetchFormRuns(query: Record<string, unknown>): Promise<{ list: FormRunStatus[], total: number } | null> {

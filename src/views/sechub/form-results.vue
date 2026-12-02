@@ -14,6 +14,7 @@ import { ApiSecFormTest } from '@/api/sechubApis'
 import ListPage from '@/components/common/ListPage.vue'
 import { useGet } from '@/hooks'
 import ApiInventoryTree from '@/views/metadata/components/ApiInventoryTree.vue'
+import FormAutomationRunModal from './components/FormAutomationRunModal.vue'
 import FormItemMatrixTable from './components/FormItemMatrixTable.vue'
 import FormOverviewScanDrawer from './components/FormOverviewScanDrawer.vue'
 import FormResultFlowPanel from './components/FormResultFlowPanel.vue'
@@ -132,6 +133,10 @@ function handlePageSizeChange(size: number) {
 // ── 单表单测试 / 证据 ─────────────────────────────
 const testVisible = ref(false)
 const testRow = ref<FormOverviewItemRow | null>(null)
+const batchVisible = ref(false)
+const selectedKeys = ref<(string | number)[]>([])
+const batchForms = ref<string[]>([])
+const batchEnvId = ref('')
 const evidenceVisible = ref(false)
 const evidenceResultId = ref('')
 const scanVisible = ref(false)
@@ -143,6 +148,21 @@ function openTest(row: FormOverviewItemRow) {
   testVisible.value = true
 }
 function onTestCompleted() {
+  void fetchData()
+}
+function onSelectionChange(keys: (string | number)[]) {
+  selectedKeys.value = keys
+}
+function openBatchRetest() {
+  const selectedRows = rows.value.filter(row => selectedKeys.value.includes(row.form_number))
+  if (!selectedRows.length)
+    return
+  batchForms.value = selectedRows.map(row => row.form_number)
+  batchEnvId.value = selectedRows[0]?.env_id || ''
+  batchVisible.value = true
+}
+function onBatchCompleted() {
+  selectedKeys.value = []
   void fetchData()
 }
 function openEvidence(row: FormOverviewItemRow, item: FormTestItemKey) {
@@ -308,6 +328,9 @@ function resetFlowSearch() {
         </span>
         <div class="toolbar-spacer" />
         <span class="form-item-legend">F1 表单打开权限 · F2 字段注入 · F3 元数据配置检查 · F4 URL 直达越权</span>
+        <a-button size="small" :disabled="!selectedKeys.length" @click="openBatchRetest">
+          重测选中{{ selectedKeys.length ? `（${selectedKeys.length}）` : '' }}
+        </a-button>
       </template>
 
       <template #default="{ tableHeight }">
@@ -322,6 +345,10 @@ function resetFlowSearch() {
           :loading="loading"
           :pagination="pagination"
           :table-height="tableHeight"
+          selectable
+          test-label="重测"
+          :selected-keys="selectedKeys"
+          @selection-change="onSelectionChange"
           @page-change="handlePageChange"
           @page-size-change="handlePageSizeChange"
           @open-f3="openF3"
@@ -332,6 +359,12 @@ function resetFlowSearch() {
     </ListPage>
 
     <FormTestRunModal v-model:visible="testVisible" :row="testRow" @completed="onTestCompleted" />
+    <FormAutomationRunModal
+      v-model:visible="batchVisible"
+      :initial-form-numbers="batchForms"
+      :initial-env-id="batchEnvId"
+      @completed="onBatchCompleted"
+    />
     <FormRunEvidenceDrawer v-model:visible="evidenceVisible" :result-id="evidenceResultId" />
     <FormOverviewScanDrawer v-model:visible="scanVisible" :form-number="scanFormNumber" :env-id="scanEnvId" />
   </div>
