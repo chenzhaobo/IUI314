@@ -337,11 +337,19 @@ watch(() => [props.visible, props.resultId], () => {
               旧结果未记录测试 URL，重测后会显示表单页面地址。
             </div>
           </div>
-          <a-alert v-if="f4.none?.env_blocked" type="warning" show-icon class="env-alert">
+          <a-alert
+            v-if="f4.none?.env_blocked && String(data.verdict).toUpperCase() === 'PASS'"
+            type="info"
+            show-icon
+            class="env-alert"
+          >
+            NONE 账号被环境/模块许可拦截：{{ f4.none.env_blocked }} 未读到表单数据，按通过处理。
+          </a-alert>
+          <a-alert v-else-if="f4.none?.env_blocked" type="warning" show-icon class="env-alert">
             NONE 账号被环境阻塞：{{ f4.none.env_blocked }} 本次无法判断 URL 直达权限，不等于发现越权漏洞。
           </a-alert>
           <a-alert v-else-if="f4.all?.env_blocked" type="warning" show-icon class="env-alert">
-            ALL 账号被环境阻塞：{{ f4.all.env_blocked }} 本次无法判断 URL 直达权限。
+            ALL 账号被环境阻塞：{{ f4.all.env_blocked }} 当前环境不具备测试条件，需人工确认。
           </a-alert>
           <div class="stat-grid four">
             <div class="stat-tile">
