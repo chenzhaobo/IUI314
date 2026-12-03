@@ -7,7 +7,7 @@ import type { FormOverviewItemRow, FormOverviewResponse, FormTestItemKey } from 
  * 按表单：GET /sechub/form-test/overview?only_executed=1，一行一表单 F1/F2/F3/F4；
  * 结果流水：GET /sechub/form-test/results（表单+测试项+角色+运行）。
  */
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { ApiSecFormTest } from '@/api/sechubApis'
@@ -35,6 +35,7 @@ const DIMENSION_OPTIONS = [
 ]
 const activeTab = ref<'forms' | 'flow'>('forms')
 const dimension = ref('app')
+const treeRef = ref<InstanceType<typeof ApiInventoryTree>>()
 interface FormResultTreeScope {
   dimension?: string
   kind: 'all' | 'group' | 'app' | 'api'
@@ -73,6 +74,7 @@ const scopeParams = computed<Record<string, string | boolean>>(() => {
 const treeExtraParams = computed(() => ({
   keyword: filters.keyword || undefined,
   verdict: filters.verdict === 'pass' ? 'PASS' : filters.verdict === 'fail' ? 'FAIL' : undefined,
+  run_id: String(route.query.run_id || '') || undefined,
 }))
 
 const queryParams = computed(() => ({
@@ -104,12 +106,17 @@ const pagination = computed(() => ({
 
 function handleTreeSelect(selected: FormResultTreeScope) {
   scope.value = selected
-  // 左树点选是新的范围，清掉路由带入的表单/运行固定过滤
   filters.form_number = ''
-  if (route.query.form_number || route.query.run_id) {
+  // 任务运行视图：左树只在本次运行内切换表单过滤，不能清掉 run_id
+  if (route.query.run_id) {
+    flowSearch.form_number = selected.kind === 'api' ? selected.code : ''
+    flowQuery.value = { ...flowSearch }
+    return
+  }
+  // 普通结果视图：左树点选是新的范围，清掉路由带入的表单固定过滤
+  if (route.query.form_number) {
     const query = { ...route.query }
     delete query.form_number
-    delete query.run_id
     void router.replace({ query })
   }
   pageNum.value = 1
@@ -119,6 +126,7 @@ function handleTreeSelect(selected: FormResultTreeScope) {
 function handleSearch() {
   pageNum.value = 1
   void fetchData()
+  void treeRef.value?.reloadSilent()
 }
 
 function handleReset() {
@@ -158,6 +166,7 @@ function openTest(row: FormOverviewItemRow) {
 }
 function onTestCompleted() {
   void fetchData()
+  void treeRef.value?.reloadSilent()
 }
 function onSelectionChange(keys: (string | number)[]) {
   selectedKeys.value = keys
@@ -173,6 +182,7 @@ function openBatchRetest() {
 function onBatchCompleted() {
   selectedKeys.value = []
   void fetchData()
+  void treeRef.value?.reloadSilent()
 }
 function openEvidence(row: FormOverviewItemRow, item: FormTestItemKey) {
   const resultId = row.items?.[item]?.result_id
@@ -198,6 +208,14 @@ const flowSearch = reactive({ form_number: '', test_item: '', verdict: '', keywo
 const flowQuery = ref({ ...flowSearch })
 if (route.query.run_id)
   activeTab.value = 'flow'
+watch(() => route.query.run_id, (value) => {
+  const runId = String(value || '')
+  flowSearch.run_id = runId
+  flowQuery.value = { ...flowSearch }
+  if (runId)
+    activeTab.value = 'flow'
+  void treeRef.value?.reloadSilent()
+})
 function applyFlowSearch() {
   flowQuery.value = { ...flowSearch }
 }
@@ -222,6 +240,7 @@ function resetFlowSearch() {
       </template>
       <template #aside>
         <ApiInventoryTree
+          ref="treeRef"
           :dimension="dimension"
           depth="api"
           endpoint="/sechub/form-test/tree"
@@ -235,13 +254,16 @@ function resetFlowSearch() {
       <template #filter>
         <div class="filter-bar">
           <a-radio-group v-model="activeTab" type="button" size="small">
-            <a-radio value="forms">
+            <a-radio v-if="!route.query.run_id" value="forms">
               按表单
             </a-radio>
             <a-radio value="flow">
               结果流水
             </a-radio>
           </a-radio-group>
+          <a-tag v-if="route.query.run_id" size="small" color="arcoblue">
+            仅本次运行
+          </a-tag>
 
           <template v-if="activeTab === 'forms'">
             <div class="f-wide">

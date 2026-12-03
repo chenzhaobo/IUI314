@@ -220,7 +220,7 @@ function handleSelect(keys: any) {
   emit('select', scopeOf(key))
 }
 
-async function fetchTree() {
+async function fetchTree(emitSelect = true) {
   if (props.idle) {
     envName.value = ''
     totalApis.value = 0
@@ -254,12 +254,13 @@ async function fetchTree() {
     // 维度/产品线切换后旧选中可能已不存在，回到「全部接口」；
     // 无条件 emit：树拉失败时页面也要把列表拉一次（否则右表永远空白）
     selectedKeys.value = ['all']
-    emit('select', scopeOf('all'))
+    if (emitSelect)
+      emit('select', scopeOf('all'))
   }
 }
 
-/** 供父级在同步完成后刷新 */
-defineExpose({ reload: fetchTree, envName, totalApis })
+/** 供父级在同步完成后刷新；reloadSilent 只刷新树，不重置右表筛选 */
+defineExpose({ reload: fetchTree, reloadSilent: () => fetchTree(false), envName, totalApis })
 
 watch(
   () => [props.dimension, props.envId, props.productLine, props.productDomain, props.businessArea, props.depth, props.source, props.endpoint, props.idle, JSON.stringify(props.extraParams)],

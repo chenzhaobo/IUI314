@@ -30,6 +30,7 @@ interface DirectSide {
   has_data?: boolean
   hint?: string | null
   env_blocked?: string | null
+  direct_blocked?: string | null
   evidence?: string
 }
 interface F4Evidence {
@@ -337,8 +338,11 @@ watch(() => [props.visible, props.resultId], () => {
               旧结果未记录测试 URL，重测后会显示表单页面地址。
             </div>
           </div>
+          <a-alert v-if="f4.all?.direct_blocked || f4.none?.direct_blocked" type="info" show-icon class="env-alert">
+            表单禁止通过超链接直接打开，ALL/NONE 均被直链保护拦截；本次按通过处理。
+          </a-alert>
           <a-alert
-            v-if="f4.none?.env_blocked && String(data.verdict).toUpperCase() === 'PASS'"
+            v-else-if="f4.none?.env_blocked && String(data.verdict).toUpperCase() === 'PASS'"
             type="info"
             show-icon
             class="env-alert"
