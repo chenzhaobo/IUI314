@@ -82,6 +82,7 @@ const queryParams = computed(() => ({
   verdict: filters.verdict || undefined,
   keyword: filters.keyword || undefined,
   only_executed: true,
+  run_id: String(route.query.run_id || '') || undefined,
   page_num: pageNum.value,
   page_size: pageSize.value,
   ...scopeParams.value,
@@ -104,6 +105,27 @@ const pagination = computed(() => ({
   showPageSize: true,
 }))
 
+// ── 结果流水 ─────────────────────────────────────
+const flowSearch = reactive({ form_number: '', test_item: '', verdict: '', keyword: '', run_id: String(route.query.run_id || '') })
+const flowQuery = ref({ ...flowSearch })
+if (route.query.run_id)
+  activeTab.value = 'flow'
+watch(() => route.query.run_id, (value) => {
+  const runId = String(value || '')
+  flowSearch.run_id = runId
+  flowQuery.value = { ...flowSearch }
+  if (runId)
+    activeTab.value = 'flow'
+  void treeRef.value?.reloadSilent()
+})
+function applyFlowSearch() {
+  flowQuery.value = { ...flowSearch }
+}
+function resetFlowSearch() {
+  Object.assign(flowSearch, { form_number: '', test_item: '', verdict: '', keyword: '', run_id: '' })
+  applyFlowSearch()
+}
+
 function handleTreeSelect(selected: FormResultTreeScope) {
   scope.value = selected
   filters.form_number = ''
@@ -111,6 +133,10 @@ function handleTreeSelect(selected: FormResultTreeScope) {
   if (route.query.run_id) {
     flowSearch.form_number = selected.kind === 'api' ? selected.code : ''
     flowQuery.value = { ...flowSearch }
+    if (activeTab.value === 'forms') {
+      pageNum.value = 1
+      void fetchData()
+    }
     return
   }
   // 普通结果视图：左树点选是新的范围，清掉路由带入的表单固定过滤
@@ -202,27 +228,6 @@ function openF3(row: FormOverviewItemRow) {
   scanEnvId.value = row.env_id || ''
   scanVisible.value = true
 }
-
-// ── 结果流水 ─────────────────────────────────────
-const flowSearch = reactive({ form_number: '', test_item: '', verdict: '', keyword: '', run_id: String(route.query.run_id || '') })
-const flowQuery = ref({ ...flowSearch })
-if (route.query.run_id)
-  activeTab.value = 'flow'
-watch(() => route.query.run_id, (value) => {
-  const runId = String(value || '')
-  flowSearch.run_id = runId
-  flowQuery.value = { ...flowSearch }
-  if (runId)
-    activeTab.value = 'flow'
-  void treeRef.value?.reloadSilent()
-})
-function applyFlowSearch() {
-  flowQuery.value = { ...flowSearch }
-}
-function resetFlowSearch() {
-  Object.assign(flowSearch, { form_number: '', test_item: '', verdict: '', keyword: '', run_id: '' })
-  applyFlowSearch()
-}
 </script>
 
 <template>
@@ -254,7 +259,7 @@ function resetFlowSearch() {
       <template #filter>
         <div class="filter-bar">
           <a-radio-group v-model="activeTab" type="button" size="small">
-            <a-radio v-if="!route.query.run_id" value="forms">
+            <a-radio value="forms">
               按表单
             </a-radio>
             <a-radio value="flow">
@@ -316,6 +321,9 @@ function resetFlowSearch() {
                 </a-option>
                 <a-option value="f2_inject">
                   F2 字段注入
+                </a-option>
+                <a-option value="f3_meta">
+                  F3 元数据检查
                 </a-option>
                 <a-option value="f4_url">
                   F4 URL直达
