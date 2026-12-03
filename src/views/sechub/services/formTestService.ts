@@ -6,8 +6,9 @@ import type {
   FormRunResultResponse,
   FormRunStatus,
 } from '@/types/sechub-test-results'
+import { ErrorFlag } from '@/api/apis'
 import { ApiSecFormTest, resolveStaticScanApi } from '@/api/sechubApis'
-import { getAction, postAction, putAction } from '@/hooks'
+import { getAction, postAction, usePut } from '@/hooks'
 
 export function fetchFormOverview(query: Record<string, unknown>): Promise<FormOverviewResponse | null> {
   return getAction<FormOverviewResponse>(ApiSecFormTest.overview, query)
@@ -46,8 +47,11 @@ export function createFormTask(input: FormTaskPayload): Promise<{ task_id: strin
   return postAction<{ task_id: string }>(ApiSecFormTest.tasks, input)
 }
 
-export function updateFormTask(taskId: string, input: FormTaskPayload): Promise<string | null> {
-  return putAction<string>(resolveStaticScanApi(ApiSecFormTest.task, { id: taskId }), input)
+export async function updateFormTask(taskId: string, input: FormTaskPayload): Promise<boolean> {
+  const request = usePut<unknown>(resolveStaticScanApi(ApiSecFormTest.task, { id: taskId }), input, { immediate: false })
+  await request.execute()
+  // 编辑接口成功时 data 为空，不能用 putAction 的 null 判失败。
+  return !request.error.value && request.data.value !== ErrorFlag
 }
 
 export function runFormTask(taskId: string): Promise<{ run_id: string, task_id: string } | null> {
