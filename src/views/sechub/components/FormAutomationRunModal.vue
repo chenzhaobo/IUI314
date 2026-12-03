@@ -40,6 +40,9 @@ const dimension = ref('project_group')
 const scopeValues = ref<string[]>([])
 const scopeOptions = ref<Array<{ value: string, label: string }>>([])
 const scopeLoading = ref(false)
+const recentMode = ref<'since' | 'quarter' | 'month' | 'days'>('month')
+const recentSince = ref('')
+const recentDays = ref(30)
 const selected = ref<string[]>(ITEMS.map(item => item.value))
 const running = ref(false)
 const statusText = ref('')
@@ -51,8 +54,18 @@ const DIMENSIONS = [
   { value: 'product_domain', label: '产品领域' },
   { value: 'cloud', label: '云' },
   { value: 'app', label: '应用' },
+  { value: 'recent', label: '最近新增/修改' },
 ]
 const metaEnvId = computed(() => envs.value.find(env => env.id === secEnvId.value)?.meta_env_id || '')
+const recentScope = computed<string[]>(() => {
+  if (dimension.value !== 'recent')
+    return scopeValues.value
+  if (recentMode.value === 'since')
+    return recentSince.value ? [`since:${recentSince.value}`] : []
+  if (recentMode.value === 'days')
+    return recentDays.value > 0 ? [`days:${recentDays.value}`] : []
+  return [recentMode.value]
+})
 
 function parseForms(raw: string): string[] {
   const values = raw.split(/[\s,，;；]+/).map(value => value.trim()).filter(Boolean)
@@ -78,6 +91,9 @@ watch(() => props.visible, (visible) => {
   statusText.value = ''
   dimension.value = 'project_group'
   scopeValues.value = []
+  recentMode.value = 'month'
+  recentSince.value = ''
+  recentDays.value = 30
   void loadEnvs()
 })
 
@@ -102,7 +118,8 @@ async function loadScopeOptions() {
 watch([() => props.visible, metaEnvId, dimension], () => {
   if (props.visible) {
     scopeValues.value = []
-    void loadScopeOptions()
+    if (dimension.value !== 'recent')
+      void loadScopeOptions()
   }
 })
 
@@ -116,11 +133,16 @@ async function sleep(ms: number) {
 
 async function submit() {
   const forms = parseForms(formsText.value)
+  const scope = recentScope.value
   if (!secEnvId.value) {
     Message.warning('请选择测试环境')
     return
   }
-  if (!forms.length && !scopeValues.value.length) {
+  if (dimension.value === 'recent' && !scope.length) {
+    Message.warning('请选择起始日期或天数')
+    return
+  }
+  if (!forms.length && !scope.length) {
     Message.warning('请填写表单编码，或选择维度范围')
     return
   }
@@ -140,8 +162,8 @@ async function submit() {
         name: taskName.value.trim(),
         sec_env_id: secEnvId.value,
         form_numbers: forms,
-        dimension: scopeValues.value.length ? dimension.value : undefined,
-        scope_values: scopeValues.value,
+        dimension: scope.length ? dimension.value : undefined,
+        scope_values: scope,
         test_items: selected.value,
       })
       if (task?.task_id) {
@@ -154,8 +176,8 @@ async function submit() {
     const res = await createFormRun({
       sec_env_id: secEnvId.value,
       form_numbers: forms,
-      dimension: scopeValues.value.length ? dimension.value : undefined,
-      scope_values: scopeValues.value,
+      dimension: scope.length ? dimension.value : undefined,
+      scope_values: scope,
       test_items: selected.value,
     })
     if (!res?.run_id)
@@ -222,7 +244,41 @@ async function submit() {
               {{ item.label }}
             </a-option>
           </a-select>
+          <template v-if="dimension === 'recent'">
+            <a-select v-model="recentMode" style="width: 130px">
+              <a-option value="since">
+                从某一天起
+              </a-option>
+              <a-option value="quarter">
+                本季度
+              </a-option>
+              <a-option value="month">
+                本月
+              </a-option>
+              <a-option value="days">
+                最近 N 天
+              </a-option>
+            </a-select>
+            <a-date-picker
+              v-if="recentMode === 'since'"
+              v-model="recentSince"
+              value-format="YYYY-MM-DD"
+              placeholder="选择起始日期"
+              style="flex: 1"
+            />
+            <a-input-number
+              v-else-if="recentMode === 'days'"
+              v-model="recentDays"
+              :min="1"
+              :max="3650"
+              style="flex: 1"
+            />
+            <span v-else class="hint inline">
+              {{ recentMode === 'quarter' ? '从本季度第一天起' : '从本月第一天起' }}
+            </span>
+          </template>
           <a-select
+            v-else
             v-model="scopeValues"
             multiple
             allow-clear
@@ -234,6 +290,9 @@ async function submit() {
               {{ option.label }}
             </a-option>
           </a-select>
+        </div>
+        <div v-if="dimension === 'recent'" class="hint">
+          按表单元数据的创建或更新时间过滤，命中新增或修改过的表单。
         </div>
       </a-form-item>
       <a-form-item label="测试项">
@@ -249,5 +308,6 @@ async function submit() {
 
 <style scoped>
 .hint { margin-top: 6px; color: var(--color-text-3); font-size: 12px; }
+.hint.inline { margin-top: 0; align-self: center; }
 .scope-row { display: flex; gap: 8px; width: 100%; }
 </style>

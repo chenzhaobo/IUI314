@@ -81,6 +81,18 @@ const DIMENSION_LABEL: Record<string, string> = {
   product_domain: '产品领域',
   cloud: '云',
   app: '应用',
+  recent: '最近新增/修改',
+}
+function formatScopeToken(token: string): string {
+  if (token === 'quarter')
+    return '本季度'
+  if (token === 'month')
+    return '本月'
+  if (token.startsWith('since:'))
+    return `${token.slice(6)} 起`
+  if (token.startsWith('days:'))
+    return `最近 ${token.slice(5)} 天`
+  return token
 }
 
 async function loadTasks() {
@@ -191,7 +203,7 @@ function onTaskCreated() {
             <template #cell="{ record }">
               {{ DIMENSION_LABEL[record.dimension] || record.dimension || '指定表单' }}
               <span class="muted">
-                {{ (record.scope_values || []).join('、') || (record.form_numbers || []).slice(0, 3).join('、') || '--' }}
+                {{ (record.scope_values || []).map(formatScopeToken).join('、') || (record.form_numbers || []).slice(0, 3).join('、') || '--' }}
               </span>
             </template>
           </a-table-column>
