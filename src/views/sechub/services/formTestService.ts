@@ -7,7 +7,7 @@ import type {
   FormRunStatus,
 } from '@/types/sechub-test-results'
 import { ApiSecFormTest, resolveStaticScanApi } from '@/api/sechubApis'
-import { getAction, postAction } from '@/hooks'
+import { getAction, postAction, putAction } from '@/hooks'
 
 export function fetchFormOverview(query: Record<string, unknown>): Promise<FormOverviewResponse | null> {
   return getAction<FormOverviewResponse>(ApiSecFormTest.overview, query)
@@ -20,6 +20,7 @@ export function createFormRun(input: {
   form_numbers: string[]
   dimension?: string
   scope_values?: string[]
+  time_range?: string
   test_items: string[]
 }): Promise<{ run_id: string } | null> {
   return postAction<{ run_id: string }>(ApiSecFormTest.runs, input)
@@ -29,17 +30,24 @@ export function fetchFormTasks(query: Record<string, unknown>): Promise<{ list: 
   return getAction(ApiSecFormTest.tasks, query)
 }
 
-export function createFormTask(input: {
+export interface FormTaskPayload {
   name: string
   env_id?: string
   sec_env_id?: string
   product_line?: string
   dimension?: string
   scope_values: string[]
+  time_range?: string
   form_numbers: string[]
   test_items: string[]
-}): Promise<{ task_id: string } | null> {
+}
+
+export function createFormTask(input: FormTaskPayload): Promise<{ task_id: string } | null> {
   return postAction<{ task_id: string }>(ApiSecFormTest.tasks, input)
+}
+
+export function updateFormTask(taskId: string, input: FormTaskPayload): Promise<string | null> {
+  return putAction<string>(resolveStaticScanApi(ApiSecFormTest.task, { id: taskId }), input)
 }
 
 export function runFormTask(taskId: string): Promise<{ run_id: string, task_id: string } | null> {

@@ -21,6 +21,7 @@ interface TaskRow {
   product_line?: string
   dimension?: string
   scope_values?: string[]
+  time_range?: string | null
   form_numbers?: string[]
   test_items?: string[]
   status?: string
@@ -64,6 +65,17 @@ const pagination = computed(() => ({
   showPageSize: true,
 }))
 const createVisible = ref(false)
+const editingTask = ref<TaskRow | null>(null)
+
+function openCreate() {
+  editingTask.value = null
+  createVisible.value = true
+}
+
+function openEdit(record: TaskRow) {
+  editingTask.value = record
+  createVisible.value = true
+}
 
 const STATUS: Record<string, { label: string, color: string }> = {
   pending: { label: '待执行', color: 'gray' },
@@ -170,8 +182,13 @@ function openLastRun(record: TaskRow) {
     openResults(record.last_run)
 }
 
-function onTaskCreated() {
+function onTaskSaved() {
+  editingTask.value = null
   refreshAll()
+}
+
+function timeRangeLabel(raw?: string | null) {
+  return !raw ? '不限' : formatScopeToken(raw)
 }
 </script>
 
@@ -184,14 +201,14 @@ function onTaskCreated() {
             表单测试任务
           </div>
           <div class="hint">
-            任务保存环境、维度范围和测试项；执行任务才产生运行记录。
+            任务保存环境、表单范围、时间范围和测试项；执行任务才产生运行记录。
           </div>
         </div>
         <a-space>
           <a-button :loading="taskLoading" @click="loadTasks">
             刷新
           </a-button>
-          <a-button type="primary" @click="createVisible = true">
+          <a-button type="primary" @click="openCreate">
             新建任务
           </a-button>
         </a-space>
@@ -205,6 +222,11 @@ function onTaskCreated() {
               <span class="muted">
                 {{ (record.scope_values || []).map(formatScopeToken).join('、') || (record.form_numbers || []).slice(0, 3).join('、') || '--' }}
               </span>
+            </template>
+          </a-table-column>
+          <a-table-column title="时间范围" :width="120">
+            <template #cell="{ record }">
+              {{ timeRangeLabel(record.time_range) }}
             </template>
           </a-table-column>
           <a-table-column title="测试项" :width="180" ellipsis tooltip>
@@ -227,7 +249,7 @@ function onTaskCreated() {
               <span v-else class="muted">未执行</span>
             </template>
           </a-table-column>
-          <a-table-column title="操作" :width="170" fixed="right">
+          <a-table-column title="操作" :width="210" fixed="right">
             <template #cell="{ record }">
               <a-space>
                 <a-link @click="executeTask(record)">
@@ -235,6 +257,9 @@ function onTaskCreated() {
                 </a-link>
                 <a-link v-if="record.last_run?.id" @click="openLastRun(record)">
                   最近结果
+                </a-link>
+                <a-link @click="openEdit(record)">
+                  编辑
                 </a-link>
               </a-space>
             </template>
@@ -306,7 +331,8 @@ function onTaskCreated() {
     <FormAutomationRunModal
       v-model:visible="createVisible"
       mode="task"
-      @completed="onTaskCreated"
+      :task="editingTask"
+      @completed="onTaskSaved"
     />
   </div>
 </template>

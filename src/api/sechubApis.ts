@@ -606,6 +606,7 @@ export enum ApiSecFormTest {
   resultDetail = '/sechub/form-test/results/{id}',
   runs = '/sechub/form-test/runs',
   tasks = '/sechub/form-test/tasks',
+  task = '/sechub/form-test/tasks/{id}',
   taskRun = '/sechub/form-test/tasks/{id}/run',
   run = '/sechub/form-test/runs/{id}',
   typeList = '/sechub/form-test/types',
