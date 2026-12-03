@@ -181,6 +181,12 @@ function openEvidence(row: FormOverviewItemRow, item: FormTestItemKey) {
   evidenceResultId.value = resultId
   evidenceVisible.value = true
 }
+function openEvidenceById(resultId: string) {
+  if (!resultId)
+    return
+  evidenceResultId.value = resultId
+  evidenceVisible.value = true
+}
 function openF3(row: FormOverviewItemRow) {
   scanFormNumber.value = row.form_number
   scanEnvId.value = row.env_id || ''
@@ -347,6 +353,7 @@ function resetFlowSearch() {
           v-if="activeTab === 'flow'"
           :query="flowQuery"
           :table-height="tableHeight"
+          @open-result="openEvidenceById"
         />
         <FormItemMatrixTable
           v-else

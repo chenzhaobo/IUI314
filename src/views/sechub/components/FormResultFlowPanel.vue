@@ -42,6 +42,9 @@ const props = defineProps<{
   query: FormFlowQuery
   tableHeight?: number
 }>()
+const emit = defineEmits<{
+  openResult: [id: string]
+}>()
 
 const VERDICT_COLOR: Record<string, string> = {
   PASS: 'green',
@@ -141,7 +144,12 @@ const columns: TableColumnData[] = withTableDefaults([
       </a-tag>
     </template>
     <template #verdict="{ record }">
-      <a-tag :color="VERDICT_COLOR[String(record.verdict)] || 'gray'" size="small">
+      <a-tag
+        :color="VERDICT_COLOR[String(record.verdict)] || 'gray'"
+        size="small"
+        class="clickable"
+        @click="emit('openResult', record.id)"
+      >
         {{ record.verdict }}
       </a-tag>
     </template>
@@ -150,3 +158,7 @@ const columns: TableColumnData[] = withTableDefaults([
     </template>
   </a-table>
 </template>
+
+<style scoped>
+.clickable { cursor: pointer; }
+</style>
