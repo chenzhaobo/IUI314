@@ -4,7 +4,7 @@
  * 任务执行后产生 sec_form_run；结果进表单测试结果。
  */
 import { Message, Modal } from '@arco-design/web-vue'
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { formatTime } from '@/hooks'
@@ -24,7 +24,17 @@ interface TaskRow {
   form_numbers?: string[]
   test_items?: string[]
   status?: string
-  last_run?: { id: string, status: string, pass_cnt: number, fail_cnt: number, created_at: string | null } | null
+  last_run?: {
+    id: string
+    status: string
+    pass_cnt: number
+    fail_cnt: number
+    total_cases?: number
+    total_forms?: number
+    result_count?: number
+    done_forms?: number
+    created_at: string | null
+  } | null
 }
 
 const router = useRouter()
@@ -100,7 +110,27 @@ async function loadRuns() {
 function refreshAll() {
   void Promise.all([loadTasks(), loadRuns()])
 }
-refreshAll()
+
+function progressOf(record: Record<string, unknown>): number {
+  const total = Number(record.total_cases || 0)
+  const done = Number(record.result_count || 0)
+  return total > 0 ? Math.min(1, done / total) : 0
+}
+
+let pollTimer: ReturnType<typeof setInterval> | null = null
+onMounted(() => {
+  refreshAll()
+  pollTimer = setInterval(() => {
+    const running = rows.value.some(row => ['pending', 'running'].includes(String(row.status || '')))
+      || tasks.value.some(task => ['pending', 'running'].includes(String(task.last_run?.status || '')))
+    if (running)
+      refreshAll()
+  }, 5000)
+})
+onUnmounted(() => {
+  if (pollTimer)
+    clearInterval(pollTimer)
+})
 
 function executeTask(record: TaskRow) {
   Modal.confirm({
@@ -170,12 +200,16 @@ function onTaskCreated() {
               {{ (record.test_items || []).join(' / ') }}
             </template>
           </a-table-column>
-          <a-table-column title="最近运行" :width="220">
+          <a-table-column title="最近运行" :width="300">
             <template #cell="{ record }">
               <template v-if="record.last_run">
                 <a-tag :color="statusMeta(record.last_run.status).color" size="small">
                   {{ statusMeta(record.last_run.status).label }}
                 </a-tag>
+                <span class="muted">
+                  {{ record.last_run.done_forms || 0 }}/{{ record.last_run.total_forms || 0 }} 表单
+                  · {{ record.last_run.result_count || 0 }}/{{ record.last_run.total_cases || 0 }} 结果
+                </span>
                 <span class="muted">{{ formatTime(record.last_run.created_at) }}</span>
               </template>
               <span v-else class="muted">未执行</span>
@@ -229,7 +263,15 @@ function onTaskCreated() {
               <span class="pass">{{ record.pass_cnt }}</span> / <span class="fail">{{ record.fail_cnt }}</span>
             </template>
           </a-table-column>
-          <a-table-column title="结果数" data-index="total_cases" :width="80" />
+          <a-table-column title="进度" :width="200">
+            <template #cell="{ record }">
+              <a-progress :percent="progressOf(record)" size="small" :show-text="false" />
+              <span class="muted">
+                {{ record.done_forms || 0 }}/{{ record.total_forms || 0 }} 表单
+                · {{ record.result_count || 0 }}/{{ record.total_cases || 0 }} 结果
+              </span>
+            </template>
+          </a-table-column>
           <a-table-column title="创建时间" :width="170">
             <template #cell="{ record }">
               {{ formatTime(record.created_at) }}
