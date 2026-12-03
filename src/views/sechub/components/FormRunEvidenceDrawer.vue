@@ -50,11 +50,13 @@ const emit = defineEmits<{ 'update:visible': [boolean] }>()
 const ITEM_LABEL: Record<string, string> = {
   f1_perm: 'F1 表单打开权限',
   f2_inject: 'F2 字段注入',
+  f3_meta: 'F3 元数据检查',
   f4_url: 'F4 URL 直达越权',
 }
 const TEST_DESCRIPTION: Record<string, string> = {
   f1_perm: '用 ALL 与 NONE 账号分别走「首页 → 我的应用 → 应用菜单 → 打开表单」链路，比较是否能打开目标表单。',
   f2_inject: '在表单列表查询条件的字段中注入 XSS / SQL / Java 反射 payload，观察响应异常、回显与耗时，只读探测，不调用保存等写操作。',
+  f3_meta: '对表单执行 M01-M05 元数据配置检查，命中项写入配置检查；本结果表示该表单本轮已检查及是否存在待处理项。',
   f4_url: '不经过菜单，直接用表单编码和运行时 appId 打开表单并加载数据；ALL 与 NONE 各一次，比较是否能读到数据。',
 }
 const loading = ref(false)
