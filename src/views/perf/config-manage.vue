@@ -34,6 +34,7 @@ const AI_TUNING_NUMERIC_CONFIGS: Record<string, { min: number, max: number, plac
   ai_agent_queue_lane_verify_reserved: { min: 0, max: 32, placeholder: '如 1，0 = 不保底', unit: '个' },
   perf_attribution_concurrency: { min: 1, max: 10, placeholder: '如 3，受 Agent 并发上限兜底', unit: '个' },
   monaudit_log_concurrency: { min: 1, max: 4, placeholder: '默认 2', unit: '个' },
+  form_test_concurrency: { min: 1, max: 8, placeholder: '默认 3，任务 run 同时执行的表单数', unit: '个' },
 }
 
 const WINDOWS_DRIVE_RE = /^[a-zA-Z]:[/\\]/
