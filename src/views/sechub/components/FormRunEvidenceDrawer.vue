@@ -4,6 +4,7 @@ import { Message } from '@arco-design/web-vue'
 import { computed, ref, watch } from 'vue'
 import { formatTime } from '@/hooks'
 import { fetchFormRunResultDetail } from '../services/formTestService'
+import FormF3DetailPanel from './FormF3DetailPanel.vue'
 
 interface F2Outcome {
   vuln_type?: string
@@ -136,6 +137,11 @@ function suggestionOf(item: string | undefined, verdict: string | undefined): st
     if (v === 'FAIL')
       return '无权限账号不经菜单直达并读到数据：在服务端校验表单/实体权限，不能只依赖菜单隐藏。'
     return 'ALL 账号也无法直达：确认表单编码、应用 appId、环境路由；若确认编码正确，再排查页面打开链路。'
+  }
+  if (item === 'f3_meta') {
+    if (v === 'FAIL')
+      return '按 F3 明细中的待处理项逐项修复（M01-M04 参与结论）；M05 仅统计，不参与通过/不通过。'
+    return '元数据检查通过；M05 等统计项可按需评估，不影响结论。'
   }
   return '请结合证据人工复核。'
 }
@@ -284,6 +290,14 @@ watch(() => [props.visible, props.resultId], () => {
               <a-table-column title="说明" data-index="detail" ellipsis tooltip />
             </template>
           </a-table>
+        </section>
+
+        <section v-if="data.test_item === 'f3_meta'" class="section-card">
+          <div class="section-head">
+            <span class="section-title">F3 元数据检查明细</span>
+            <span class="count">与「按表单」共用同一份检查结果</span>
+          </div>
+          <FormF3DetailPanel :form-number="data.form_number" :env-id="data.env_id" />
         </section>
 
         <section v-if="data.test_item === 'f1_perm'" class="section-card">

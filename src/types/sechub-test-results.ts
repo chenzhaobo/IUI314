@@ -412,10 +412,14 @@ export interface FormF3DetailRule {
   rule_description: string
   severity: string
   object_type: string
-  state: 'open' | 'waived' | 'pass' | 'na' | string
+  /** false=M05 等统计项，不参与通过/不通过结论 */
+  in_conclusion?: boolean
+  state: 'open' | 'waived' | 'pass' | 'na' | 'info' | string
   hit: boolean
   count: number
   open_count: number
+  pending_count?: number
+  waived_count?: number
   pass_count: number
   na_count: number
   items: FormF3DetailItem[]
@@ -426,6 +430,7 @@ export interface FormF3DetailSummary {
   open_rules: number
   object_count: number
   open_objects: number
+  info_open_objects?: number
   na_objects: number
   operation_count: number
   operation_open_count: number
@@ -485,7 +490,7 @@ export interface FormRunResultRow {
   project_group_name: string | null
   business_area: string | null
   product_domain: string | null
-  test_item: FormTestItemKey
+  test_item: FormTestItemKey | 'f3_meta'
   test_role: string
   verdict: string
   detail: string | null
@@ -523,9 +528,10 @@ export interface FormRunResultDetail {
   id: string
   run_id: string
   run_name: string | null
+  env_id: string
   form_number: string
   form_name: string | null
-  test_item: FormTestItemKey
+  test_item: FormTestItemKey | 'f3_meta'
   test_role: string
   verdict: string
   detail: string | null
