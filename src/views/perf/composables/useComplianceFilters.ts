@@ -119,12 +119,15 @@ export function useComplianceFilters(productLine: Ref<string>, options: UseCompl
     return { ...params, ...customerVersion.dimensionParams() }
   }
 
-  /** 清空全部过滤值并重载选项（产品线切换 / 重置按钮）；需要处理恢复默认“是” */
+  /**
+   * 清空全部过滤值并重载选项（产品线切换 / 重置按钮）。
+   * 星瀚默认“需要处理”，星空无客户维度固定“全部”。
+   */
   function resetFilters() {
     productDomain.value = ''
     businessArea.value = ''
     projectGroupCode.value = ''
-    needsProcessing.value = '1'
+    needsProcessing.value = productLine.value === '星空' ? '' : '1'
     customerVersion.reset()
     reloadDimensionOptions()
   }

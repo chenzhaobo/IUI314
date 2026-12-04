@@ -28,8 +28,8 @@
           </a-select>
         </a-col>
         <a-col :span="3">
-          <a-tooltip content="V8/V9 通过客户资料标记；星空无客户维度，按全部统计" mini>
-            <a-select v-model="needsProcessing" placeholder="需要处理" @change="onNeedsProcessingChange">
+          <a-tooltip content="V8/V9 通过客户资料标记；星空无客户维度，固定按全部统计" mini>
+            <a-select v-model="needsProcessing" placeholder="需要处理" :disabled="productLine === '星空'" @change="onNeedsProcessingChange">
               <a-option value="1">需要处理（V8/V9）</a-option>
               <a-option value="">全部</a-option>
               <a-option value="0">不需要处理</a-option>
