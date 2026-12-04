@@ -5,10 +5,12 @@
  * F1 表单权限 / F2 字段注入 / F4 URL 直达来自 sec_form_result；
  * F3 元数据扫描来自配置检查 M 规则（点击看逐项明细）。
  */
-import type { TableColumnData, TableRowSelection } from '@arco-design/web-vue'
+import type { TableRowSelection } from '@arco-design/web-vue'
+import type { KeyedColumn } from '../composables/useColumnSettings'
 import type { FormOverviewItemRow, FormTestItemKey } from '@/types/sechub-test-results'
 import { computed } from 'vue'
 import { formatTime } from '@/hooks'
+import { useColumnSettings } from '../composables/useColumnSettings'
 
 withDefaults(defineProps<{
   rows: FormOverviewItemRow[]
@@ -47,21 +49,25 @@ const CONCLUSION: Record<string, { label: string, color: string }> = {
   untested: { label: '未测', color: 'gray' },
 }
 
-const columns = computed<TableColumnData[]>(() => [
-  { title: '表单编码', dataIndex: 'form_number', width: 170, ellipsis: true, tooltip: true, fixed: 'left' },
-  { title: '表单名称', dataIndex: 'entity_name', width: 140, ellipsis: true, tooltip: true },
-  { title: 'F1 表单权限', width: 90, slotName: 'f1' },
-  { title: 'F2 字段注入', width: 90, slotName: 'f2' },
-  { title: 'F3 元数据检查', width: 110, slotName: 'f3' },
-  { title: 'F4 URL直达', width: 100, slotName: 'f4' },
-  { title: '结论', width: 80, slotName: 'conclusion' },
-  { title: '操作', width: 110, slotName: 'actions', fixed: 'right' },
-  { title: '应用', width: 140, slotName: 'app' },
-  { title: '云', dataIndex: 'cloud_name', width: 80, ellipsis: true, tooltip: true },
-  { title: '产品领域', dataIndex: 'product_domain', width: 90, ellipsis: true, tooltip: true },
-  { title: '业务领域', dataIndex: 'business_area', width: 80, ellipsis: true, tooltip: true },
-  { title: '项目组', width: 140, slotName: 'group' },
+const allColumns = computed<KeyedColumn[]>(() => [
+  { key: 'form_number', title: '表单编码', dataIndex: 'form_number', width: 170, ellipsis: true, tooltip: true, fixed: 'left' },
+  { key: 'entity_name', title: '表单名称', dataIndex: 'entity_name', width: 140, ellipsis: true, tooltip: true },
+  { key: 'f1', title: 'F1 表单权限', width: 90, slotName: 'f1' },
+  { key: 'f2', title: 'F2 字段注入', width: 90, slotName: 'f2' },
+  { key: 'f3', title: 'F3 元数据检查', width: 110, slotName: 'f3' },
+  { key: 'f4', title: 'F4 URL直达', width: 100, slotName: 'f4' },
+  { key: 'conclusion', title: '结论', width: 80, slotName: 'conclusion' },
+  { key: 'app', title: '应用', width: 140, slotName: 'app' },
+  { key: 'cloud_name', title: '云', dataIndex: 'cloud_name', width: 80, ellipsis: true, tooltip: true },
+  { key: 'product_domain', title: '产品领域', dataIndex: 'product_domain', width: 90, ellipsis: true, tooltip: true },
+  { key: 'business_area', title: '业务领域', dataIndex: 'business_area', width: 80, ellipsis: true, tooltip: true },
+  { key: 'group', title: '项目组', width: 140, slotName: 'group' },
+  { key: 'actions', title: '操作', width: 110, slotName: 'actions', fixed: 'right' },
 ])
+const { visibleColumns, columnOptions, isColumnVisible, toggleColumn, moveColumn, resetColumns }
+  = useColumnSettings('sechub.form-matrix.columns', () => allColumns.value)
+
+defineExpose({ columnOptions, isColumnVisible, toggleColumn, moveColumn, resetColumns })
 
 function meta(verdict?: string | null) {
   return VERDICT[String(verdict || 'UNTESTED').toUpperCase()] ?? VERDICT.UNTESTED
@@ -89,7 +95,7 @@ function tipOf(row: FormOverviewItemRow, item: FormTestItemKey) {
 <template>
   <a-table
     :data="rows"
-    :columns="columns"
+    :columns="visibleColumns"
     :loading="loading"
     :pagination="pagination"
     :row-selection="selectable ? rowSelection : undefined"

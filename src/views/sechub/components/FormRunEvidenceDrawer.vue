@@ -19,12 +19,22 @@ interface F2Outcome {
 interface F2Row extends F2Outcome {
   _key: string
 }
+interface F1MenuEvidence {
+  menu_id: string
+  menu_name: string
+  app_name?: string | null
+  cloud_name?: string | null
+  all_can_open?: boolean
+  none_can_open?: boolean
+  denied_hint?: string | null
+}
 interface F1Evidence {
   all_can_open?: boolean
   none_can_open?: boolean
   denied_hint?: string | null
   all_evidence?: string
   none_evidence?: string
+  menus?: F1MenuEvidence[]
 }
 interface DirectSide {
   opened?: boolean
@@ -131,6 +141,8 @@ function suggestionOf(item: string | undefined, verdict: string | undefined): st
   if (item === 'f2_inject') {
     if (v === 'FAIL')
       return '该字段对注入 payload 产生异常或回显：补充输入校验/参数化查询/输出编码，并限制异常栈回显。'
+    if (f2Rows.value.some(row => row.vuln_type === 'sqli' && (row.detail || '').includes('查询放大')))
+      return 'SQLi payload 使筛选查询明显放大（同字段中性值正常）：人工复核后端是否把过滤值拼接进 SQL，确认是否需要参数化/类型校验。'
     return '未找到可测字段或响应不确定：补充表单字段元数据，或人工复核该表单的过滤条件与异常响应。'
   }
   if (item === 'f4_url') {
@@ -318,6 +330,29 @@ watch(() => [props.visible, props.resultId], () => {
             <span class="hint-label">拒绝提示</span>
             <span>{{ f1.denied_hint || '--' }}</span>
           </div>
+          <div v-if="f1.menus?.length" class="menu-panel">
+            <div class="section-head">
+              <span class="section-title">关联菜单（{{ f1.menus.length }}）</span>
+              <span class="count">按菜单逐个验证，明细见原始证据</span>
+            </div>
+            <a-table :data="f1.menus" :pagination="false" row-key="menu_id" size="small">
+              <template #columns>
+                <a-table-column title="菜单" data-index="menu_name" ellipsis tooltip />
+                <a-table-column title="应用" data-index="app_name" :width="180" ellipsis tooltip />
+                <a-table-column title="ALL 可打开" :width="100">
+                  <template #cell="{ record }">
+                    <span :class="accessClass(record.all_can_open)">{{ boolText(record.all_can_open) }}</span>
+                  </template>
+                </a-table-column>
+                <a-table-column title="NONE 可打开" :width="110">
+                  <template #cell="{ record }">
+                    <span :class="accessClass(record.none_can_open, true)">{{ boolText(record.none_can_open) }}</span>
+                  </template>
+                </a-table-column>
+                <a-table-column title="NONE 提示" data-index="denied_hint" ellipsis tooltip />
+              </template>
+            </a-table>
+          </div>
           <a-collapse ghost>
             <a-collapse-item key="all" header="ALL 打开证据">
               <pre class="text-block">{{ f1.all_evidence || '--' }}</pre>
@@ -454,6 +489,8 @@ watch(() => [props.visible, props.resultId], () => {
 .stat-grid { display: grid; gap: 10px; }
 .stat-grid.two { grid-template-columns: repeat(2, 1fr); }
 .stat-grid.four { grid-template-columns: repeat(4, 1fr); }
+.menu-panel { margin-top: 14px; }
+.menu-panel .section-head { margin-bottom: 8px; }
 .stat-tile { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; background: var(--color-fill-1); border-radius: 6px; }
 .tile-label { color: var(--color-text-3); font-size: 12px; }
 .tile-value { font-size: 16px; font-weight: 600; }

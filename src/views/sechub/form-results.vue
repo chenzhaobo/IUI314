@@ -36,6 +36,8 @@ const DIMENSION_OPTIONS = [
 const activeTab = ref<'forms' | 'flow'>('forms')
 const dimension = ref('app')
 const treeRef = ref<InstanceType<typeof ApiInventoryTree>>()
+const matrixRef = ref<InstanceType<typeof FormItemMatrixTable>>()
+const flowRef = ref<InstanceType<typeof FormResultFlowPanel>>()
 interface FormResultTreeScope {
   dimension?: string
   kind: 'all' | 'group' | 'app' | 'api'
@@ -124,6 +126,23 @@ function applyFlowSearch() {
 function resetFlowSearch() {
   Object.assign(flowSearch, { form_number: '', test_item: '', verdict: '', keyword: '', run_id: '' })
   applyFlowSearch()
+}
+
+// ── 列设置（按表单 / 结果流水各自持久化） ─────────
+const activeTableRef = computed(() => activeTab.value === 'forms' ? matrixRef.value : flowRef.value)
+const activeColumnOptions = computed(() => activeTableRef.value?.columnOptions || [])
+
+function isActiveColumnVisible(key: string) {
+  return activeTableRef.value?.isColumnVisible(key) ?? true
+}
+function toggleActiveColumn(key: string) {
+  activeTableRef.value?.toggleColumn(key)
+}
+function moveActiveColumn(key: string, direction: 'up' | 'down') {
+  activeTableRef.value?.moveColumn(key, direction)
+}
+function resetActiveColumns() {
+  activeTableRef.value?.resetColumns()
 }
 
 function handleTreeSelect(selected: FormResultTreeScope) {
@@ -376,17 +395,47 @@ function openF3(row: FormOverviewItemRow) {
         <a-button size="small" :disabled="!selectedKeys.length" @click="openBatchRetest">
           重测选中{{ selectedKeys.length ? `（${selectedKeys.length}）` : '' }}
         </a-button>
+        <a-popover trigger="click" position="br">
+          <a-button size="small">
+            列设置
+          </a-button>
+          <template #content>
+            <div class="column-settings">
+              <div class="column-head">
+                <span>列顺序与显示</span>
+                <a-link @click="resetActiveColumns">
+                  重置
+                </a-link>
+              </div>
+              <div v-for="(col, index) in activeColumnOptions" :key="col.key" class="column-row">
+                <a-checkbox :model-value="isActiveColumnVisible(col.key)" @change="toggleActiveColumn(col.key)">
+                  {{ col.title }}
+                </a-checkbox>
+                <a-space size="mini">
+                  <a-link :disabled="index === 0" @click="moveActiveColumn(col.key, 'up')">
+                    ↑
+                  </a-link>
+                  <a-link :disabled="index === activeColumnOptions.length - 1" @click="moveActiveColumn(col.key, 'down')">
+                    ↓
+                  </a-link>
+                </a-space>
+              </div>
+            </div>
+          </template>
+        </a-popover>
       </template>
 
       <template #default="{ tableHeight }">
         <FormResultFlowPanel
           v-if="activeTab === 'flow'"
+          ref="flowRef"
           :query="flowQuery"
           :table-height="tableHeight"
           @open-result="openEvidenceById"
         />
         <FormItemMatrixTable
           v-else
+          ref="matrixRef"
           :rows="rows"
           :loading="loading"
           :pagination="pagination"
@@ -435,4 +484,7 @@ function openF3(row: FormOverviewItemRow) {
 .toolbar-spacer { flex: 1; }
 .form-item-legend { color: var(--color-text-3); font-size: 12px; }
 .hint { color: var(--color-text-3); font-size: 12px; }
+.column-settings { width: 260px; max-height: 420px; overflow-x: hidden; overflow-y: auto; }
+.column-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-weight: 600; }
+.column-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; }
 </style>

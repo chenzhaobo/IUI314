@@ -1,15 +1,16 @@
 <script setup lang="ts">
+import type { KeyedColumn } from '../composables/useColumnSettings'
+
 /**
  * 结果流水（表单测试结果 → 「结果流水」Tab）。
  *
  * 从 form-results.vue 原样抽出：一条条原始测试结果（sec_sec_result join 用例 + 运行），
  * 按结果维度筛选与分页。数据：GET /sechub/form-test/results。
  */
-import type { TableColumnData } from '@arco-design/web-vue'
 import { computed, ref, watch } from 'vue'
-
 import { ApiSecFormTest } from '@/api/sechubApis'
 import { useGet, withTableDefaults } from '@/hooks'
+import { useColumnSettings } from '../composables/useColumnSettings'
 
 export interface FormFlowQuery {
   form_number: string
@@ -113,24 +114,28 @@ const ITEM_LABEL: Record<string, string> = {
   f4_url: 'F4 URL直达',
 }
 
-const columns: TableColumnData[] = withTableDefaults([
-  { title: '表单', dataIndex: 'form_number', width: 180, ellipsis: true, tooltip: true },
-  { title: '表单名称', dataIndex: 'form_name', width: 160, ellipsis: true, tooltip: true },
-  { title: '测试项', dataIndex: 'test_item', width: 130, slotName: 'test_item' },
-  { title: '角色', dataIndex: 'test_role', width: 90 },
-  { title: '判定', dataIndex: 'verdict', width: 90, slotName: 'verdict' },
-  { title: '判定说明', dataIndex: 'detail', ellipsis: true, tooltip: true },
-  { title: 'HTTP', dataIndex: 'http_status', width: 70 },
-  { title: '耗时(ms)', dataIndex: 'elapsed_ms', width: 90 },
-  { title: '运行', dataIndex: 'run_name', width: 220, ellipsis: true, tooltip: true },
-  { title: '执行时间', dataIndex: 'tested_at', width: 170, slotName: 'tested_at' },
-])
+const allColumns = computed<KeyedColumn[]>(() => withTableDefaults([
+  { key: 'form_number', title: '表单', dataIndex: 'form_number', width: 180, ellipsis: true, tooltip: true },
+  { key: 'form_name', title: '表单名称', dataIndex: 'form_name', width: 160, ellipsis: true, tooltip: true },
+  { key: 'test_item', title: '测试项', dataIndex: 'test_item', width: 130, slotName: 'test_item' },
+  { key: 'test_role', title: '角色', dataIndex: 'test_role', width: 90 },
+  { key: 'verdict', title: '判定', dataIndex: 'verdict', width: 90, slotName: 'verdict' },
+  { key: 'detail', title: '判定说明', dataIndex: 'detail', ellipsis: true, tooltip: true },
+  { key: 'http_status', title: 'HTTP', dataIndex: 'http_status', width: 70 },
+  { key: 'elapsed_ms', title: '耗时(ms)', dataIndex: 'elapsed_ms', width: 90 },
+  { key: 'run_name', title: '运行', dataIndex: 'run_name', width: 220, ellipsis: true, tooltip: true },
+  { key: 'tested_at', title: '执行时间', dataIndex: 'tested_at', width: 170, slotName: 'tested_at' },
+]) as KeyedColumn[])
+const { visibleColumns, columnOptions, isColumnVisible, toggleColumn, moveColumn, resetColumns }
+  = useColumnSettings('sechub.form-flow.columns', () => allColumns.value)
+
+defineExpose({ columnOptions, isColumnVisible, toggleColumn, moveColumn, resetColumns })
 </script>
 
 <template>
   <a-table
     :data="rows"
-    :columns="columns"
+    :columns="visibleColumns"
     :loading="loading"
     :pagination="pagination"
     :scroll="{ y: tableHeight, x: 1500 }"
