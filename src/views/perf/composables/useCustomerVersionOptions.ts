@@ -14,7 +14,7 @@ const SEARCH_DEBOUNCE_MS = 300
 
 type VersionLevel = 'product_version' | 'cosmic_version'
 
-export function useCustomerVersionOptions(productLine: Ref<string>, onChange?: () => void) {
+export function useCustomerVersionOptions(productLine: Ref<string>, onChange?: () => void, needsProcessing?: Ref<string>) {
   const customer = ref<string[]>([])
   const productVersion = ref<string[]>([])
   const cosmicVersion = ref<string[]>([])
@@ -24,20 +24,41 @@ export function useCustomerVersionOptions(productLine: Ref<string>, onChange?: (
   const cosmicVersionOptions = ref<DimensionOption[]>([])
 
   const toOptions = (data: DimensionOption[] | undefined): DimensionOption[] => (Array.isArray(data) ? data : [])
+  // “需要处理”筛选值（1/0），空串表示全部、不作为请求条件
+  const needsProcessingParam = (): Record<string, string> =>
+    needsProcessing?.value ? { needs_processing: needsProcessing.value } : {}
 
-  const customerPayload = ref<Record<string, unknown>>({ level: 'customer', product_line: productLine.value, keyword: '', limit: CUSTOMER_OPTION_LIMIT })
+  const customerPayload = ref<Record<string, unknown>>({
+    level: 'customer',
+    product_line: productLine.value,
+    keyword: '',
+    limit: CUSTOMER_OPTION_LIMIT,
+    ...needsProcessingParam(),
+  })
   const { execute: fetchCustomers, isFetching: customerLoading } = useGet<DimensionOption[]>(ApiPerfCompliance.dimensionOptions, customerPayload, {
     immediate: true,
     onSuccess(d) { customerOptions.value = toOptions(d) },
   })
 
-  const productVersionPayload = ref<Record<string, unknown>>({ level: 'product_version', product_line: productLine.value, keyword: '', limit: VERSION_OPTION_LIMIT })
+  const productVersionPayload = ref<Record<string, unknown>>({
+    level: 'product_version',
+    product_line: productLine.value,
+    keyword: '',
+    limit: VERSION_OPTION_LIMIT,
+    ...needsProcessingParam(),
+  })
   const { execute: fetchProductVersions, isFetching: productVersionLoading } = useGet<DimensionOption[]>(ApiPerfCompliance.dimensionOptions, productVersionPayload, {
     immediate: true,
     onSuccess(d) { productVersionOptions.value = toOptions(d) },
   })
 
-  const cosmicVersionPayload = ref<Record<string, unknown>>({ level: 'cosmic_version', product_line: productLine.value, keyword: '', limit: VERSION_OPTION_LIMIT })
+  const cosmicVersionPayload = ref<Record<string, unknown>>({
+    level: 'cosmic_version',
+    product_line: productLine.value,
+    keyword: '',
+    limit: VERSION_OPTION_LIMIT,
+    ...needsProcessingParam(),
+  })
   const { execute: fetchCosmicVersions, isFetching: cosmicVersionLoading } = useGet<DimensionOption[]>(ApiPerfCompliance.dimensionOptions, cosmicVersionPayload, {
     immediate: true,
     onSuccess(d) { cosmicVersionOptions.value = toOptions(d) },
@@ -52,6 +73,7 @@ export function useCustomerVersionOptions(productLine: Ref<string>, onChange?: (
       keyword: keyword.trim(),
       limit: VERSION_OPTION_LIMIT,
       ...(customer.value.length ? { customer: customer.value.join(',') } : {}),
+      ...needsProcessingParam(),
     }
   }
 
@@ -67,7 +89,13 @@ export function useCustomerVersionOptions(productLine: Ref<string>, onChange?: (
   }
 
   function reloadOptions() {
-    customerPayload.value = { level: 'customer', product_line: productLine.value, keyword: '', limit: CUSTOMER_OPTION_LIMIT }
+    customerPayload.value = {
+      level: 'customer',
+      product_line: productLine.value,
+      keyword: '',
+      limit: CUSTOMER_OPTION_LIMIT,
+      ...needsProcessingParam(),
+    }
     fetchCustomers()
     loadVersionOptions('product_version')
     loadVersionOptions('cosmic_version')

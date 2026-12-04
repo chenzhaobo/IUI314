@@ -27,7 +27,16 @@
             <a-option value="custom_only">仅二开</a-option>
           </a-select>
         </a-col>
-        <a-col :span="11" style="text-align: right">
+        <a-col :span="3">
+          <a-tooltip content="V8/V9 通过客户资料标记；星空无客户维度，按全部统计" mini>
+            <a-select v-model="needsProcessing" placeholder="需要处理" @change="onNeedsProcessingChange">
+              <a-option value="1">需要处理（V8/V9）</a-option>
+              <a-option value="">全部</a-option>
+              <a-option value="0">不需要处理</a-option>
+            </a-select>
+          </a-tooltip>
+        </a-col>
+        <a-col :span="8" style="text-align: right">
           <a-button size="small" @click="handleExport">导出CSV</a-button>
         </a-col>
       </a-row>
@@ -253,6 +262,7 @@ const {
   productDomain,
   businessArea,
   projectGroupCode,
+  needsProcessing,
   customer,
   productVersion,
   cosmicVersion,
@@ -268,6 +278,7 @@ const {
   onBusinessAreaFilterChange,
   onCustomerFilterChange,
   onVersionFilterChange,
+  onNeedsProcessingChange,
   searchCustomerOptions,
   searchProductVersionOptions,
   searchCosmicVersionOptions,

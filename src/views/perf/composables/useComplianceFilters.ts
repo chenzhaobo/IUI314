@@ -17,7 +17,9 @@ interface UseComplianceFiltersOptions {
 
 export function useComplianceFilters(productLine: Ref<string>, options: UseComplianceFiltersOptions = {}) {
   const { onChange } = options
-  const customerVersion = useCustomerVersionOptions(productLine, onChange)
+  // 默认只需要处理（V8/V9）；空串=全部，0=不需要处理
+  const needsProcessing = ref('1')
+  const customerVersion = useCustomerVersionOptions(productLine, onChange, needsProcessing)
 
   const productDomain = ref('')
   const businessArea = ref('')
@@ -96,6 +98,13 @@ export function useComplianceFilters(productLine: Ref<string>, options: UseCompl
     onChange?.()
   }
 
+  /** 切换“需要处理”后，客户/版本候选也要跟着收窄，避免选到范围外客户 */
+  function onNeedsProcessingChange() {
+    customerVersion.reset()
+    customerVersion.reloadOptions()
+    onChange?.()
+  }
+
   /** 非空过滤值 → 请求参数（空值不带，避免后端把它当成过滤条件） */
   function dimFilterParams(): Record<string, string> {
     const params: Record<string, string> = {}
@@ -105,14 +114,17 @@ export function useComplianceFilters(productLine: Ref<string>, options: UseCompl
       params.business_area = businessArea.value
     if (projectGroupCode.value)
       params.project_group_code = projectGroupCode.value
+    if (needsProcessing.value)
+      params.needs_processing = needsProcessing.value
     return { ...params, ...customerVersion.dimensionParams() }
   }
 
-  /** 清空全部过滤值并重载选项（产品线切换 / 重置按钮） */
+  /** 清空全部过滤值并重载选项（产品线切换 / 重置按钮）；需要处理恢复默认“是” */
   function resetFilters() {
     productDomain.value = ''
     businessArea.value = ''
     projectGroupCode.value = ''
+    needsProcessing.value = '1'
     customerVersion.reset()
     reloadDimensionOptions()
   }
@@ -121,12 +133,14 @@ export function useComplianceFilters(productLine: Ref<string>, options: UseCompl
     productDomain,
     businessArea,
     projectGroupCode,
+    needsProcessing,
     ...customerVersion,
     productDomainOptions,
     businessAreaOptions,
     projectGroupOptions,
     onProductDomainFilterChange,
     onBusinessAreaFilterChange,
+    onNeedsProcessingChange,
     dimFilterParams,
     resetFilters,
     reloadDimensionOptions,

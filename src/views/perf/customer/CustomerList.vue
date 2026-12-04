@@ -21,7 +21,14 @@
         <a-col :span="3">
           <a-input v-model="searchForm.cosmic_version" placeholder="苍穹版本（精确）" allow-clear @press-enter="handleSearch" />
         </a-col>
-        <a-col :span="10">
+        <a-col :span="3">
+          <a-select v-model="searchForm.needs_processing" placeholder="需要处理" allow-clear>
+            <a-option value="">全部</a-option>
+            <a-option value="1">需要处理</a-option>
+            <a-option value="0">不需要处理</a-option>
+          </a-select>
+        </a-col>
+        <a-col :span="7">
           <a-space>
             <a-button type="primary" @click="handleSearch">查询</a-button>
             <a-button @click="handleReset">重置</a-button>
@@ -34,9 +41,16 @@
       <!-- 原生 div 挂 ref：组件 ref 拿到的是实例、没有 getBoundingClientRect -->
       <div ref="tableWrap">
       <a-table :data="tableData" :loading="loading" :pagination="pagination" @page-change="handlePageChange"
- @page-size-change="handlePageSizeChange" :scroll="{ y: tableHeight, x: 2200 }">
+ @page-size-change="handlePageSizeChange" :scroll="{ y: tableHeight, x: 2300 }">
         <template #columns>
           <a-table-column title="客户名称" data-index="customer_name" :width="200" fixed="left" />
+          <a-table-column title="需要处理" data-index="needs_processing" :width="90">
+            <template #cell="{ record }">
+              <a-tag :color="record.needs_processing ? 'orange' : 'gray'">
+                {{ record.needs_processing ? '是' : '否' }}
+              </a-tag>
+            </template>
+          </a-table-column>
           <a-table-column title="DMP 客户编号" data-index="tenant_code" :width="120" />
           <a-table-column title="租户ID" data-index="tenant_id" :width="150" ellipsis />
           <a-table-column title="云类型" data-index="cloud_type" :width="80">
@@ -116,6 +130,9 @@
         <a-form-item label="备注">
           <a-textarea v-model="formData.remark" :auto-size="{ minRows: 2 }" />
         </a-form-item>
+        <a-form-item label="需要处理" extra="V8/V9 客户已由迁移标记，后续可手工调整">
+          <a-switch v-model="formData.needs_processing" />
+        </a-form-item>
         <a-form-item label="状态">
           <a-switch v-model="formData.status" checked-value="1" unchecked-value="0" />
         </a-form-item>
@@ -149,7 +166,7 @@ function getDictLabel(options: { label: string, value: string }[], value: string
 
 const pageNum = ref(1)
 const pageSize = ref(20)
-const searchForm = reactive({ keyword: '', cloud_type: '', product_version: '', cosmic_version: '', status: '' })
+const searchForm = reactive({ keyword: '', cloud_type: '', product_version: '', cosmic_version: '', status: '', needs_processing: '' })
 
 const modalVisible = ref(false)
 const modalTitle = ref('新增客户')
@@ -164,6 +181,7 @@ const formData = reactive<any>({
   domain: '',
   contact: '',
   remark: '',
+  needs_processing: false,
   status: '1',
 })
 
@@ -179,6 +197,7 @@ const handleReset = () => {
   searchForm.product_version = ''
   searchForm.cosmic_version = ''
   searchForm.status = ''
+  searchForm.needs_processing = ''
   handleSearch()
 }
 const handlePageChange = (page: number) => { pageNum.value = page; fetchData() }
@@ -191,7 +210,7 @@ const handleAdd = () => {
   modalTitle.value = '新增客户'
   Object.assign(formData, {
     id: '', customer_name: '', tenant_code: '', tenant_id: '',
-    cloud_type: 'public', runtime_type: 'production', domain: '', contact: '', remark: '', status: '1',
+    cloud_type: 'public', runtime_type: 'production', domain: '', contact: '', remark: '', needs_processing: false, status: '1',
     product_name: null, product_version: null, cosmic_version: null,
     org_name: null, industry: null, click_count: null, report_time: null,
   })

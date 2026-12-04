@@ -21,7 +21,7 @@
             <a-option value="weekly">按周</a-option>
           </a-select>
         </a-col>
-        <a-col :span="5">
+        <a-col :span="4">
           <a-select v-model="selectedPeriod" placeholder="选择周期" @change="onPeriodChange">
             <a-option v-for="p in periodOptions" :key="p.period" :value="p.period">{{ p.label }}</a-option>
           </a-select>
@@ -40,7 +40,16 @@
             <a-option value="custom_only">仅二开</a-option>
           </a-select>
         </a-col>
-        <a-col :span="6">
+        <a-col :span="3">
+          <a-tooltip content="V8/V9 通过客户资料标记；星空无客户维度，按全部统计" mini>
+            <a-select v-model="needsProcessing" placeholder="需要处理" @change="onNeedsProcessingChange">
+              <a-option value="1">需要处理（V8/V9）</a-option>
+              <a-option value="">全部</a-option>
+              <a-option value="0">不需要处理</a-option>
+            </a-select>
+          </a-tooltip>
+        </a-col>
+        <a-col :span="4">
           <!-- 「未分类」节点只能看出有多少量没归类，看不出是哪些应用。
                导出的列格式与模块管理导入模板一致，填好项目组编码就能直接导回去 -->
           <a-space :size="8">
@@ -376,6 +385,7 @@ const {
   productDomain,
   businessArea,
   projectGroupCode,
+  needsProcessing,
   customer,
   productVersion,
   cosmicVersion,
@@ -391,6 +401,7 @@ const {
   onBusinessAreaFilterChange,
   onCustomerFilterChange,
   onVersionFilterChange,
+  onNeedsProcessingChange,
   searchCustomerOptions,
   searchProductVersionOptions,
   searchCosmicVersionOptions,
@@ -438,6 +449,9 @@ const filterSummaryText = computed(() => {
   }
   if (customFilter.value) {
     parts.push(`二开：${customFilter.value === 'standard_only' ? '仅标品' : '仅二开'}`)
+  }
+  if (needsProcessing.value) {
+    parts.push(`需要处理：${needsProcessing.value === '1' ? '是' : '否'}`)
   }
   if (productDomain.value) parts.push(`产品领域：${optionLabel(productDomainOptions.value, productDomain.value)}`)
   if (businessArea.value) parts.push(`业务领域：${optionLabel(businessAreaOptions.value, businessArea.value)}`)
