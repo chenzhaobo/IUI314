@@ -39,26 +39,34 @@ export function useComplianceEntityFilters(options: UseComplianceEntityFiltersOp
   const periodParams = () => (selectedPeriod.value ? { period_type: periodType.value, period: selectedPeriod.value } : {})
 
   const cloudPayload = ref<Record<string, unknown>>({})
-  const { execute: fetchClouds, isFetching: cloudLoading } = useGet<DimensionOption[]>(ApiPerfCompliance.dimensionOptions, cloudPayload, {
+  const cloudFetch = useGet<DimensionOption[]>(ApiPerfCompliance.dimensionOptions, cloudPayload, {
     immediate: false,
     onSuccess(d) { cloudOptions.value = toOptions(d) },
   })
+  const fetchClouds = cloudFetch.execute
+  const cloudLoading = cloudFetch.isFetching
 
   const appPayload = ref<Record<string, unknown>>({})
-  const { execute: fetchApps, isFetching: appLoading } = useGet<DimensionOption[]>(ApiPerfCompliance.dimensionOptions, appPayload, {
+  const appFetch = useGet<DimensionOption[]>(ApiPerfCompliance.dimensionOptions, appPayload, {
     immediate: false,
     onSuccess(d) { appOptions.value = toOptions(d) },
   })
+  const fetchApps = appFetch.execute
+  const appLoading = appFetch.isFetching
 
   const formPayload = ref<Record<string, unknown>>({})
-  const { execute: fetchForms, isFetching: formLoading } = useGet<DimensionOption[]>(ApiPerfCompliance.dimensionOptions, formPayload, {
+  const formFetch = useGet<DimensionOption[]>(ApiPerfCompliance.dimensionOptions, formPayload, {
     immediate: false,
     onSuccess(d) { formOptions.value = toOptions(d) },
   })
+  const fetchForms = formFetch.execute
+  const formLoading = formFetch.isFetching
 
   function loadClouds() {
     if (!selectedPeriod.value)
       return
+    // 连续切换时取消旧请求，避免慢的初始结果覆盖新筛选
+    cloudFetch.abort()
     cloudPayload.value = { level: 'cloud', product_line: productLine.value, ...periodParams(), ...filters?.() }
     fetchClouds()
   }
@@ -66,6 +74,7 @@ export function useComplianceEntityFilters(options: UseComplianceEntityFiltersOp
   function loadApps() {
     if (!selectedPeriod.value)
       return
+    appFetch.abort()
     appPayload.value = {
       level: 'app',
       product_line: productLine.value,
@@ -77,16 +86,19 @@ export function useComplianceEntityFilters(options: UseComplianceEntityFiltersOp
   }
 
   function loadForms(keyword = '') {
-    if (!selectedPeriod.value || !appNumber.value) {
+    if (!selectedPeriod.value) {
       formOptions.value = []
       return
     }
+    // 表单全量查询较慢；搜索时取消上一条，防止初始列表晚到覆盖搜索结果
+    formFetch.abort()
     formPayload.value = {
       level: 'form',
       product_line: productLine.value,
       ...periodParams(),
       ...filters?.(),
-      app_number: appNumber.value,
+      ...(cloudNumber.value ? { cloud_number: cloudNumber.value } : {}),
+      ...(appNumber.value ? { app_number: appNumber.value } : {}),
       keyword: keyword.trim(),
       limit: FORM_OPTION_LIMIT,
     }
@@ -103,6 +115,7 @@ export function useComplianceEntityFilters(options: UseComplianceEntityFiltersOp
     cloudOptions.value = []
     loadClouds()
     loadApps()
+    loadForms()
   }, { immediate: true })
 
   function onCloudChange() {
@@ -111,6 +124,7 @@ export function useComplianceEntityFilters(options: UseComplianceEntityFiltersOp
     appOptions.value = []
     formOptions.value = []
     loadApps()
+    loadForms()
     onChange?.()
   }
 

@@ -9,7 +9,7 @@
       <!-- 顶部选择器 -->
       <template v-if="!filtersCollapsed">
       <a-row :gutter="12" style="margin-bottom: 12px" align="center">
-        <a-col :span="3">
+        <a-col :span="2">
           <a-select v-model="productLine" @change="onProductLineChange">
             <a-option value="星瀚">星瀚</a-option>
             <a-option value="星空">星空</a-option>
@@ -21,7 +21,7 @@
             <a-option value="weekly">按周</a-option>
           </a-select>
         </a-col>
-        <a-col :span="4">
+        <a-col :span="3">
           <a-select v-model="selectedPeriod" placeholder="选择周期" @change="onPeriodChange">
             <a-option v-for="p in periodOptions" :key="p.period" :value="p.period">{{ p.label }}</a-option>
           </a-select>
@@ -33,7 +33,7 @@
             <a-option value="fail">不达标(&lt;99%)</a-option>
           </a-select>
         </a-col>
-        <a-col :span="3">
+        <a-col :span="2">
           <a-select v-model="customFilter" placeholder="二开过滤">
             <a-option value="">全部</a-option>
             <a-option value="standard_only">仅标品</a-option>
@@ -43,34 +43,40 @@
         <a-col :span="3">
           <a-tooltip content="V8/V9 通过客户资料标记；星空无客户维度，固定按全部统计" mini>
             <a-select v-model="needsProcessing" placeholder="需要处理" :disabled="productLine === '星空'" @change="onNeedsProcessingChange">
-              <a-option value="1">需要处理（V8/V9）</a-option>
+              <a-option value="1">需要处理</a-option>
               <a-option value="">全部</a-option>
               <a-option value="0">不需要处理</a-option>
             </a-select>
           </a-tooltip>
         </a-col>
-        <a-col :span="4">
-          <!-- 「未分类」节点只能看出有多少量没归类，看不出是哪些应用。
-               导出的列格式与模块管理导入模板一致，填好项目组编码就能直接导回去 -->
-          <a-space :size="8">
-            <a-tooltip content="导出未归类应用清单（CSV），列格式对齐模块管理导入模板" mini>
-              <a-button size="small" :loading="unclsExporting" @click="handleExportUnclassified">
-                导出未归类
-              </a-button>
-            </a-tooltip>
-            <!-- 原在每行操作列，但导出的始终是右侧整张明细（与行无关），挪到工具栏 -->
-            <a-tooltip content="导出右侧当前明细（CSV）" mini>
-              <a-button size="small" @click="handleExport">导出明细</a-button>
-            </a-tooltip>
-          </a-space>
+        <a-col :span="2">
+          <a-select v-model="cloudNumber" placeholder="云" allow-clear allow-search :loading="cloudLoading" @change="onCloudChange">
+            <a-option v-for="o in cloudOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
+          </a-select>
         </a-col>
-        <a-col :span="2" style="text-align: right">
-          <a-link @click="filtersCollapsed = true">收起筛选</a-link>
+        <a-col :span="3">
+          <a-select v-model="appNumber" placeholder="应用" allow-clear allow-search :loading="appLoading" @change="onAppChange">
+            <a-option v-for="o in appOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
+          </a-select>
+        </a-col>
+        <a-col :span="4">
+          <a-select
+            v-model="formId"
+            placeholder="表单"
+            allow-clear
+            allow-search
+            :loading="formLoading"
+            :filter-option="false"
+            @change="onFormChange"
+            @search="searchFormOptions"
+          >
+            <a-option v-for="o in formOptions" :key="o.code" :value="o.code">{{ formOptionLabel(o) }}</a-option>
+          </a-select>
         </a-col>
       </a-row>
       <!-- 维度过滤：产品领域/业务领域/项目组/客户/版本，客户与版本支持远程搜索 -->
       <a-row :gutter="12" style="margin-bottom: 12px" align="center">
-        <a-col :span="4">
+        <a-col :span="3">
           <a-select v-model="productDomain" placeholder="产品领域" allow-clear allow-search @change="onProductDomainFilterChange">
             <a-option v-for="o in productDomainOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
           </a-select>
@@ -80,15 +86,15 @@
             <a-option v-for="o in businessAreaOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
           </a-select>
         </a-col>
-        <a-col :span="3">
+        <a-col :span="2">
           <a-select v-model="projectGroupCode" placeholder="项目组" allow-clear allow-search @change="onDimFilterChange">
             <a-option v-for="o in projectGroupOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
           </a-select>
         </a-col>
-        <a-col :span="4">
+        <a-col :span="3">
           <a-select
             v-model="customer"
-            placeholder="客户（可多选）"
+            placeholder="客户"
             multiple
             :max-tag-count="2"
             allow-clear
@@ -103,7 +109,7 @@
         <a-col :span="3">
           <a-select
             v-model="productVersion"
-            placeholder="产品版本（可多选）"
+            placeholder="产品版本"
             multiple
             :max-tag-count="2"
             allow-clear
@@ -118,7 +124,7 @@
         <a-col :span="3">
           <a-select
             v-model="cosmicVersion"
-            placeholder="苍穹版本（可多选）"
+            placeholder="苍穹版本"
             multiple
             :max-tag-count="2"
             allow-clear
@@ -130,38 +136,14 @@
             <a-option v-for="o in cosmicVersionOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
           </a-select>
         </a-col>
-        <a-col :span="4">
-          <a-button size="small" @click="handleResetFilters">重置过滤</a-button>
+        <a-col :span="2">
+          <a-button size="small" @click="handleResetFilters">重置</a-button>
         </a-col>
-      </a-row>
-      <!-- 云 → 应用 → 表单：选表单后自动切到客户维度，直接看该表单各客户快慢 -->
-      <a-row :gutter="12" style="margin-bottom: 12px" align="center">
-        <a-col :span="4">
-          <a-select v-model="cloudNumber" placeholder="云" allow-clear allow-search :loading="cloudLoading" @change="onCloudChange">
-            <a-option v-for="o in cloudOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
-          </a-select>
+        <a-col :span="3">
+          <a-button size="small" @click="handleExport">导出明细</a-button>
         </a-col>
-        <a-col :span="4">
-          <a-select v-model="appNumber" placeholder="应用" allow-clear allow-search :loading="appLoading" @change="onAppChange">
-            <a-option v-for="o in appOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
-          </a-select>
-        </a-col>
-        <a-col :span="5">
-          <a-select
-            v-model="formId"
-            placeholder="表单"
-            allow-clear
-            allow-search
-            :loading="formLoading"
-            :disabled="!appNumber"
-            @change="onFormChange"
-            @search="searchFormOptions"
-          >
-            <a-option v-for="o in formOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
-          </a-select>
-        </a-col>
-        <a-col :span="11">
-          <span style="font-size: 12px; color: #86909c">选表单后自动切到「客户」维度，右侧可看各客户平均/最大耗时</span>
+        <a-col :span="2" style="text-align: right">
+          <a-link @click="filtersCollapsed = true">收起筛选</a-link>
         </a-col>
       </a-row>
       </template>
@@ -462,11 +444,14 @@ const {
   searchFormOptions,
 } = entityFilters
 
-// 选表单后用户的目标就是“看哪些客户慢”，自动切到客户维度
+// 实体过滤只刷新数据，维度始终由用户自己选择
 function onEntityFilterChange() {
-  if (formId.value && dimension.value !== 'customer')
-    dimension.value = 'customer'
   onDimFilterChange()
+}
+
+// 表单选项展示「名称（编码）」；名称与编码相同时只显示一次
+function formOptionLabel(option: { code: string, name: string }) {
+  return option.name && option.name !== option.code ? `${option.name}（${option.code}）` : option.code
 }
 
 // 维度过滤变化后，云/应用/表单选项也按同口径收窄
@@ -763,25 +748,6 @@ const handleRowAction = (key: string, record: DrillRow) => {
 // 结果是 401 的响应体被浏览器当成文件存下来 —— 用户看到的就是一个
 // 一两 KB、打不开的“导出文件”。必须走带 token 的 useDownload。
 const { downloadWithTip } = useDownload()
-
-// 未归类应用清单：按当前产品线导出，附请求量与"待办"分档
-// （应用目录无此应用 / 应用未填项目组 / 项目组未填业务领域），
-// 好判断先补哪批 —— 三种情况的处理方式完全不同。
-const unclsExporting = ref(false)
-const handleExportUnclassified = async () => {
-  unclsExporting.value = true
-  try {
-    const params = new URLSearchParams({ product_line: productLine.value }).toString()
-    await downloadWithTip(
-      `/perf/compliance/export-unclassified?${params}`,
-      `未归类应用_${productLine.value}.csv`,
-      '未归类应用导出失败',
-    )
-  }
-  finally {
-    unclsExporting.value = false
-  }
-}
 
 function nameTip(record: ComplianceDrillItem) {
   if (record.subtitle) return record.subtitle
