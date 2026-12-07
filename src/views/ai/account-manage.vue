@@ -69,6 +69,7 @@ const modalVisible = ref(false)
 const isEdit = ref(false)
 const form = ref<AccountForm>(emptyForm())
 const submitting = ref(false)
+const pendingLoginFile = ref<File | null>(null)
 
 const credentialModeOptions = computed(() => form.value.cli_kind === 'lingeebuild'
   ? [{ value: 'platform_login', label: '命令行登录态（platform_login）' }]
@@ -88,16 +89,24 @@ function onCliKindChange(value: unknown) {
   form.value.cli_kind = kind
   form.value.credential_mode = kind === 'lingeebuild' ? 'platform_login' : 'pat'
   form.value.pat = ''
+  pendingLoginFile.value = null
+}
+
+function onLoginFileChange(files: unknown) {
+  const first = Array.isArray(files) ? files[0] as { file?: unknown } | undefined : undefined
+  pendingLoginFile.value = first?.file instanceof File ? first.file : null
 }
 
 function handleAdd() {
   isEdit.value = false
   form.value = emptyForm()
+  pendingLoginFile.value = null
   modalVisible.value = true
 }
 
 function handleEdit(record: AiCliAccount) {
   isEdit.value = true
+  pendingLoginFile.value = null
   form.value = {
     id: record.id,
     account_code: record.account_code,
@@ -113,6 +122,24 @@ function handleEdit(record: AiCliAccount) {
     pat: '',
   }
   modalVisible.value = true
+}
+
+async function uploadLoginState(id: string, file: File) {
+  if (file.size > 20 * 1024 * 1024)
+    throw new Error('登录态 zip 不能超过 20MB')
+  const formData = new FormData()
+  formData.append('id', id)
+  formData.append('file', file)
+  const { token } = useToken()
+  const base = import.meta.env.VITE_API_BASE_URL || '/api'
+  const response = await fetch(`${base}${ApiAiAccount.uploadLoginState}`, {
+    method: 'POST',
+    headers: { Authorization: token },
+    body: formData,
+  })
+  const body = await response.json() as { code?: number, msg?: string }
+  if (!response.ok || body.code !== 200)
+    throw new Error(body.msg || `HTTP ${response.status}`)
 }
 
 async function handleSubmit() {
@@ -144,6 +171,7 @@ async function handleSubmit() {
     if (form.value.pat.trim())
       payload.pat = form.value.pat.trim()
     let error
+    let accountId = form.value.id || ''
     if (isEdit.value) {
       payload.id = form.value.id
       payload.status = form.value.status
@@ -152,14 +180,41 @@ async function handleSubmit() {
       error = result.error.value
     }
     else {
-      const result = usePost(ApiAiAccount.add, payload)
+      const result = usePost<string>(ApiAiAccount.add, payload)
       await result.execute()
       error = result.error.value
+      if (!error && typeof result.data.value === 'string')
+        accountId = result.data.value
     }
     if (error)
       return
-    Message.success(isEdit.value ? '已保存；建议立即探活' : '已创建；请到列表点「探活」')
+    let uploadError = ''
+    if (pendingLoginFile.value && isLingeeForm.value) {
+      if (!accountId) {
+        uploadError = '账号已保存，但未拿到账号 id，请到列表点「上传登录态」重试'
+      }
+      else {
+        try {
+          await uploadLoginState(accountId, pendingLoginFile.value)
+        }
+        catch (e) {
+          uploadError = `账号已保存，但登录态上传失败：${(e as Error).message}`
+        }
+      }
+    }
+    if (uploadError) {
+      Message.warning(uploadError)
+    }
+    else if (pendingLoginFile.value && isLingeeForm.value) {
+      Message.success('账号已保存，登录态已上传并通过探活')
+    }
+    else {
+      Message.success(isEdit.value
+        ? '已保存；建议立即探活'
+        : (isLingeeForm.value ? '已创建；可上传登录态后探活' : '已创建；请到列表点「探活」'))
+    }
     modalVisible.value = false
+    pendingLoginFile.value = null
     fetchList()
   }
   finally {
@@ -220,19 +275,7 @@ async function onUploadFile(event: Event) {
     return
   uploadingId.value = id
   try {
-    const formData = new FormData()
-    formData.append('id', id)
-    formData.append('file', file)
-    const { token } = useToken()
-    const base = import.meta.env.VITE_API_BASE_URL || '/api'
-    const response = await fetch(`${base}${ApiAiAccount.uploadLoginState}`, {
-      method: 'POST',
-      headers: { Authorization: token },
-      body: formData,
-    })
-    const body = await response.json() as { code?: number, msg?: string }
-    if (!response.ok || body.code !== 200)
-      throw new Error(body.msg || `HTTP ${response.status}`)
+    await uploadLoginState(id, file)
     Message.success('登录态已上传并通过探活')
     await fetchList()
   }
@@ -480,8 +523,21 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
           灵基登录态：账号本人执行
           <code>LINGEE_BUILD_DIR={{ form.state_dir || '<state_dir>' }} lingeebuild auth login --qr</code>
           登录后，把 <code>~/.lingeebuild/data/lingeebuild.db</code> 与 <code>work-auth.json</code> 压缩成 zip；
-          保存账号后，在列表点「上传登录态」，服务端会校验并自动探活。也可直接在服务器执行同一条登录命令。
+          可在下方直接选择 zip，保存时自动上传并探活；也可保存后在列表点「上传登录态」。
         </a-alert>
+        <a-form-item v-if="isLingeeForm" label="灵基登录态 zip（可选）">
+          <a-upload :auto-upload="false" :show-file-list="false" accept=".zip,application/zip" @change="onLoginFileChange">
+            <template #upload-button>
+              <a-button>选择 zip</a-button>
+            </template>
+          </a-upload>
+          <span v-if="pendingLoginFile" style="margin-left: 8px; color: var(--color-text-3)">
+            {{ pendingLoginFile.name }}
+          </span>
+          <template #extra>
+            选择后随账号保存一起上传；不选则保存后在列表上传。
+          </template>
+        </a-form-item>
         <a-row :gutter="16">
           <a-col :span="12">
             <a-form-item label="归属用户 ID">
