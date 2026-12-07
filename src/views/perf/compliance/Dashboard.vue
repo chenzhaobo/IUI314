@@ -50,7 +50,15 @@
           </a-tooltip>
         </a-col>
         <a-col :span="2">
-          <a-select v-model="cloudNumber" placeholder="云" allow-clear allow-search :loading="cloudLoading" @change="onCloudChange">
+          <a-select
+            v-model="cloudNumber"
+            placeholder="云"
+            allow-clear
+            allow-search
+            :loading="cloudLoading"
+            @change="onCloudChange"
+            @popup-visible-change="onCloudPopupVisible"
+          >
             <a-option v-for="o in cloudOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
           </a-select>
         </a-col>
@@ -69,6 +77,7 @@
             :filter-option="false"
             @change="onFormChange"
             @search="searchFormOptions"
+            @popup-visible-change="onFormPopupVisible"
           >
             <a-option v-for="o in formOptions" :key="o.code" :value="o.code">{{ formOptionLabel(o) }}</a-option>
           </a-select>
@@ -136,10 +145,13 @@
             <a-option v-for="o in cosmicVersionOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
           </a-select>
         </a-col>
-        <a-col :span="2">
-          <a-button size="small" @click="handleResetFilters">重置</a-button>
-        </a-col>
         <a-col :span="3">
+          <a-space :size="8">
+            <a-button size="small" @click="handleResetFilters">重置</a-button>
+            <a-button type="primary" size="small" :loading="treeLoading || tableLoading" @click="handleQuery">查询</a-button>
+          </a-space>
+        </a-col>
+        <a-col :span="2">
           <a-button size="small" @click="handleExport">导出明细</a-button>
         </a-col>
         <a-col :span="2" style="text-align: right">
@@ -441,6 +453,8 @@ const {
   onCloudChange,
   onAppChange,
   onFormChange,
+  onCloudPopupVisible,
+  onFormPopupVisible,
   searchFormOptions,
 } = entityFilters
 
@@ -550,6 +564,13 @@ const handleResetFilters = () => {
   entityFilters.reset()
   resetFilters()
   onDimFilterChange()
+}
+
+// 筛选已自动生效，这个按钮用于立即重查（不等待防抖）
+function handleQuery() {
+  if (!selectedPeriod.value) return
+  clearSelectionForReload()
+  reloadFiltered()
 }
 
 const handleLoadMore = (node: unknown) => onLoadMore(node as ComplianceTreeNode)

@@ -113,10 +113,20 @@ export function useComplianceEntityFilters(options: UseComplianceEntityFiltersOp
     appOptions.value = []
     formOptions.value = []
     cloudOptions.value = []
-    loadClouds()
+    // 云/表单选项改为打开下拉时再查：空条件查全部表单要扫整个周期，
+    // 放在首屏会和 tree/drill 抢连接，正是“繁忙”的主要来源。
     loadApps()
-    loadForms()
   }, { immediate: true })
+
+  function onCloudPopupVisible(visible: boolean) {
+    if (visible && cloudOptions.value.length === 0)
+      loadClouds()
+  }
+
+  function onFormPopupVisible(visible: boolean) {
+    if (visible && formOptions.value.length === 0)
+      loadForms()
+  }
 
   function onCloudChange() {
     appNumber.value = ''
@@ -124,7 +134,6 @@ export function useComplianceEntityFilters(options: UseComplianceEntityFiltersOp
     appOptions.value = []
     formOptions.value = []
     loadApps()
-    loadForms()
     onChange?.()
   }
 
@@ -161,7 +170,9 @@ export function useComplianceEntityFilters(options: UseComplianceEntityFiltersOp
 
   /** 维度过滤变化后按同口径重载三级选项（保留当前选择） */
   function reloadOptions() {
-    loadClouds()
+    // 下拉还没打开过就不必为它扫周期
+    if (cloudOptions.value.length)
+      loadClouds()
     loadApps()
     if (appNumber.value)
       loadForms()
@@ -194,6 +205,8 @@ export function useComplianceEntityFilters(options: UseComplianceEntityFiltersOp
     onCloudChange,
     onAppChange,
     onFormChange,
+    onCloudPopupVisible,
+    onFormPopupVisible,
     searchFormOptions,
     reset,
     reloadOptions,
