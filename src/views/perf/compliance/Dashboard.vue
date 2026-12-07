@@ -59,12 +59,12 @@
             @change="onCloudChange"
             @popup-visible-change="onCloudPopupVisible"
           >
-            <a-option v-for="o in cloudOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
+            <a-option v-for="o in cloudOptions" :key="o.code" :value="o.code">{{ optionLabelWithCode(o) }}</a-option>
           </a-select>
         </a-col>
         <a-col :span="3">
           <a-select v-model="appNumber" placeholder="应用" allow-clear allow-search :loading="appLoading" @change="onAppChange">
-            <a-option v-for="o in appOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
+            <a-option v-for="o in appOptions" :key="o.code" :value="o.code">{{ optionLabelWithCode(o) }}</a-option>
           </a-select>
         </a-col>
         <a-col :span="4">
@@ -79,7 +79,7 @@
             @search="searchFormOptions"
             @popup-visible-change="onFormPopupVisible"
           >
-            <a-option v-for="o in formOptions" :key="o.code" :value="o.code">{{ formOptionLabel(o) }}</a-option>
+            <a-option v-for="o in formOptions" :key="o.code" :value="o.code">{{ optionLabelWithCode(o) }}</a-option>
           </a-select>
         </a-col>
       </a-row>
@@ -463,9 +463,13 @@ function onEntityFilterChange() {
   onDimFilterChange()
 }
 
-// 表单选项展示「名称（编码）」；名称与编码相同时只显示一次
-function formOptionLabel(option: { code: string, name: string }) {
+// 云/应用/表单统一展示「名称（编码）」；名称与编码相同时只显示一次
+function optionLabelWithCode(option: { code: string, name: string }) {
   return option.name && option.name !== option.code ? `${option.name}（${option.code}）` : option.code
+}
+
+function selectedOptionLabelWithCode(options: { code: string, name: string }[], code: string) {
+  return optionLabelWithCode(options.find(option => option.code === code) ?? { code, name: code })
 }
 
 // 维度过滤变化后，云/应用/表单选项也按同口径收窄
@@ -517,9 +521,9 @@ const filterSummaryText = computed(() => {
   const periodLabel = periodOptions.value.find(p => p.period === selectedPeriod.value)?.label || selectedPeriod.value
   const dimensionLabel = DIMENSION_OPTIONS.find(d => d.value === dimension.value)?.label || dimension.value
   const parts = [`产品线：${productLine.value}`, `周期：${periodLabel || '--'}`, `维度：${dimensionLabel}`]
-  if (cloudNumber.value) parts.push(`云：${optionLabel(cloudOptions.value, cloudNumber.value)}`)
-  if (appNumber.value) parts.push(`应用：${optionLabel(appOptions.value, appNumber.value)}`)
-  if (formId.value) parts.push(`表单：${optionLabel(formOptions.value, formId.value)}`)
+  if (cloudNumber.value) parts.push(`云：${selectedOptionLabelWithCode(cloudOptions.value, cloudNumber.value)}`)
+  if (appNumber.value) parts.push(`应用：${selectedOptionLabelWithCode(appOptions.value, appNumber.value)}`)
+  if (formId.value) parts.push(`表单：${selectedOptionLabelWithCode(formOptions.value, formId.value)}`)
   if (complianceFilter.value) {
     parts.push(`达标状态：${complianceFilter.value === 'pass' ? '达标(≥99%)' : '不达标(<99%)'}`)
   }
