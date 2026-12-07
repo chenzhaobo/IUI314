@@ -281,11 +281,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, nextTick, watch } from 'vue'
+import { useDebounceFn } from '@vueuse/core'
 import { useRouter } from 'vue-router'
 import { Message } from '@arco-design/web-vue'
 import { ApiPerfCompliance, type ComplianceDrillItem, type ComplianceTreeNode } from '@/api/perfApis'
-import { rateColor, useAutoHeight, useDownload, useGet, useTableAutoHeight } from '@/hooks'
+import { formatDate, rateColor, useAutoHeight, useDownload, useGet, useTableAutoHeight } from '@/hooks'
 import { ComplianceSlowLogsRouteName } from '@/router/constant'
 import { useComplianceFilters } from '@/views/perf/composables/useComplianceFilters'
 import { DIMENSION_OPTIONS, useComplianceTree } from '@/views/perf/composables/useComplianceTree'
@@ -353,14 +354,10 @@ const onProductLineChange = () => {
 const onPeriodChange = (value: ArcoSelectValue) => {
   if (typeof value !== 'string') return
   const period = value
-  selectedKeys.value = []
+  clearSelectionForReload()
   if (period) {
     reloadTree()
-    overviewPayload.value = { period_type: periodType.value, period, product_line: productLine.value, ...dimFilterParams() }
-    fetchOverview()
-    drillPayload.value = buildDrillParams()
-    tableLoading.value = true
-    fetchDrill().finally(() => { tableLoading.value = false })
+    refreshDrill()
   }
 }
 
@@ -435,6 +432,14 @@ const {
   dimFilterParams,
 })
 
+// 程序化清空选中节点时，调用方会自己刷新右表；抑制 watch 的重复 drill 请求。
+let suppressSelectionRefresh = false
+function clearSelectionForReload() {
+  suppressSelectionRefresh = true
+  selectedKeys.value = []
+  nextTick(() => { suppressSelectionRefresh = false })
+}
+
 // 折叠态摘要：只展示“字段：当前值”，一行展示不下时用省略号，title 看全文
 function optionLabel(options: { code: string; name: string }[], code: string) {
   return options.find(o => o.code === code)?.name || code
@@ -463,25 +468,25 @@ const filterSummaryText = computed(() => {
 })
 
 const onDimensionChange = () => {
-  const hadSelection = selectedKeys.value.length > 0
-  selectedKeys.value = []
+  clearSelectionForReload()
   reloadTree()
-  // 原来没有选中节点时 watch 不会触发；维度切换后右表也要回到新维度的「全部」汇总
-  if (!hadSelection) refreshDrill()
+  // 维度切换后右表回到新维度的「全部」汇总
+  refreshDrill()
 }
 
-// 过滤条件变化 → 重载树 + 明细 + 总览（清空选中节点，过滤后原节点可能不存在）
+// 过滤条件变化 → 重载树 + 明细（清空选中节点，过滤后原节点可能不存在）
 function reloadFiltered() {
   if (!selectedPeriod.value) return
   reloadTree()
   refreshDrill()
-  overviewPayload.value = { ...buildDrillParams() }
-  fetchOverview()
 }
 
+// 筛选控件连续变化时合并成一次请求，避免每敲一个选项就打三条重查询
+const debouncedReloadFiltered = useDebounceFn(reloadFiltered, 300)
+
 function onDimFilterChange() {
-  selectedKeys.value = []
-  reloadFiltered()
+  clearSelectionForReload()
+  debouncedReloadFiltered()
 }
 
 const handleResetFilters = () => {
@@ -491,46 +496,70 @@ const handleResetFilters = () => {
 
 const handleLoadMore = (node: unknown) => onLoadMore(node as ComplianceTreeNode)
 
-// ── 总览 ──────────────────────────────────
-const overview = ref<any>({ total_count: 0, over_3s_count: 0, compliance_rate: 100, period_start: '', period_end: '' })
-const overviewPayload = ref<Record<string, unknown>>({})
-const { execute: fetchOverview } = useGet<any>(ApiPerfCompliance.overview, overviewPayload, {
-  immediate: false,
-  onSuccess(data: any) { if (data && typeof data === 'object') overview.value = data },
+// ── 总览（由左树根节点 / 当前选中节点汇总，不再单独请求 overview） ──
+const selectedTreeNode = computed(() => {
+  const key = selectedKeys.value[0]
+  return key ? findTreeNode(treeData.value, key) : null
+})
+const overview = computed(() => {
+  const node = selectedTreeNode.value
+  const root = wrappedTree.value[0]
+  const total = node?.total_count ?? root?.total_count ?? 0
+  const over = node?.over_3s_count ?? root?.over_3s_count ?? 0
+  return {
+    total_count: total,
+    over_3s_count: over,
+    compliance_rate: total > 0 ? ((total - over) / total) * 100 : 100,
+  }
 })
 const periodText = computed(() => {
-  const s = overview.value.period_start || ''
-  const e = overview.value.period_end || ''
-  return s ? `${s} ~ ${e}` : '--'
+  const period = selectedPeriod.value
+  if (!period) return '--'
+  if (/^\d{4}W\d{2}$/i.test(period)) {
+    const year = Number(period.slice(0, 4))
+    const week = Number(period.slice(5))
+    const jan4 = new Date(year, 0, 4)
+    const mondayOffset = (jan4.getDay() + 6) % 7
+    const monday = new Date(jan4.getTime() - mondayOffset * 86400000 + (week - 1) * 7 * 86400000)
+    const sunday = new Date(monday.getTime() + 6 * 86400000)
+    return `${formatDate(monday)} ~ ${formatDate(sunday)}`
+  }
+  if (/^\d{6}$/.test(period)) {
+    const year = Number(period.slice(0, 4))
+    const month = Number(period.slice(4, 6))
+    const lastDay = new Date(year, month, 0).getDate()
+    return `${year}-${String(month).padStart(2, '0')}-01 ~ ${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
+  }
+  return period
 })
 
 // ── 明细表格（drill） ──────────────────────────────────
 const tableData = ref<ComplianceDrillItem[]>([])
 const tableLoading = ref(false)
 const drillPayload = ref<Record<string, unknown>>({})
-const { execute: fetchDrill } = useGet<ComplianceDrillItem[]>(ApiPerfCompliance.drill, drillPayload, {
+const drillFetch = useGet<ComplianceDrillItem[]>(ApiPerfCompliance.drill, drillPayload, {
   immediate: false,
   onSuccess(data) { tableData.value = Array.isArray(data) ? data : [] },
 })
+const fetchDrill = drillFetch.execute
 
+let drillSeq = 0
 function refreshDrill() {
+  const seq = ++drillSeq
+  drillFetch.abort()
   drillPayload.value = buildDrillParams()
   tableLoading.value = true
-  fetchDrill().finally(() => { tableLoading.value = false })
+  fetchDrill().finally(() => { if (seq === drillSeq) tableLoading.value = false })
 }
 
 watch(selectedKeys, () => {
-  if (selectedPeriod.value) {
-    refreshDrill()
-    // 更新总览（带维度过滤）
-    overviewPayload.value = { ...buildDrillParams() }
-    fetchOverview()
-  }
+  if (!selectedPeriod.value || suppressSelectionRefresh) return
+  refreshDrill()
 })
 
-// 达标状态/二开过滤变化 → 重载左树 + 明细表 + 总览
-watch(complianceFilter, reloadFiltered)
-watch(customFilter, reloadFiltered)
+// 达标状态/二开过滤变化 → 重载左树 + 明细表
+watch(complianceFilter, debouncedReloadFiltered)
+watch(customFilter, debouncedReloadFiltered)
 
 // ── 辅助 ──────────────────────────────────
 // 达标率配色与问题台账/问题列表左树共用一份（见 @/hooks 的 rateColor），

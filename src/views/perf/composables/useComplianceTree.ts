@@ -72,13 +72,14 @@ export function useComplianceTree(options: ComplianceTreeOptions) {
   const showCode = ref(false)
 
   const treePayload = ref<Record<string, unknown>>({})
-  const { execute: fetchTree } = useGet<ComplianceTreeNode[]>(ApiPerfCompliance.tree, treePayload, {
+  const treeFetch = useGet<ComplianceTreeNode[]>(ApiPerfCompliance.tree, treePayload, {
     immediate: false,
     onSuccess(data) {
       treeData.value = Array.isArray(data) ? data : []
       expandedKeys.value = ['root:all']
     },
   })
+  const fetchTree = treeFetch.execute
 
   const baseParams = (): Record<string, unknown> => {
     const params: Record<string, unknown> = {
@@ -92,12 +93,17 @@ export function useComplianceTree(options: ComplianceTreeOptions) {
     return params
   }
 
+  let treeSeq = 0
   const reloadTree = () => {
     if (!selectedPeriod.value) return
+    const seq = ++treeSeq
+    // 筛选/周期连续变化时取消上一条树请求，避免旧响应覆盖新结果
+    treeFetch.abort()
     treePayload.value = { ...baseParams(), dimension: dimension.value }
     treeLoading.value = true
     fetchTree().finally(() => {
-      treeLoading.value = false
+      if (seq === treeSeq)
+        treeLoading.value = false
     })
   }
 
