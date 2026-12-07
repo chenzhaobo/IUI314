@@ -134,6 +134,36 @@
           <a-button size="small" @click="handleResetFilters">重置过滤</a-button>
         </a-col>
       </a-row>
+      <!-- 云 → 应用 → 表单：选表单后自动切到客户维度，直接看该表单各客户快慢 -->
+      <a-row :gutter="12" style="margin-bottom: 12px" align="center">
+        <a-col :span="4">
+          <a-select v-model="cloudNumber" placeholder="云" allow-clear allow-search :loading="cloudLoading" @change="onCloudChange">
+            <a-option v-for="o in cloudOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
+          </a-select>
+        </a-col>
+        <a-col :span="4">
+          <a-select v-model="appNumber" placeholder="应用" allow-clear allow-search :loading="appLoading" @change="onAppChange">
+            <a-option v-for="o in appOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
+          </a-select>
+        </a-col>
+        <a-col :span="5">
+          <a-select
+            v-model="formId"
+            placeholder="表单"
+            allow-clear
+            allow-search
+            :loading="formLoading"
+            :disabled="!appNumber"
+            @change="onFormChange"
+            @search="searchFormOptions"
+          >
+            <a-option v-for="o in formOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
+          </a-select>
+        </a-col>
+        <a-col :span="11">
+          <span style="font-size: 12px; color: #86909c">选表单后自动切到「客户」维度，右侧可看各客户平均/最大耗时</span>
+        </a-col>
+      </a-row>
       </template>
       <a-row v-else :gutter="12" style="margin-bottom: 12px" align="center">
         <a-col :span="22">
@@ -288,6 +318,7 @@ import { Message } from '@arco-design/web-vue'
 import { ApiPerfCompliance, type ComplianceDrillItem, type ComplianceTreeNode } from '@/api/perfApis'
 import { formatDate, rateColor, useAutoHeight, useDownload, useGet, useTableAutoHeight } from '@/hooks'
 import { ComplianceSlowLogsRouteName } from '@/router/constant'
+import { useComplianceEntityFilters } from '@/views/perf/composables/useComplianceEntityFilters'
 import { useComplianceFilters } from '@/views/perf/composables/useComplianceFilters'
 import { DIMENSION_OPTIONS, useComplianceTree } from '@/views/perf/composables/useComplianceTree'
 
@@ -346,6 +377,7 @@ const onProductLineChange = () => {
   treeData.value = []
   tableData.value = []
   selectedKeys.value = []
+  entityFilters.reset()
   resetFilters()
   periodOptionsPayload.value = { period_type: periodType.value, product_line: productLine.value }
   fetchPeriodOptions()
@@ -354,6 +386,7 @@ const onProductLineChange = () => {
 const onPeriodChange = (value: ArcoSelectValue) => {
   if (typeof value !== 'string') return
   const period = value
+  entityFilters.reset()
   clearSelectionForReload()
   if (period) {
     reloadTree()
@@ -404,7 +437,43 @@ const {
   searchCosmicVersionOptions,
   dimFilterParams,
   resetFilters,
-} = useComplianceFilters(productLine, { onChange: onDimFilterChange })
+} = useComplianceFilters(productLine, { onChange: onComplianceFilterChange })
+
+const entityFilters = useComplianceEntityFilters({
+  productLine,
+  periodType,
+  selectedPeriod,
+  filters: dimFilterParams,
+  onChange: onEntityFilterChange,
+})
+const {
+  cloudNumber,
+  appNumber,
+  formId,
+  cloudOptions,
+  appOptions,
+  formOptions,
+  cloudLoading,
+  appLoading,
+  formLoading,
+  onCloudChange,
+  onAppChange,
+  onFormChange,
+  searchFormOptions,
+} = entityFilters
+
+// 选表单后用户的目标就是“看哪些客户慢”，自动切到客户维度
+function onEntityFilterChange() {
+  if (formId.value && dimension.value !== 'customer')
+    dimension.value = 'customer'
+  onDimFilterChange()
+}
+
+// 维度过滤变化后，云/应用/表单选项也按同口径收窄
+function onComplianceFilterChange() {
+  entityFilters.reloadOptions()
+  onDimFilterChange()
+}
 
 const {
   treeData,
@@ -429,7 +498,7 @@ const {
   dimension,
   complianceFilter,
   customFilter,
-  dimFilterParams,
+  dimFilterParams: () => ({ ...dimFilterParams(), ...entityFilters.params() }),
 })
 
 // 程序化清空选中节点时，调用方会自己刷新右表；抑制 watch 的重复 drill 请求。
@@ -449,6 +518,9 @@ const filterSummaryText = computed(() => {
   const periodLabel = periodOptions.value.find(p => p.period === selectedPeriod.value)?.label || selectedPeriod.value
   const dimensionLabel = DIMENSION_OPTIONS.find(d => d.value === dimension.value)?.label || dimension.value
   const parts = [`产品线：${productLine.value}`, `周期：${periodLabel || '--'}`, `维度：${dimensionLabel}`]
+  if (cloudNumber.value) parts.push(`云：${optionLabel(cloudOptions.value, cloudNumber.value)}`)
+  if (appNumber.value) parts.push(`应用：${optionLabel(appOptions.value, appNumber.value)}`)
+  if (formId.value) parts.push(`表单：${optionLabel(formOptions.value, formId.value)}`)
   if (complianceFilter.value) {
     parts.push(`达标状态：${complianceFilter.value === 'pass' ? '达标(≥99%)' : '不达标(<99%)'}`)
   }
@@ -490,6 +562,7 @@ function onDimFilterChange() {
 }
 
 const handleResetFilters = () => {
+  entityFilters.reset()
   resetFilters()
   onDimFilterChange()
 }
