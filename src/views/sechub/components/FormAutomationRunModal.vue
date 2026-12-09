@@ -353,7 +353,7 @@ async function submit() {
           </span>
         </div>
         <div class="hint">
-          与表单范围取交集，按表单元数据的创建或更新时间过滤；默认不限。
+          与表单范围取交集，按表单在苍穹（源库）的最后修改时间过滤；默认不限。
         </div>
       </a-form-item>
       <a-form-item label="测试项">
