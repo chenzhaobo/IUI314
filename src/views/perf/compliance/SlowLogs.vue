@@ -285,6 +285,19 @@ watch(() => route.query, () => {
                 {{ record.cost == null ? '--' : (record.cost / 1000).toFixed(3) }}
               </template>
             </a-table-column>
+            <a-table-column title="日志跨度(秒)" :width="110" align="right">
+              <template #cell="{ record }">
+                {{ record.log_span_ms == null ? '—' : (record.log_span_ms / 1000).toFixed(3) }}
+              </template>
+            </a-table-column>
+            <a-table-column title="差值(秒)" :width="90" align="right">
+              <template #cell="{ record }">
+                <span v-if="record.log_span_ms != null && record.cost != null" :style="{ color: record.log_span_ms - record.cost < 0 ? '#f53f3f' : '#00b42a' }">
+                  {{ ((record.log_span_ms - record.cost) / 1000).toFixed(3) }}
+                </span>
+                <span v-else>—</span>
+              </template>
+            </a-table-column>
             <a-table-column title="文件" data-index="file_name" ellipsis tooltip />
             <a-table-column title="大小" :width="90" align="right">
               <template #cell="{ record }">

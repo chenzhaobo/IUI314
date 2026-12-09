@@ -270,6 +270,11 @@ export enum ApiPerfCompliance {
   slowLogs = '/perf/compliance/slow-logs',
   slowLogDownload = '/perf/compliance/slow-logs/download',
   slowLogZip = '/perf/compliance/slow-logs/zip',
+  // 日志耗时分析
+  logSpanTree = '/perf/compliance/slow-log-span/tree',
+  logSpanList = '/perf/compliance/slow-log-span/list',
+  logSpanStats = '/perf/compliance/slow-log-span/stats',
+  logSpanBackfill = '/perf/compliance/slow-log-span/backfill',
 }
 
 /** 维度选项（产品领域/客户/版本等下拉） */

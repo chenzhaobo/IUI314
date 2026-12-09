@@ -41,6 +41,11 @@ export interface SlowLogFile {
   trace_id: string
   /** 请求耗时（毫秒）；缺 manifest 时为空 */
   cost: number | null
+  /** 日志首尾时间跨度（毫秒）；旧 manifest 无此字段时为 null */
+  log_span_ms: number | null
+  first_time: string | null
+  last_time: string | null
+  log_row_count: number | null
   file_name: string
   size: number
 }
