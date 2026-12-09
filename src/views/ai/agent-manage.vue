@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { AgentModelSyncResult, AiAgent, AiAgentQueueRow, AiAgentQueueStat, AiCliAccountOption, AiListResult } from '@/api/aiApis'
 import { Message, Modal } from '@arco-design/web-vue'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ApiAiAccount, ApiAiAgent, ApiAiExecution } from '@/api/aiApis'
 import { ErrorFlag } from '@/api/apis'
 import { postAction, useDelete, useGet, usePost, usePut, useTableAutoHeight, withTableDefaults } from '@/hooks'
@@ -29,6 +29,40 @@ const submitting = ref(false)
 
 const { data: accountOptionData } = useGet<AiCliAccountOption[]>(ApiAiAccount.options, undefined, { immediate: true })
 const accountOptions = computed<AiCliAccountOption[]>(() => (Array.isArray(accountOptionData.value) ? accountOptionData.value : []))
+
+/** 账号绑定资格与后端 ensure_supported 一致：按 agent_code 前缀判断 CLI 系。 */
+function agentCliKind(agentCode?: string): 'qoder' | 'lingeebuild' | 'other' {
+  const code = (agentCode || '').trim().toLowerCase()
+  if (code.startsWith('qoder-cli'))
+    return 'qoder'
+  if (code.startsWith('lingeebuild') || code.startsWith('lingee-build'))
+    return 'lingeebuild'
+  return 'other'
+}
+
+const currentAgentCliKind = computed(() => agentCliKind(form.value.agent_code))
+const filteredAccountOptions = computed(() => {
+  const kind = currentAgentCliKind.value
+  if (kind === 'other')
+    return []
+  return accountOptions.value.filter(account => account.cli_kind === kind)
+})
+const defaultAccountPlaceholder = computed(() => {
+  if (currentAgentCliKind.value === 'other')
+    return '当前 Agent 类型不使用 CLI 账号'
+  if (!filteredAccountOptions.value.length)
+    return `暂无 ${currentAgentCliKind.value} 账号`
+  return '留空不指定；由全局默认或 ~/.qoder 兜底'
+})
+
+// 改 Agent 编码后，旧账号可能已不属于新 CLI 系，避免保存一个必然失败的绑定。
+watch(currentAgentCliKind, (kind, previous) => {
+  if (!previous || kind === previous || !form.value.default_account_code)
+    return
+  const selected = accountOptions.value.find(account => account.account_code === form.value.default_account_code)
+  if (!selected || selected.cli_kind !== kind)
+    form.value.default_account_code = null
+})
 
 function onDefaultAccountChange(value: unknown) {
   form.value.default_account_code = typeof value === 'string' && value.trim() ? value : null
@@ -488,14 +522,17 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
             :model-value="form.default_account_code ?? undefined"
             allow-clear
             allow-search
-            placeholder="留空不指定；由全局默认或 ~/.qoder 兜底"
+            :placeholder="defaultAccountPlaceholder"
             @update:model-value="onDefaultAccountChange"
           >
-            <a-option v-for="a in accountOptions" :key="a.account_code" :value="a.account_code">
+            <a-option v-for="a in filteredAccountOptions" :key="a.account_code" :value="a.account_code">
               {{ a.account_name || a.account_code }}（{{ a.account_code }} · {{ a.status }}）
             </a-option>
           </a-select>
-          <template #extra>任务未显式指定账号时使用；账号停用会导致该 Agent 调用失败，不会静默换号。</template>
+          <template #extra>
+            只显示与当前 Agent 编码匹配的账号：qoder-cli* 用 qoder 账号，lingeebuild*/lingee-build* 用灵基账号；
+            任务未显式指定账号时使用；账号停用会导致该 Agent 调用失败，不会静默换号。
+          </template>
         </a-form-item>
         <a-form-item label="健康检查命令"><a-input :model-value="form.health_check_cmd ?? undefined" placeholder="如：--help 或 --version" @update:model-value="(value: string) => { form.health_check_cmd = value }" /></a-form-item>
         <a-form-item label="技能挂载路径">
