@@ -8,6 +8,7 @@ import { ApiAiAccount, ApiAiAgent } from '@/api/aiApis'
 import { ApiSecModuleRepository, ApiSecPrescan } from '@/api/sechubApis'
 import { formatTime, postAction, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
 import { validateCron } from '@/utils/cron'
+import { useAccountResolve } from '@/views/ai/composables/useAccountResolve'
 import ScanModeTip from './components/ScanModeTip.vue'
 
 // 组件名必须与路由 name（= sys_menu.path）一致，keep-alive :include 按它对上缓存
@@ -142,6 +143,8 @@ const agentOptions = computed(() => agentRows.value.map(a => ({
 
 const { data: accountOptionData } = useGet<AiCliAccountOption[]>(ApiAiAccount.options, undefined, { immediate: true })
 const accountOptions = computed(() => (Array.isArray(accountOptionData.value) ? accountOptionData.value : []))
+const { resolve: resolveAccount } = useAccountResolve()
+const autoAccountCode = ref('')
 
 // ═══════════════════════════════════════════════════════════
 //  工具函数
@@ -343,6 +346,14 @@ const filteredRepoOptions = computed(() => {
  */
 const fallbackAgentCode = computed(() => (form.ai_mode === 'agent' ? 'qoder-cli-scan' : 'qoder-cli'))
 
+const availableAccountOptions = computed(() => {
+  const code = form.ai_agent_code.trim() || fallbackAgentCode.value
+  const agent = agentRows.value.find(item => item.agent_code === code)
+  if (!agent?.agent_type)
+    return accountOptions.value
+  return accountOptions.value.filter(account => account.cli_kind === agent.agent_type)
+})
+
 /**
  * 模型下拉范围：选了 Agent 就只列该 Agent 支持的模型，避免配出该 Agent 跑不了的组合；
  * 没选 Agent（用兜底）时列全部 Agent 的模型并集。
@@ -367,6 +378,40 @@ function onAgentChange() {
   const current = form.ai_model.trim()
   if (current && !modelOptions.value.includes(current))
     form.ai_model = ''
+  if (autoAccountCode.value && form.ai_account_code === autoAccountCode.value) {
+    form.ai_account_code = ''
+    autoAccountCode.value = ''
+  }
+  void applyResolvedAccount()
+}
+
+function resolveAccountContext() {
+  const context: Record<string, string> = {}
+  if (form.scope_type === 'project_group' && form.scope_value.trim())
+    context.project_group = form.scope_value.trim()
+  if (form.scope_type === 'business_area' && form.scope_value.trim())
+    context.business_area = form.scope_value.trim()
+  if (form.scope_type === 'product_domain' && form.scope_value.trim())
+    context.product_domain = form.scope_value.trim()
+  return context
+}
+
+/** 任务未显式选账号时，用规则预选一个可切换的默认账号。 */
+async function applyResolvedAccount() {
+  if (form.ai_account_code.trim())
+    return
+  const agentCode = form.ai_agent_code.trim() || fallbackAgentCode.value
+  if (!agentCode)
+    return
+  const resolved = await resolveAccount({ agent_code: agentCode, ...resolveAccountContext() })
+  if (!resolved)
+    return
+  if (!form.ai_account_code.trim()) {
+    form.ai_account_code = resolved.account_code || ''
+    autoAccountCode.value = form.ai_account_code
+  }
+  if (!form.ai_model.trim() && resolved.model)
+    form.ai_model = resolved.model
 }
 
 function resetForm() {
@@ -385,6 +430,8 @@ function resetForm() {
   form.ai_mode = 'batch'
   form.ai_model = ''
   form.ai_agent_code = ''
+  form.ai_account_code = ''
+  autoAccountCode.value = ''
   form.status = true
 }
 
@@ -393,6 +440,7 @@ function openAddModal() {
   resetForm()
   repoSearchKeyword.value = ''
   modalVisible.value = true
+  void applyResolvedAccount()
 }
 
 function openEditModal(record: PrescanTaskRow) {
@@ -418,8 +466,23 @@ function openEditModal(record: PrescanTaskRow) {
   form.ai_account_code = record.ai_account_code ?? ''
   form.status = record.status === '1'
   repoSearchKeyword.value = ''
+  autoAccountCode.value = ''
   modalVisible.value = true
+  if (!form.ai_account_code.trim())
+    void applyResolvedAccount()
 }
+
+watch(
+  () => [form.scope_type, form.scope_value],
+  () => {
+    if (autoAccountCode.value && form.ai_account_code === autoAccountCode.value) {
+      form.ai_account_code = ''
+      autoAccountCode.value = ''
+    }
+    if (!form.ai_account_code.trim())
+      void applyResolvedAccount()
+  },
+)
 
 /** 构造提交体 */
 function buildPayload(): PrescanTaskSavePayload {
@@ -1157,13 +1220,13 @@ const columns = withTableDefaults([
         <a-form-item label="CLI 账号">
           <a-select
             v-model="form.ai_account_code"
-            placeholder="留空：按仓库绑定 > Agent 默认 > 全局默认"
+            placeholder="留空：规则默认 > Agent 默认 > 全局默认"
             allow-clear
             allow-search
             :disabled="!form.auto_confirm"
             style="width: 100%"
           >
-            <a-option v-for="a in accountOptions" :key="a.account_code" :value="a.account_code">
+            <a-option v-for="a in availableAccountOptions" :key="a.account_code" :value="a.account_code">
               {{ a.account_name || a.account_code }}（{{ a.account_code }} · {{ a.status }}）
             </a-option>
           </a-select>

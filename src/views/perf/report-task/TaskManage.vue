@@ -7,6 +7,7 @@ import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import { ApiAiAccount, ApiAiAgent } from '@/api/aiApis'
 import { ApiPerfCompliance, ApiPerfReportTask } from '@/api/perfApis'
 import { formatTime, postAction, useGet, usePost, useTableAutoHeight } from '@/hooks'
+import { useAccountResolve } from '@/views/ai/composables/useAccountResolve'
 import { mergeTargetDimensions, normalizeFormTags, tagsToTargetDimensions, targetDimensionsToTags, toDimensionSelectOptions } from './taskDimension'
 import { attrRangeText, isSkippedResult, retryPlan } from './taskTrigger'
 import TriggerTaskModal from './TriggerTaskModal.vue'
@@ -40,6 +41,8 @@ const { data: agentData } = useGet<AiAgentOption[]>(ApiAiAgent.options, undefine
 const agents = computed<AiAgentOption[]>(() => (Array.isArray(agentData.value) ? agentData.value : []))
 const { data: accountData } = useGet<AiCliAccountOption[]>(ApiAiAccount.options, undefined, { immediate: true })
 const accountOptions = computed<AiCliAccountOption[]>(() => (Array.isArray(accountData.value) ? accountData.value : []))
+const { resolve: resolveAccount } = useAccountResolve()
+const autoAccountCode = ref('')
 
 const form = reactive<any>({
   task_name: '',
@@ -72,6 +75,13 @@ const form = reactive<any>({
   // 保留 run_time 只为兼容后端的旧字段，前端不再展示 —— 保存时按 cron 反推，
   // 免得旧记录的 run_time 被清空导致回退时无法调度。
   run_time: '02:00',
+})
+
+const availableAccountOptions = computed(() => {
+  const agent = agents.value.find(item => item.agent_code === form.agent_code)
+  if (!agent?.agent_type)
+    return accountOptions.value
+  return accountOptions.value.filter(account => account.cli_kind === agent.agent_type)
 })
 
 // ── 维度值选项（按维度类型级联，allow-create 保底手输） ──────────────────────
@@ -138,6 +148,51 @@ const modelOptions = computed<string[]>(() => {
 watch(() => form.agent_code, () => {
   if (form.model && !modelOptions.value.includes(form.model))
     form.model = ''
+  if (autoAccountCode.value && form.ai_account_code === autoAccountCode.value) {
+    form.ai_account_code = ''
+    autoAccountCode.value = ''
+  }
+  void applyResolvedAccount()
+})
+
+function resolveAccountContext() {
+  const context: Record<string, string> = {}
+  if (form.product_line?.trim())
+    context.product_line = form.product_line.trim()
+  const value = String(form.dimension_value ?? '').trim()
+  if (value) {
+    if (form.dimension_type === 'product_domain')
+      context.product_domain = value
+    if (form.dimension_type === 'business_area')
+      context.business_area = value
+    if (form.dimension_type === 'project_group')
+      context.project_group = value
+  }
+  return context
+}
+
+/** 任务未显式选账号时，用规则预选默认账号；用户可随时改。 */
+async function applyResolvedAccount() {
+  if (form.ai_account_code?.trim() || !form.agent_code?.trim())
+    return
+  const resolved = await resolveAccount({ agent_code: form.agent_code, ...resolveAccountContext() })
+  if (!resolved)
+    return
+  if (!form.ai_account_code?.trim()) {
+    form.ai_account_code = resolved.account_code || ''
+    autoAccountCode.value = form.ai_account_code || ''
+  }
+  if (!form.model?.trim() && resolved.model)
+    form.model = resolved.model
+}
+
+watch(() => [form.dimension_type, form.dimension_value], () => {
+  if (autoAccountCode.value && form.ai_account_code === autoAccountCode.value) {
+    form.ai_account_code = ''
+    autoAccountCode.value = ''
+  }
+  if (!form.ai_account_code?.trim())
+    void applyResolvedAccount()
 })
 
 function openAddModal() {
@@ -171,6 +226,7 @@ function openAddModal() {
     run_time: '02:00',
   })
   originalTargetDimensions.value = null
+  autoAccountCode.value = ''
   targetFormInput.value = ''
   loadDimValues()
   modalVisible.value = true
@@ -219,9 +275,12 @@ function openEditModal(record: any) {
     target_forms: targetDimensionsToTags(record.target_dimensions),
   })
   originalTargetDimensions.value = record.target_dimensions ?? null
+  autoAccountCode.value = ''
   targetFormInput.value = ''
   loadDimValues()
   modalVisible.value = true
+  if (!form.ai_account_code?.trim())
+    void applyResolvedAccount()
 }
 
 const savePayload = ref<any>({})
@@ -918,8 +977,8 @@ function fmtDuration(seconds?: number) {
             </a-col>
           </a-row>
           <a-form-item label="CLI 账号">
-            <a-select v-model="form.ai_account_code" allow-clear allow-search placeholder="留空：Agent 默认 > 全局默认 > ~/.qoder">
-              <a-option v-for="a in accountOptions" :key="a.account_code" :value="a.account_code">
+            <a-select v-model="form.ai_account_code" allow-clear allow-search placeholder="留空：规则默认 > Agent 默认 > 全局默认 > ~/.qoder">
+              <a-option v-for="a in availableAccountOptions" :key="a.account_code" :value="a.account_code">
                 {{ a.account_name || a.account_code }}（{{ a.account_code }} · {{ a.status }}）
               </a-option>
             </a-select>
