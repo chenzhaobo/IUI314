@@ -30,7 +30,8 @@ export function useAccountResolve() {
       ...(input.app?.trim() ? { app: input.app.trim() } : {}),
     }
     await execute()
-    return data.value && data.value !== ErrorFlag ? data.value : null
+    // afterFetch 在业务 code != 200 时把 data 置成 ErrorFlag 字符串，与声明类型不符
+    return data.value && (data.value as unknown as string) !== ErrorFlag ? data.value : null
   }
 
   return { resolution: data, resolving: isFetching, resolve }
