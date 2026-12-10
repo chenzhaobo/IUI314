@@ -46,6 +46,10 @@ const props = defineProps<{
   roundId?: string
   roundOptions?: ExecutionRound[]
   roundLoading?: boolean
+  /** 不显示「当前范围」说明行（范围已在上面下拉里回显） */
+  hideSummary?: boolean
+  /** 不显示左树带出的「应用」标签（应用范围靠左树选中/取消） */
+  hideAppTag?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -175,12 +179,12 @@ function onToggleMine(value: string | number | boolean) {
         <span>只看我的</span>
       </span>
     </a-space>
-    <div class="scope-summary">
+    <div v-if="!hideSummary" class="scope-summary">
       <span class="scope-label">当前范围</span>
       <span>{{ summaryText }}</span>
     </div>
-    <a-space v-if="appNumber || handler" :size="8" class="scope-tags">
-      <a-tag v-if="appNumber" closable @close="onChange('appNumber', '')">
+    <a-space v-if="(appNumber && !hideAppTag) || handler" :size="8" class="scope-tags">
+      <a-tag v-if="appNumber && !hideAppTag" closable @close="onChange('appNumber', '')">
         应用：{{ appText }}
       </a-tag>
       <a-tag v-if="handler" closable @close="onChange('handler', '')">

@@ -116,6 +116,8 @@ onMounted(() => {
       :round-id="roundId"
       :round-options="rounds"
       :round-loading="roundLoading"
+      hide-summary
+      hide-app-tag
       :project-group="projectGroup"
       :project-group-label="projectGroupLabel"
       :summary-text="summaryText"
