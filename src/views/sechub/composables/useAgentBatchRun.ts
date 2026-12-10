@@ -30,17 +30,21 @@ interface EnvOption {
   label: string
 }
 
-/** Agent 的 CLI 类型：账号绑定资格按它过滤（与后端 ensure_supported 一致） */
-function agentCliKind(agentCode?: string, agentType?: string): 'qoder' | 'lingeebuild' | 'kiro' | 'dsh' | 'other' {
+/** Agent 可绑定的账号类型；null 表示本期没有可绑账号（与后端 agent_cli_kind 一致） */
+function agentCliKind(agentCode?: string, agentType?: string): 'qoder' | 'lingeebuild' | null {
   const type = (agentType || '').trim().toLowerCase()
-  if (type === 'qoder' || type === 'lingeebuild' || type === 'kiro' || type === 'dsh')
-    return type
+  if (type === 'qoder')
+    return 'qoder'
+  if (type === 'lingeebuild' || type === 'lingee-build')
+    return 'lingeebuild'
+  if (type === 'kiro' || type === 'dsh')
+    return null
   const code = (agentCode || '').trim().toLowerCase()
   if (code.startsWith('qoder-cli'))
     return 'qoder'
   if (code.startsWith('lingeebuild') || code.startsWith('lingee-build'))
     return 'lingeebuild'
-  return 'other'
+  return null
 }
 
 function parseModels(raw: string | null | undefined): string[] {
@@ -84,15 +88,17 @@ export function useAgentBatchRun() {
 
   const modelOptions = computed(() => parseModels(currentAgent.value?.supported_models_json).map(value => ({ value, label: value })))
 
-  /** 账号只列与当前 Agent 同 CLI 系的，避免选一个必然失败的绑定 */
+  /** 账号只列与当前 Agent 同 CLI 系且启用的，避免选一个必然失败的绑定 */
   const accountOptions = computed(() => {
     const kind = agentCliKind(currentAgent.value?.agent_code, currentAgent.value?.agent_type)
-    if (kind === 'other')
+    if (!kind)
       return []
-    return accounts.value.filter(account => account.cli_kind === kind).map(account => ({
-      value: account.account_code,
-      label: account.account_name || account.account_code,
-    }))
+    return accounts.value
+      .filter(account => account.status === 'active' && account.cli_kind.trim().toLowerCase() === kind)
+      .map(account => ({
+        value: account.account_code,
+        label: account.account_name || account.account_code,
+      }))
   })
 
   const totalApis = computed(() => apiPaths.value.length)

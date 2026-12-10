@@ -109,6 +109,9 @@ defineExpose({ open })
             allow-clear
             placeholder="留空由任务绑定 / 全局默认解析"
           />
+          <template v-if="!accountOptions.length" #extra>
+            {{ agentCode ? '该 Agent 没有可绑定的账号' : '先选 Agent 才会列出它能绑定的账号' }}
+          </template>
         </a-form-item>
       </a-form>
     </div>
