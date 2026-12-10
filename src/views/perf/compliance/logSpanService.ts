@@ -1,18 +1,26 @@
+import type { SpanRow, SpanStats, SpanTreeNode } from '../composables/useLogSpanAnalysis'
 import { getAction, postAction } from '@/hooks/util/useRequest'
 import { ApiPerfCompliance } from '@/api/perfApis'
 
+interface BackfillResult {
+  scanned: number
+  computed: number
+  skipped: number
+  failed: number
+}
+
 export function fetchSpanTree(params: Record<string, unknown>) {
-  return getAction(ApiPerfCompliance.logSpanTree, params)
+  return getAction<{ groups: SpanTreeNode[] }>(ApiPerfCompliance.logSpanTree, params)
 }
 
 export function fetchSpanList(params: Record<string, unknown>) {
-  return getAction(ApiPerfCompliance.logSpanList, params)
+  return getAction<{ list: SpanRow[], total: number }>(ApiPerfCompliance.logSpanList, params)
 }
 
 export function fetchSpanStats(params: Record<string, unknown>) {
-  return getAction(ApiPerfCompliance.logSpanStats, params)
+  return getAction<SpanStats>(ApiPerfCompliance.logSpanStats, params)
 }
 
 export function triggerBackfill(productLine?: string) {
-  return postAction(ApiPerfCompliance.logSpanBackfill, { product_line: productLine || '星瀚' })
+  return postAction<BackfillResult>(ApiPerfCompliance.logSpanBackfill, { product_line: productLine || '星瀚' })
 }

@@ -7,7 +7,7 @@ defineOptions({ name: 'log-span-analysis' })
 
 const {
   dimension, treeLoading, treeFieldKeys, selectedKeys,
-  filters, list, total, pageNum, pageSize, listLoading,
+  filters, dateRange, list, total, pageNum, pageSize, listLoading,
   stats, backfillLoading,
   loadTree, loadList, loadStats, handleTreeSelect, handleSearch,
   handlePageChange, handleSorterChange, handleBackfill, handleDimensionChange,
@@ -24,7 +24,7 @@ onMounted(() => { loadTree(); loadList(); loadStats() })
   <ListPage aside-title="日志维度" :aside-width="300" aside-resizable>
     <template #filter>
       <a-space wrap>
-        <a-range-picker v-model="filters.date_start" style="width: 240px" allow-clear placeholder="['开始日期', '结束日期']" />
+        <a-range-picker v-model="dateRange" value-format="YYYY-MM-DD" style="width: 240px" allow-clear :placeholder="['开始日期', '结束日期']" />
         <a-input v-model="filters.customer_name" placeholder="客户名称" allow-clear style="width: 150px" />
         <a-input v-model="filters.product_version" placeholder="产品版本" allow-clear style="width: 130px" />
         <a-checkbox v-model="filters.truncated">仅疑似截断</a-checkbox>
@@ -51,8 +51,16 @@ onMounted(() => { loadTree(); loadList(); loadStats() })
     <template #toolbar>
       <a-space v-if="stats" :size="16">
         <a-statistic title="总数" :value="stats.total" :value-style="{ fontSize: '16px' }" />
-        <a-statistic title="平均差值(s)" :value="stats.avg_diff_ms != null ? (stats.avg_diff_ms / 1000).toFixed(2) : '—'" :value-style="{ fontSize: '16px' }" />
-        <a-statistic title="截断率" :value="(stats.truncated_pct * 100).toFixed(1) + '%'" :value-style="{ fontSize: '16px' }" />
+        <a-statistic title="平均差值(s)" :value-style="{ fontSize: '16px' }">
+          <template #value>
+            {{ stats.avg_diff_ms != null ? (stats.avg_diff_ms / 1000).toFixed(2) : '—' }}
+          </template>
+        </a-statistic>
+        <a-statistic title="截断率" :value-style="{ fontSize: '16px' }">
+          <template #value>
+            {{ (stats.truncated_pct * 100).toFixed(1) }}%
+          </template>
+        </a-statistic>
         <a-statistic title="span>cost" :value="stats.span_gt_cost_count" :value-style="{ fontSize: '16px' }" />
         <a-statistic title="span<cost" :value="stats.span_lt_cost_count" :value-style="{ fontSize: '16px' }" />
       </a-space>

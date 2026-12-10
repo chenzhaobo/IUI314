@@ -361,7 +361,7 @@ function close() {
             :pagination="{ pageSize: 12 }"
             :expandable="{ width: 36 }"
             :row-selection="rowSelection"
-            :row-key="(record: PayloadRow) => record._key"
+            row-key="_key"
             size="small"
             class="block"
             @selection-change="onSelectionChange"

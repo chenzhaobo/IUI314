@@ -49,6 +49,13 @@ export interface SpanStats {
   truncated_pct: number
 }
 
+/** 映射成 a-tree 需要的形状；显式接口避免 ReturnType<typeof 自身> 的自引用 */
+interface MappedTreeNode {
+  key: string
+  title: string
+  children?: MappedTreeNode[]
+}
+
 export function useLogSpanAnalysis() {
   const dimension = ref<'cloud' | 'project_group'>('cloud')
   const treeData = ref<SpanTreeNode[]>([])
@@ -75,11 +82,20 @@ export function useLogSpanAnalysis() {
   const stats = ref<SpanStats | null>(null)
   const backfillLoading = ref(false)
 
+  /** 区间选择器绑定数组；写回 date_start / date_end 供查询用 */
+  const dateRange = computed<string[]>({
+    get: () => [filters.date_start, filters.date_end].filter(Boolean) as string[],
+    set: (value) => {
+      filters.date_start = value?.[0] ?? ''
+      filters.date_end = value?.[1] ?? ''
+    },
+  })
+
   const treeFieldKeys = computed(() => {
     return treeData.value.map(mapTreeKeys)
   })
 
-  function mapTreeKeys(node: SpanTreeNode): { key: string; title: string; children?: ReturnType<typeof mapTreeKeys>[] } {
+  function mapTreeKeys(node: SpanTreeNode): MappedTreeNode {
     const prefix = dimension.value === 'cloud' ? 'c:' : 'g:'
     return {
       key: `${prefix}${node.code}`,
@@ -93,7 +109,7 @@ export function useLogSpanAnalysis() {
         })),
       })),
     }
-  })
+  }
 
   function buildParams() {
     const p: Record<string, unknown> = { product_line: '星瀚' }
@@ -135,7 +151,9 @@ export function useLogSpanAnalysis() {
     stats.value = res || null
   }
 
-  function handleTreeSelect(keys: string[]) {
+  /** Arco a-tree 的 select 回调签名是 (selectedKeys, data, e) */
+  function handleTreeSelect(selected: (string | number)[]) {
+    const keys = selected.map(String)
     selectedKeys.value = keys
     scope.cloud_name = undefined
     scope.app_number = undefined
@@ -176,9 +194,10 @@ export function useLogSpanAnalysis() {
     loadList()
   }
 
-  function handleSorterChange(sorter: { field: string; direction: string }) {
-    sortBy.value = sorter.field || 'diff_ms'
-    sortOrder.value = sorter.direction === 'ascend' ? 'asc' : 'desc'
+  /** Arco a-table 的 sorter-change 回调签名是 (dataIndex, direction) */
+  function handleSorterChange(dataIndex: string, direction: string) {
+    sortBy.value = dataIndex || 'diff_ms'
+    sortOrder.value = direction === 'ascend' ? 'asc' : 'desc'
     loadList()
   }
 
@@ -208,7 +227,7 @@ export function useLogSpanAnalysis() {
 
   return {
     dimension, treeData, treeLoading, treeFieldKeys, selectedKeys,
-    filters, list, total, pageNum, pageSize, listLoading, sortBy, sortOrder,
+    filters, dateRange, list, total, pageNum, pageSize, listLoading, sortBy, sortOrder,
     stats, backfillLoading,
     loadTree, loadList, loadStats, handleTreeSelect, handleSearch,
     handlePageChange, handleSorterChange, handleBackfill, handleDimensionChange,
