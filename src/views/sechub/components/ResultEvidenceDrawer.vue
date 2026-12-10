@@ -35,6 +35,8 @@ interface ResultEvidence {
 
 /** 盲扫脚本自报的单个 payload 观测（evidence.script_evidence.groups 的一项） */
 interface PayloadRow {
+  /** 稳定行键：老脚本结果没有 payload_hash，用 group|payload|序号兜底，避免行键重复导致一点全展开 */
+  _key: string
   group?: string
   payload?: string
   payload_hash?: string
@@ -53,6 +55,8 @@ interface PayloadRow {
   raw_excerpt?: string
 }
 
+const WAIVED_REASON = '人工已确认无风险，跳过（撤销结论后重新评估）'
+
 const props = defineProps<{
   visible: boolean
   runId?: string | null
@@ -63,9 +67,12 @@ const emit = defineEmits<{ 'update:visible': [boolean] }>()
 const loading = ref(false)
 const error = ref('')
 const data = ref<ResultEvidence | null>(null)
+const payloadRows = ref<PayloadRow[]>([])
 const showAll = ref(true)
 const showRaw = ref(false)
 const marking = ref('')
+const batchMarking = ref(false)
+const selectedKeys = ref<string[]>([])
 
 const evidenceText = computed(() => pretty(data.value?.evidence))
 const reviewText = computed(() => pretty(data.value?.review_evidence))
@@ -74,24 +81,32 @@ const hasEvidence = computed(() => !!evidenceText.value && evidenceText.value !=
 /** 盲扫脚本的 payload 观测表；没有则回落到原始 JSON */
 const scriptEvidence = computed(() => {
   const ev = data.value?.evidence as Record<string, unknown> | undefined
-  const se = ev?.script_evidence as Record<string, unknown> | undefined
-  return se ?? null
-})
-const payloadRows = computed<PayloadRow[]>(() => {
-  const groups = scriptEvidence.value?.groups
-  return Array.isArray(groups) ? (groups as PayloadRow[]) : []
+  return (ev?.script_evidence as Record<string, unknown> | undefined) ?? null
 })
 const targetParam = computed(() => String(scriptEvidence.value?.target_param ?? ''))
 const baselineBody = computed(() => scriptEvidence.value?.baseline_body ?? null)
 const hasPayloadTable = computed(() => payloadRows.value.length > 0)
 const visibleRows = computed(() => {
   const rows = showAll.value ? [...payloadRows.value] : payloadRows.value.filter(row => row.verdict !== 'PASS')
-  // 需关注的排前面，人工已确认跳过的沉底；同档保持脚本原始顺序
+  // 需关注的排前面，人工已确认的沉底；同档保持脚本原始顺序
   const rank = (row: PayloadRow) => (row.waived ? 2 : row.verdict === 'PASS' ? 1 : 0)
-  return rows.map((row, index) => ({ row, index })).sort((a, b) => rank(a.row) - rank(b.row) || a.index - b.index).map(item => item.row)
+  return rows
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => rank(a.row) - rank(b.row) || a.index - b.index)
+    .map(item => item.row)
 })
 const waivedCount = computed(() => payloadRows.value.filter(row => row.waived).length)
 const nonPassCount = computed(() => payloadRows.value.filter(row => row.verdict !== 'PASS').length)
+/** 可标记的行：有指纹且尚未确认 */
+const markableRows = computed(() => payloadRows.value.filter(row => row.payload_hash && !row.waived))
+const selectedMarkable = computed(() => markableRows.value.filter(row => selectedKeys.value.includes(row._key)))
+
+const rowSelection = computed(() => ({
+  type: 'checkbox' as const,
+  showCheckedAll: true,
+  onlyCurrent: false,
+  selectedRowKeys: selectedKeys.value,
+}))
 
 function pretty(v: unknown): string {
   if (v == null)
@@ -124,8 +139,18 @@ async function load() {
   loading.value = true
   error.value = ''
   data.value = null
+  payloadRows.value = []
+  selectedKeys.value = []
   try {
     data.value = await getAction<ResultEvidence>(resolveStaticScanApi(ApiSecScan.runResultDetail, { id: runId, result_id: resultId }))
+    const groups = (data.value?.evidence as Record<string, unknown> | undefined)?.script_evidence as Record<string, unknown> | undefined
+    const rows = groups?.groups
+    payloadRows.value = Array.isArray(rows)
+      ? (rows as PayloadRow[]).map((row, index) => ({
+          ...row,
+          _key: row.payload_hash || `${row.group ?? ''}|${row.payload ?? ''}|${index}`,
+        }))
+      : []
   }
   catch (e) {
     error.value = e instanceof Error ? e.message : '读取执行证据失败'
@@ -143,32 +168,54 @@ watch(() => props.visible, (v) => {
   }
 })
 
-/** 人工确认该 payload 无风险：后续自动化复跑直接跳过，不再要人确认 */
-async function markSafe(row: PayloadRow) {
+function markLocal(row: PayloadRow) {
+  const target = payloadRows.value.find(item => item._key === row._key)
+  if (target) {
+    target.waived = true
+    target.verdict = 'PASS'
+    target.reason = WAIVED_REASON
+  }
+  selectedKeys.value = selectedKeys.value.filter(key => key !== row._key)
+}
+
+/** 提交人工结论：confirmed_safe 的 payload 后续自动化复跑直接跳过，不再要人确认 */
+async function submitWaivers(rows: PayloadRow[]) {
   const secEnvId = data.value?.sec_env_id
   const apiPath = data.value?.api_path
-  if (!secEnvId || !apiPath || !targetParam.value || !row.payload_hash) {
-    Message.warning('缺少环境/API/参数/指纹，无法标记')
+  if (!secEnvId || !apiPath || !targetParam.value) {
+    Message.warning('缺少环境/API/参数，无法标记')
+    return false
+  }
+  const items = rows.filter(row => row.payload_hash).map(row => ({
+    payload_hash: row.payload_hash,
+    payload_preview: row.payload ?? null,
+    payload_group: row.group ?? null,
+    conclusion: 'confirmed_safe',
+    reason: row.reason ?? null,
+  }))
+  if (!items.length) {
+    Message.warning('选中的行缺少 payload 指纹（老脚本结果），重新执行一次盲扫后再标记')
+    return false
+  }
+  await postAction(ApiSecScan.blindScanWaivers, {
+    sec_env_id: secEnvId,
+    api_path: apiPath,
+    target_param: targetParam.value,
+    items,
+  })
+  rows.forEach(markLocal)
+  return true
+}
+
+async function markSafe(row: PayloadRow) {
+  if (!row.payload_hash) {
+    Message.warning('该行缺少 payload 指纹（老脚本结果），重新执行一次盲扫后再标记')
     return
   }
-  marking.value = row.payload_hash
+  marking.value = row._key
   try {
-    await postAction(ApiSecScan.blindScanWaivers, {
-      sec_env_id: secEnvId,
-      api_path: apiPath,
-      target_param: targetParam.value,
-      items: [{
-        payload_hash: row.payload_hash,
-        payload_preview: row.payload ?? null,
-        payload_group: row.group ?? null,
-        conclusion: 'confirmed_safe',
-        reason: row.reason ?? null,
-      }],
-    })
-    Message.success('已标记为无风险，后续复跑将跳过该 payload')
-    row.waived = true
-    row.verdict = 'PASS'
-    row.reason = '人工已确认无风险，跳过（撤销结论后重新评估）'
+    if (await submitWaivers([row]))
+      Message.success('已标记为无风险，后续复跑将跳过该 payload')
   }
   catch (e) {
     Message.error(e instanceof Error ? e.message : '标记失败')
@@ -176,6 +223,27 @@ async function markSafe(row: PayloadRow) {
   finally {
     marking.value = ''
   }
+}
+
+async function markSelectedSafe() {
+  if (!selectedMarkable.value.length)
+    return
+  batchMarking.value = true
+  try {
+    const count = selectedMarkable.value.length
+    if (await submitWaivers(selectedMarkable.value))
+      Message.success(`已批量标记 ${count} 条为无风险，后续复跑将跳过`)
+  }
+  catch (e) {
+    Message.error(e instanceof Error ? e.message : '批量标记失败')
+  }
+  finally {
+    batchMarking.value = false
+  }
+}
+
+function onSelectionChange(keys: (string | number)[]) {
+  selectedKeys.value = keys.map(String)
 }
 
 function close() {
@@ -242,7 +310,7 @@ function close() {
           <a-divider orientation="left">
             payload 逐条判定（共 {{ payloadRows.length }} 条，需关注 {{ nonPassCount }} 条）
           </a-divider>
-          <a-space class="block" wrap>
+          <div class="toolbar">
             <a-tag color="arcoblue">
               参数 {{ targetParam || '--' }}
             </a-tag>
@@ -250,22 +318,40 @@ function close() {
               需关注 {{ nonPassCount }}
             </a-tag>
             <a-tag v-if="waivedCount" color="gray">
-              人工已确认跳过 {{ waivedCount }}
+              已确认 {{ waivedCount }}
             </a-tag>
-            <a-switch v-model="showAll">
-              <template #checked>
+            <a-radio-group v-model="showAll" type="button" size="small">
+              <a-radio :value="true">
                 全部
-              </template>
-              <template #unchecked>
+              </a-radio>
+              <a-radio :value="false">
                 只看需关注
-              </template>
-            </a-switch>
+              </a-radio>
+            </a-radio-group>
             <a-link @click="showRaw = !showRaw">
               {{ showRaw ? '收起原始 JSON' : '查看原始 JSON' }}
             </a-link>
-          </a-space>
+            <a-popconfirm
+              v-if="selectedMarkable.length"
+              :content="`确认选中的 ${selectedMarkable.length} 条 payload 无风险？后续自动化复跑将直接跳过，不再需要人工确认。`"
+              @ok="markSelectedSafe"
+            >
+              <a-button type="primary" size="small" :loading="batchMarking">
+                批量标记无风险（{{ selectedMarkable.length }}）
+              </a-button>
+            </a-popconfirm>
+            <a-popconfirm
+              v-else-if="markableRows.length"
+              content="确认全部 payload 无风险？后续自动化复跑将直接跳过。"
+              @ok="markSelectedSafe"
+            >
+              <a-button size="small" :loading="batchMarking" @click="selectedKeys = markableRows.map(row => row._key)">
+                全选可标记（{{ markableRows.length }}）
+              </a-button>
+            </a-popconfirm>
+          </div>
           <a-alert v-if="!showAll" type="warning" class="block">
-            当前只显示需关注的 {{ visibleRows.length }} 条，另有 {{ payloadRows.length - visibleRows.length }} 条 PASS 已隐藏；打开右侧开关查看全部。
+            当前只显示需关注的 {{ visibleRows.length }} 条，另有 {{ payloadRows.length - visibleRows.length }} 条 PASS 已隐藏。
           </a-alert>
           <a-alert v-if="baselineBody" type="info" class="block">
             基线请求体：<code>{{ JSON.stringify(baselineBody) }}</code>
@@ -274,9 +360,11 @@ function close() {
             :data="visibleRows"
             :pagination="{ pageSize: 12 }"
             :expandable="{ width: 36 }"
+            :row-selection="rowSelection"
+            :row-key="(record: PayloadRow) => record._key"
             size="small"
-            row-key="payload_hash"
             class="block"
+            @selection-change="onSelectionChange"
           >
             <template #columns>
               <a-table-column title="分组" data-index="group" :width="110" />
@@ -322,7 +410,7 @@ function close() {
                     content="确认该 payload 无风险？后续自动化复跑将直接跳过，不再需要人工确认。"
                     @ok="markSafe(record)"
                   >
-                    <a-link :loading="marking === record.payload_hash">
+                    <a-link :loading="marking === record._key">
                       标记无风险
                     </a-link>
                   </a-popconfirm>
@@ -398,6 +486,15 @@ function close() {
 
 <style scoped>
 .block { margin-top: 8px; }
+.toolbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
 .detail { padding: 4px 0 8px; font-size: 12px; }
 .code {
   max-height: 320px;
