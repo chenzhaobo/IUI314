@@ -38,19 +38,23 @@ const daysLeftColor = computed(() => {
 const metrics = computed(() => {
   const s = props.summary
   return [
-    { label: '接口总数', value: String(s?.total ?? 0), hint: '' },
+    { label: '接口总数', value: String(s?.total ?? 0), hint: '', inline: false },
     {
       label: '覆盖率',
       value: coverageRateText(s?.covered ?? 0, s?.total ?? 0),
+      // 分子分母是数据，直接跟在标签后面比藏在 tooltip 里直观
       hint: `${s?.covered ?? 0} / ${s?.total ?? 0}`,
+      inline: true,
     },
     {
       label: '新增接口覆盖率',
       value: s?.new_total ? coverageRateText(s.new_covered, s.new_total) : '-',
       hint: s?.new_total ? `${s.new_covered} / ${s.new_total}` : '本迭代无新增',
+      inline: true,
     },
-    { label: '待评审', value: String(s?.pending_review ?? 0), hint: '接口无有效用例' },
-    { label: '本迭代下线', value: String(props.removedTotal), hint: '清单内已删除' },
+    // 口径说明不是数据，放 tooltip
+    { label: '待评审', value: String(s?.pending_review ?? 0), hint: '接口无有效用例', inline: false },
+    { label: '本迭代下线', value: String(props.removedTotal), hint: '清单内已删除', inline: false },
   ]
 })
 </script>
@@ -71,11 +75,11 @@ const metrics = computed(() => {
     </div>
     <div v-for="metric in metrics" :key="metric.label" class="summary-card">
       <div class="summary-head">
-        <!-- 口径说明放 tooltip，卡片压成两行 -->
-        <a-tooltip v-if="metric.hint" :content="metric.hint">
+        <a-tooltip v-if="metric.hint && !metric.inline" :content="metric.hint">
           <span class="summary-label summary-label-tip">{{ metric.label }}</span>
         </a-tooltip>
         <span v-else class="summary-label">{{ metric.label }}</span>
+        <span v-if="metric.inline && metric.hint" class="summary-hint">{{ metric.hint }}</span>
       </div>
       <div class="summary-value">
         {{ metric.value }}
