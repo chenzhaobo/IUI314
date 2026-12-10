@@ -320,6 +320,8 @@ export interface ReleaseScopeTreeNode {
   title: string
   level: 'root' | 'product_domain' | 'business_area' | 'project_group' | 'app' | 'handler' | 'rule'
   counts: ReleaseTreeCounts
+  /** 完整覆盖统计（含子树合计）；只有接口覆盖页的树有 */
+  coverage?: CoverageCounts | null
   scope: ReleaseTreeScope
   children: ReleaseScopeTreeNode[]
 }

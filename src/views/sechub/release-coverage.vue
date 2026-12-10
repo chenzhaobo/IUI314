@@ -2,16 +2,21 @@
 /**
  * 发版质量 → 接口覆盖（菜单 sys_menu.component = 'sechub/release-coverage'）。
  *
- * 布局：范围筛选 → 汇总指标 → 项目组覆盖 → 接口明细（明细筛选在卡片头部）。
+ * 布局：范围筛选（含接口明细筛选，同一行）→ 汇总指标 → 左树 + 右栏页签。
+ * 右栏两个页签：
+ *   · 接口明细（默认）：覆盖状态 / 标签 / 关键字筛选后的接口列表，可勾选一键测试；
+ *   · 覆盖：左树当前选中节点的「子节点」覆盖统计，只展示不筛选（范围联动只走左树）。
  * 取数、分页、勾选在 `useReleaseCoverage`，派发在 `useAgentBatchRun`。
  */
+import type { ReleaseScopeSelection } from './composables/releaseScopeRules'
 import type { TreeModeOption } from './composables/useReleaseScopeTree'
 import type { ReleaseTreeScope } from '@/types/sechub-release'
 import { onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 
 import AgentBatchRunModal from './components/release/AgentBatchRunModal.vue'
 import CoverageApiTable from './components/release/CoverageApiTable.vue'
-import CoverageGroupTable from './components/release/CoverageGroupTable.vue'
+import CoverageChildTable from './components/release/CoverageChildTable.vue'
 import CoverageSummaryBar from './components/release/CoverageSummaryBar.vue'
 import ReleaseScopeBar from './components/release/ReleaseScopeBar.vue'
 import ReleaseScopeTree from './components/release/ReleaseScopeTree.vue'
@@ -29,6 +34,11 @@ const TREE_MODES: TreeModeOption[] = [
   { value: 'product_domain', label: '产品领域' },
   { value: 'handler', label: '处理人' },
 ]
+
+/** 范围字段在路由 query 里的键；都没有才认为「直接打开页面」，需要清掉其它页面遗留的范围 */
+const SCOPE_QUERY_KEYS = ['product_domains', 'product_domain', 'business_area', 'project_group', 'app_number', 'handler', 'mine']
+
+const route = useRoute()
 
 const {
   loading,
@@ -57,7 +67,6 @@ const {
   summaryText,
   filters,
   list,
-  groups,
   summary,
   iterationScope,
   removedTotal,
@@ -73,7 +82,6 @@ const {
   handleSearch,
   handleReset,
   handleScopeChange,
-  selectGroup,
   handlePageChange,
   handlePageSizeChange,
   toggleApi,
@@ -81,6 +89,8 @@ const {
 } = useReleaseCoverage()
 
 const batchModal = ref<InstanceType<typeof AgentBatchRunModal>>()
+const scopeTree = ref<InstanceType<typeof ReleaseScopeTree>>()
+const activeTab = ref<'detail' | 'coverage'>('detail')
 const emptyText = '该产品线暂无测试环境，暂无发版数据'
 
 /** 点树写回范围；scopeVersion 自增后由 composable 重载列表 */
@@ -95,7 +105,14 @@ function openBatchRun() {
 }
 
 onMounted(() => {
-  void init()
+  // 直接打开页面（URL 没带范围）时清掉其它发版页遗留的范围，默认展示全部数据；
+  // 带参数的深链（如质量看板跳转）保持原样。
+  const query = route.query as Record<string, unknown>
+  const hasScope = SCOPE_QUERY_KEYS.some(key => typeof query[key] === 'string' && (query[key] as string).trim() !== '')
+  const initial: Partial<ReleaseScopeSelection> | undefined = hasScope
+    ? undefined
+    : { productDomain: '', businessArea: '', projectGroup: '', appNumber: '', handler: '', mine: false }
+  void init(initial)
 })
 </script>
 
@@ -124,7 +141,37 @@ onMounted(() => {
       @change="handleScopeChange"
       @round-change="setRound"
       @toggle-mine="toggleMine"
-    />
+    >
+      <template #extra>
+        <a-select
+          v-model="filters.status"
+          :options="COVERAGE_STATUS_OPTIONS"
+          allow-clear
+          placeholder="覆盖状态"
+          style="width: 170px"
+        />
+        <a-select
+          v-model="filters.tag"
+          :options="COVERAGE_TAG_OPTIONS"
+          allow-clear
+          placeholder="标签"
+          style="width: 130px"
+        />
+        <a-input
+          v-model="filters.keyword"
+          allow-clear
+          placeholder="接口路径 / 名称 / 应用编号"
+          style="width: 230px"
+          @press-enter="handleSearch"
+        />
+        <a-button type="primary" @click="handleSearch">
+          查询
+        </a-button>
+        <a-button @click="handleReset">
+          重置
+        </a-button>
+      </template>
+    </ReleaseScopeBar>
 
     <a-card v-if="envUnavailable" :bordered="false">
       <a-empty :description="emptyText" />
@@ -132,6 +179,7 @@ onMounted(() => {
 
     <div v-else class="release-layout">
       <ReleaseScopeTree
+        ref="scopeTree"
         class="release-scope-tree"
         :fetcher="fetchCoverageScopeTree"
         :modes="TREE_MODES"
@@ -149,74 +197,38 @@ onMounted(() => {
         />
 
         <a-card :bordered="false">
-          <div class="section-title">
-            项目组覆盖（点击行按项目组筛选）
-          </div>
-          <CoverageGroupTable
-            :active-group="projectGroup || ''"
-            :groups="groups"
-            @select="selectGroup"
-          />
-        </a-card>
+          <a-tabs v-model:active-key="activeTab">
+            <a-tab-pane key="detail" title="接口明细">
+              <div class="detail-toolbar">
+                <span class="selected-hint">
+                  已选 {{ selectedCount }} 个接口<template v-if="selectedGroupCount">（{{ selectedGroupCount }} 个项目组）</template>
+                </span>
+                <a-button
+                  :disabled="!selectedCount"
+                  type="primary"
+                  @click="openBatchRun"
+                >
+                  一键测试（{{ selectedCount }}）
+                </a-button>
+              </div>
+              <CoverageApiTable
+                :has-page-selectable="hasPageSelectable"
+                :list="list"
+                :loading="loading"
+                :page-all-selected="pageAllSelected"
+                :pagination="pagination"
+                :selected-keys="selectedKeys"
+                @page-change="handlePageChange"
+                @page-size-change="handlePageSizeChange"
+                @toggle="toggleApi"
+                @toggle-all="togglePageSelection"
+              />
+            </a-tab-pane>
 
-        <a-card :bordered="false">
-          <div class="detail-toolbar">
-            <div class="section-title">
-              接口明细
-            </div>
-            <a-space wrap :size="8">
-              <a-select
-                v-model="filters.status"
-                :options="COVERAGE_STATUS_OPTIONS"
-                allow-clear
-                placeholder="覆盖状态"
-                style="width: 200px"
-                @change="handleSearch"
-              />
-              <a-select
-                v-model="filters.tag"
-                :options="COVERAGE_TAG_OPTIONS"
-                allow-clear
-                placeholder="标签"
-                style="width: 150px"
-                @change="handleSearch"
-              />
-              <a-input-search
-                v-model="filters.keyword"
-                allow-clear
-                placeholder="接口路径 / 名称 / 应用编号"
-                style="width: 260px"
-                @search="handleSearch"
-              />
-              <a-button @click="handleReset">
-                重置
-              </a-button>
-            </a-space>
-            <a-space :size="8">
-              <span class="selected-hint">
-                已选 {{ selectedCount }} 个接口<template v-if="selectedGroupCount">（{{ selectedGroupCount }} 个项目组）</template>
-              </span>
-              <a-button
-                :disabled="!selectedCount"
-                type="primary"
-                @click="openBatchRun"
-              >
-                一键测试（{{ selectedCount }}）
-              </a-button>
-            </a-space>
-          </div>
-          <CoverageApiTable
-            :has-page-selectable="hasPageSelectable"
-            :list="list"
-            :loading="loading"
-            :page-all-selected="pageAllSelected"
-            :pagination="pagination"
-            :selected-keys="selectedKeys"
-            @page-change="handlePageChange"
-            @page-size-change="handlePageSizeChange"
-            @toggle="toggleApi"
-            @toggle-all="togglePageSelection"
-          />
+            <a-tab-pane key="coverage" title="覆盖">
+              <CoverageChildTable :node="scopeTree?.selectedNode ?? null" />
+            </a-tab-pane>
+          </a-tabs>
         </a-card>
       </div>
     </div>
@@ -248,20 +260,12 @@ onMounted(() => {
   gap: 12px;
   min-width: 0;
 }
-.section-title {
-  color: var(--color-text-1);
-  font-size: 14px;
-  font-weight: 600;
-}
 .detail-toolbar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 12px;
   margin-bottom: 10px;
-}
-.detail-toolbar .section-title {
-  margin-right: auto;
 }
 .selected-hint {
   color: var(--color-text-3);

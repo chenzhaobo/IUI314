@@ -178,6 +178,8 @@ function onToggleMine(value: string | number | boolean) {
         <a-switch :model-value="Boolean(mine)" size="small" @change="onToggleMine" />
         <span>只看我的</span>
       </span>
+      <!-- 页面自带的附加筛选（如接口覆盖的覆盖状态/标签/关键字），与范围条件同行 -->
+      <slot name="extra" />
     </a-space>
     <div v-if="!hideSummary" class="scope-summary">
       <span class="scope-label">当前范围</span>

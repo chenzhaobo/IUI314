@@ -87,6 +87,10 @@ export function useReleaseScopeTree(options: ReleaseScopeTreeOptions) {
     findNodeByScope(root.value, options.selectedScope.value)?.key ?? '',
   )
   const selectedKeys = computed(() => selectedKey.value ? [selectedKey.value] : [])
+  /** 当前选中节点（未选中任何节点时为根）；覆盖页签用它取子节点统计 */
+  const selectedNode = computed<ReleaseScopeTreeNode | null>(() =>
+    (selectedKey.value ? nodeIndex.value.get(selectedKey.value) : root.value) ?? null,
+  )
 
   async function load(resetExpansion = false): Promise<void> {
     loading.value = true
@@ -161,6 +165,7 @@ export function useReleaseScopeTree(options: ReleaseScopeTreeOptions) {
     labels,
     expandedKeys,
     selectedKeys,
+    selectedNode,
     resolveScope,
     reload,
   }

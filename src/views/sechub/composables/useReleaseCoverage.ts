@@ -5,6 +5,7 @@
  * 范围 query 与明细筛选分开：范围变化影响汇总与项目组统计，明细筛选只影响接口列表。
  * 两者任一变化都回到第 1 页并清空勾选。
  */
+import type { ReleaseScopeSelection } from './releaseScopeRules'
 import type {
   CoverageCounts,
   CoverageGroupRow,
@@ -29,6 +30,9 @@ export interface ReleaseFilters {
   keyword: string
 }
 
+/** 未选产品领域时下发的哨兵：后端据此不过滤领域、也不回退配置默认域 */
+const ALL_PRODUCT_DOMAINS = '__all__'
+
 /** query 里的 status 只接受状态下拉里的取值 */
 function isCoverageStatusFilter(value: string): value is CoverageStatusFilter {
   return COVERAGE_STATUS_OPTIONS.some(option => option.value === value)
@@ -40,6 +44,8 @@ export function useReleaseCoverage() {
   const selection = useCoverageSelection()
   const loading = ref(false)
   const filters = reactive<ReleaseFilters>({ status: '', tag: '', keyword: '' })
+  /** 已生效的明细筛选；filters 只是草稿，点「查询」才写进来 */
+  const applied = reactive<ReleaseFilters>({ status: '', tag: '', keyword: '' })
   const pageNum = ref(1)
   const pageSize = ref(20)
   const data = ref<CoverageResponse | null>(null)
@@ -69,7 +75,6 @@ export function useReleaseCoverage() {
     toggleMine,
     applyTreeScope,
     syncEffectiveDomains,
-    selectProjectGroup,
     init: initScope,
     handleChange: handleScopeChange,
   } = scope
@@ -97,11 +102,14 @@ export function useReleaseCoverage() {
       page_num: pageNum.value,
       page_size: pageSize.value,
     }
-    if (filters.status)
-      query.status = filters.status
-    if (filters.tag)
-      query.tag = filters.tag
-    const keyword = filters.keyword.trim()
+    // 未选产品领域时显式要「全部」，否则后端会回退配置默认域（只看到那一个领域）
+    if (!query.product_domains)
+      query.product_domains = ALL_PRODUCT_DOMAINS
+    if (applied.status)
+      query.status = applied.status
+    if (applied.tag)
+      query.tag = applied.tag
+    const keyword = applied.keyword.trim()
     if (keyword)
       query.keyword = keyword
     return query
@@ -136,11 +144,15 @@ export function useReleaseCoverage() {
       filters.tag = tag
     if (typeof status === 'string' && isCoverageStatusFilter(status))
       filters.status = status
+    Object.assign(applied, filters)
   }
 
-  async function init() {
+  /**
+   * @param initial 传给范围 composable 的初始值；用于「默认展示全部」时清掉其它页面遗留的范围
+   */
+  async function init(initial?: Partial<ReleaseScopeSelection>) {
     applyRouteFilters()
-    await initScope()
+    await initScope(initial)
     await loadCoverage()
   }
 
@@ -151,8 +163,9 @@ export function useReleaseCoverage() {
     void loadCoverage()
   })
 
-  /** 明细筛选变化：回到第 1 页、清空勾选 */
+  /** 点「查询」：把草稿筛选生效，回到第 1 页、清空勾选 */
   function handleSearch() {
+    Object.assign(applied, filters)
     pageNum.value = 1
     selection.clearSelection()
     void loadCoverage()
@@ -163,10 +176,6 @@ export function useReleaseCoverage() {
     filters.tag = ''
     filters.keyword = ''
     handleSearch()
-  }
-
-  function selectGroup(code: string) {
-    selectProjectGroup(code)
   }
 
   function handlePageChange(page: number) {
@@ -227,7 +236,6 @@ export function useReleaseCoverage() {
     handleSearch,
     handleReset,
     handleScopeChange,
-    selectGroup,
     setRound,
     handlePageChange,
     handlePageSizeChange,

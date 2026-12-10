@@ -35,6 +35,7 @@ const {
   labels,
   expandedKeys,
   selectedKeys,
+  selectedNode,
   resolveScope,
   reload,
 } = useReleaseScopeTree({
@@ -68,7 +69,7 @@ function onSelect(keys: (string | number)[]) {
   emit('select', resolveScope(keys))
 }
 
-defineExpose({ reload })
+defineExpose({ reload, selectedNode })
 </script>
 
 <template>
