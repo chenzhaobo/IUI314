@@ -63,7 +63,7 @@ const emit = defineEmits<{ 'update:visible': [boolean] }>()
 const loading = ref(false)
 const error = ref('')
 const data = ref<ResultEvidence | null>(null)
-const showAll = ref(false)
+const showAll = ref(true)
 const showRaw = ref(false)
 const marking = ref('')
 
@@ -84,7 +84,12 @@ const payloadRows = computed<PayloadRow[]>(() => {
 const targetParam = computed(() => String(scriptEvidence.value?.target_param ?? ''))
 const baselineBody = computed(() => scriptEvidence.value?.baseline_body ?? null)
 const hasPayloadTable = computed(() => payloadRows.value.length > 0)
-const visibleRows = computed(() => (showAll.value ? payloadRows.value : payloadRows.value.filter(row => row.verdict !== 'PASS')))
+const visibleRows = computed(() => {
+  const rows = showAll.value ? [...payloadRows.value] : payloadRows.value.filter(row => row.verdict !== 'PASS')
+  // 需关注的排前面，人工已确认跳过的沉底；同档保持脚本原始顺序
+  const rank = (row: PayloadRow) => (row.waived ? 2 : row.verdict === 'PASS' ? 1 : 0)
+  return rows.map((row, index) => ({ row, index })).sort((a, b) => rank(a.row) - rank(b.row) || a.index - b.index).map(item => item.row)
+})
 const waivedCount = computed(() => payloadRows.value.filter(row => row.waived).length)
 const nonPassCount = computed(() => payloadRows.value.filter(row => row.verdict !== 'PASS').length)
 
@@ -132,7 +137,7 @@ async function load() {
 
 watch(() => props.visible, (v) => {
   if (v) {
-    showAll.value = false
+    showAll.value = true
     showRaw.value = false
     void load()
   }
@@ -235,7 +240,7 @@ function close() {
         <!-- 盲扫：payload 逐条观测表 -->
         <template v-if="hasPayloadTable">
           <a-divider orientation="left">
-            payload 逐条判定（{{ payloadRows.length }} 条）
+            payload 逐条判定（共 {{ payloadRows.length }} 条，需关注 {{ nonPassCount }} 条）
           </a-divider>
           <a-space class="block" wrap>
             <a-tag color="arcoblue">
@@ -259,6 +264,9 @@ function close() {
               {{ showRaw ? '收起原始 JSON' : '查看原始 JSON' }}
             </a-link>
           </a-space>
+          <a-alert v-if="!showAll" type="warning" class="block">
+            当前只显示需关注的 {{ visibleRows.length }} 条，另有 {{ payloadRows.length - visibleRows.length }} 条 PASS 已隐藏；打开右侧开关查看全部。
+          </a-alert>
           <a-alert v-if="baselineBody" type="info" class="block">
             基线请求体：<code>{{ JSON.stringify(baselineBody) }}</code>
           </a-alert>
@@ -337,7 +345,7 @@ function close() {
               </div>
             </template>
             <template #empty>
-              <a-empty :description="showAll ? '该结果无 payload 观测' : '没有需要关注的 payload（切到「全部」查看）'" />
+              <a-empty :description="showAll ? '该结果无 payload 观测' : '没有需要关注的 payload'" />
             </template>
           </a-table>
         </template>
