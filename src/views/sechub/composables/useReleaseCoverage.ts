@@ -260,7 +260,6 @@ export function useReleaseCoverage() {
     summaryText,
     filters,
     list,
-    total,
     groups,
     summary,
     iterationScope,

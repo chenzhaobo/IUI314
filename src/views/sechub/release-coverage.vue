@@ -67,7 +67,6 @@ const {
   summaryText,
   filters,
   list,
-  total,
   summary,
   iterationScope,
   removedTotal,
@@ -104,25 +103,6 @@ const updatedRange = computed<string[]>({
     filters.updatedTo = value?.[1] ?? ''
   },
 })
-
-/** 左树选中范围的可读描述；空表示未选中任何节点（列表不被左树过滤） */
-const treeScopeText = computed(() => {
-  const scope = treeScope.value
-  const labels = scope.labels ?? {}
-  const parts = [
-    scope.product_domain,
-    scope.business_area,
-    labels.project_group || scope.project_group,
-    labels.app_number || scope.app_number,
-    scope.handler,
-  ].filter((value): value is string => !!value && value.trim() !== '')
-  return parts.join(' / ')
-})
-const hasTreeScope = computed(() => treeScopeText.value !== '')
-
-function clearTreeScope() {
-  setTreeScope({})
-}
 
 const batchModal = ref<InstanceType<typeof AgentBatchRunModal>>()
 const scopeTree = ref<InstanceType<typeof ReleaseScopeTree>>()
@@ -252,12 +232,6 @@ onMounted(() => {
         <a-card :bordered="false">
           <a-tabs v-model:active-key="activeTab">
             <a-tab-pane key="detail" title="接口明细">
-              <a-alert v-if="hasTreeScope" type="warning" class="tree-scope-alert">
-                左树已选「{{ treeScopeText }}」，列表只显示该节点下的 {{ total }} 个接口。
-                <a-link @click="clearTreeScope">
-                  清除左树筛选
-                </a-link>
-              </a-alert>
               <div class="detail-toolbar">
                 <span class="selected-hint">
                   已选 {{ selectedCount }} 个接口<template v-if="selectedGroupCount">（{{ selectedGroupCount }} 个项目组）</template>
@@ -329,8 +303,5 @@ onMounted(() => {
 .selected-hint {
   color: var(--color-text-3);
   font-size: 12px;
-}
-.tree-scope-alert {
-  margin-bottom: 10px;
 }
 </style>
