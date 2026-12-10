@@ -187,7 +187,7 @@ export interface BotUserAccess {
 export interface AgentModelSyncResult {
   agent_id: string
   agent_code: string
-  cli_kind: 'qoder' | 'kiro'
+  cli_kind: 'qoder' | 'lingeebuild' | 'kiro' | 'dsh'
   models: string[]
   model_count: number
   default_model: string
@@ -197,11 +197,13 @@ export interface AgentModelSyncResult {
 }
 
 /** `/ai/agent/options` 的返回项：只含选择 Agent 与模型所需字段 */
-export type AiAgentOption = Pick<AiAgent, 'agent_code' | 'agent_name' | 'supported_models_json' | 'default_model'>
+export type AiAgentOption = Pick<AiAgent, 'agent_code' | 'agent_name' | 'agent_type' | 'supported_models_json' | 'default_model' | 'default_account_code'>
 
 export interface AiAgent {
   id: string
   agent_code: string
+  /** CLI 类型：qoder / lingeebuild / kiro / dsh */
+  agent_type: string
   agent_name: string
   executable_path: string
   invoke_template: string

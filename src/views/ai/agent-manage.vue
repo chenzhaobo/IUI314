@@ -30,8 +30,11 @@ const submitting = ref(false)
 const { data: accountOptionData } = useGet<AiCliAccountOption[]>(ApiAiAccount.options, undefined, { immediate: true })
 const accountOptions = computed<AiCliAccountOption[]>(() => (Array.isArray(accountOptionData.value) ? accountOptionData.value : []))
 
-/** 账号绑定资格与后端 ensure_supported 一致：按 agent_code 前缀判断 CLI 系。 */
-function agentCliKind(agentCode?: string): 'qoder' | 'lingeebuild' | 'other' {
+/** 账号绑定资格与后端 ensure_supported 一致：优先 agent_type，旧数据回退到编码前缀。 */
+function agentCliKind(agentCode?: string, agentType?: string): 'qoder' | 'lingeebuild' | 'kiro' | 'dsh' | 'other' {
+  const type = (agentType || '').trim().toLowerCase()
+  if (type === 'qoder' || type === 'lingeebuild' || type === 'kiro' || type === 'dsh')
+    return type
   const code = (agentCode || '').trim().toLowerCase()
   if (code.startsWith('qoder-cli'))
     return 'qoder'
@@ -40,7 +43,7 @@ function agentCliKind(agentCode?: string): 'qoder' | 'lingeebuild' | 'other' {
   return 'other'
 }
 
-const currentAgentCliKind = computed(() => agentCliKind(form.value.agent_code))
+const currentAgentCliKind = computed(() => agentCliKind(form.value.agent_code, form.value.agent_type))
 const filteredAccountOptions = computed(() => {
   const kind = currentAgentCliKind.value
   if (kind === 'other')
@@ -71,7 +74,7 @@ function onDefaultAccountChange(value: unknown) {
 function handleAdd() {
   isEdit.value = false
   form.value = {
-    agent_code: '', agent_name: '', executable_path: '', invoke_template: '["chat", "{prompt}", "--no-interactive", "--trust-all-tools", "-f", "json", "--model", "{model}"]',
+    agent_code: '', agent_type: 'qoder', agent_name: '', executable_path: '', invoke_template: '["chat", "{prompt}", "--no-interactive", "--trust-all-tools", "-f", "json", "--model", "{model}"]',
     supported_models_json: '[]', default_model: 'auto', default_account_code: '', max_timeout_secs: 300, max_concurrent: 2, health_check_cmd: '--help', skill_mount_path: '.qoder/skills/{skill_code}', mcp_mode: 'none', status: 'active', remark: '',
   }
   modalVisible.value = true
@@ -321,6 +324,7 @@ onUnmounted(() => {
 // ── 表格列 ──────────────────────────────────
 const columns = withTableDefaults([
   { title: 'Agent Code', dataIndex: 'agent_code', width: 120 },
+  { title: '类型', dataIndex: 'agent_type', width: 100 },
   { title: '名称', dataIndex: 'agent_name', width: 120 },
   { title: '可执行路径', dataIndex: 'executable_path', width: 260 },
   { title: '默认模型', dataIndex: 'default_model', width: 100 },
@@ -484,6 +488,15 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
             <a-form-item label="显示名称" required><a-input v-model="form.agent_name" placeholder="如：Kiro CLI" /></a-form-item>
           </a-col>
         </a-row>
+        <a-form-item label="Agent 类型" required>
+          <a-select v-model="form.agent_type" placeholder="选择 CLI 类型">
+            <a-option value="qoder">qoder</a-option>
+            <a-option value="lingeebuild">lingeebuild</a-option>
+            <a-option value="kiro">kiro</a-option>
+            <a-option value="dsh">dsh</a-option>
+          </a-select>
+          <template #extra>账号绑定和认证方式按此类型过滤；kiro/dsh 不使用 CLI 账号。</template>
+        </a-form-item>
         <a-form-item label="可执行文件路径" required><a-input v-model="form.executable_path" placeholder="如：/home/user/.local/bin/kiro-cli" /></a-form-item>
         <a-form-item label="命令模板 (JSON 数组)">
           <a-textarea v-model="form.invoke_template" :auto-size="{ minRows: 2, maxRows: 5 }" placeholder='["chat", "{prompt}", "--no-interactive", "-f", "json", "--model", "{model}"]' />

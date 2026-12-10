@@ -98,7 +98,19 @@ defineExpose({ reload, selectedNode })
         <template #title="node">
           <div class="scope-node">
             <span class="scope-name" :title="node.title">{{ node.title }}</span>
-            <a-tooltip position="right" mini :content="countsText(node.counts, labels)">
+            <!-- 接口覆盖页：总数 / 已覆盖 / 新增；其余页面沿用「重点数」单值 -->
+            <span v-if="node.coverage" class="scope-counts">
+              <a-tooltip position="right" mini :content="`接口总数 ${node.coverage.total}`">
+                <span class="scope-count">{{ node.coverage.total }}</span>
+              </a-tooltip>
+              <a-tooltip position="right" mini :content="`已覆盖 ${node.coverage.covered}`">
+                <span class="scope-count scope-count-ok">{{ node.coverage.covered }}</span>
+              </a-tooltip>
+              <a-tooltip position="right" mini :content="`本迭代新增 ${node.coverage.new_total}`">
+                <span class="scope-count scope-count-new">{{ node.coverage.new_total }}</span>
+              </a-tooltip>
+            </span>
+            <a-tooltip v-else position="right" mini :content="countsText(node.counts, labels)">
               <span
                 class="scope-count"
                 :class="{ 'scope-count-danger': (node.counts?.focus ?? 0) > 0 }"
@@ -139,5 +151,18 @@ defineExpose({ reload, selectedNode })
 .scope-count-danger {
   color: var(--color-danger-6);
   background: var(--color-danger-light-1);
+}
+.scope-counts {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 3px;
+}
+.scope-count-ok {
+  color: var(--color-success-6);
+  background: var(--color-success-light-1);
+}
+.scope-count-new {
+  color: var(--color-link-6);
+  background: var(--color-link-light-1);
 }
 </style>
