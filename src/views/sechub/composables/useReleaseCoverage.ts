@@ -15,6 +15,7 @@ import type {
   CoverageTagFilter,
   ReleaseApi,
   ReleaseIterationScope,
+  ReleaseTreeScope,
 } from '@/types/sechub-release'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -49,6 +50,11 @@ export function useReleaseCoverage() {
   const pageNum = ref(1)
   const pageSize = ref(20)
   const data = ref<CoverageResponse | null>(null)
+  /**
+   * 左树选中范围：只过滤右栏，不写回顶部范围下拉、也不写 URL。
+   * 写回共享范围会触发 router.replace 改 query，页面看起来像整页重载。
+   */
+  const treeScope = ref<ReleaseTreeScope>({})
 
   const {
     loading: scopeLoading,
@@ -69,11 +75,9 @@ export function useReleaseCoverage() {
     appNumber,
     handler,
     mine,
-    structuralScope,
     projectGroupLabel,
     appLabel,
     toggleMine,
-    applyTreeScope,
     syncEffectiveDomains,
     init: initScope,
     handleChange: handleScopeChange,
@@ -105,6 +109,18 @@ export function useReleaseCoverage() {
     // 未选产品领域时显式要「全部」，否则后端会回退配置默认域（只看到那一个领域）
     if (!query.product_domains)
       query.product_domains = ALL_PRODUCT_DOMAINS
+    // 左树范围与顶部范围是两组独立条件，叠加生效
+    const tree = treeScope.value
+    if (tree.product_domain)
+      query.product_domains = tree.product_domain
+    if (tree.business_area)
+      query.business_area = tree.business_area
+    if (tree.project_group)
+      query.project_group = tree.project_group
+    if (tree.app_number)
+      query.app_number = tree.app_number
+    if (tree.handler)
+      query.handler = tree.handler
     if (applied.status)
       query.status = applied.status
     if (applied.tag)
@@ -178,6 +194,14 @@ export function useReleaseCoverage() {
     handleSearch()
   }
 
+  /** 左树点选：只改本地 treeScope，不动顶部范围与 URL */
+  function setTreeScope(next: ReleaseTreeScope) {
+    treeScope.value = next
+    pageNum.value = 1
+    selection.clearSelection()
+    void loadCoverage()
+  }
+
   function handlePageChange(page: number) {
     pageNum.value = page
     void loadCoverage()
@@ -211,11 +235,11 @@ export function useReleaseCoverage() {
     appNumber,
     handler,
     mine,
-    structuralScope,
+    treeScope,
+    setTreeScope,
     projectGroupLabel,
     appLabel,
     toggleMine,
-    applyTreeScope,
     listQuery,
     summaryText,
     filters,

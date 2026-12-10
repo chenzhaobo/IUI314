@@ -58,11 +58,11 @@ const {
   appNumber,
   handler,
   mine,
-  structuralScope,
+  treeScope,
+  setTreeScope,
   projectGroupLabel,
   appLabel,
   toggleMine,
-  applyTreeScope,
   listQuery,
   summaryText,
   filters,
@@ -93,9 +93,12 @@ const scopeTree = ref<InstanceType<typeof ReleaseScopeTree>>()
 const activeTab = ref<'detail' | 'coverage'>('detail')
 const emptyText = '该产品线暂无测试环境，暂无发版数据'
 
-/** 点树写回范围；scopeVersion 自增后由 composable 重载列表 */
+/**
+ * 点树只过滤右栏：不写回顶部范围下拉、不改 URL，
+ * 避免 router.replace 让页面看起来像整页重载。
+ */
 function onTreeSelect(scope: ReleaseTreeScope) {
-  applyTreeScope(scope)
+  setTreeScope(scope)
 }
 
 function openBatchRun() {
@@ -184,7 +187,7 @@ onMounted(() => {
         :fetcher="fetchCoverageScopeTree"
         :modes="TREE_MODES"
         :query="listQuery"
-        :selected-scope="structuralScope"
+        :selected-scope="treeScope"
         persist-key="release-coverage-tree"
         @select="onTreeSelect"
       />
