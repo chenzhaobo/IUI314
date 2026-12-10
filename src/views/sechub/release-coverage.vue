@@ -276,22 +276,34 @@ onMounted(() => {
   flex-direction: column;
   gap: 12px;
 }
-/* 左树定宽，右栏占满剩余空间；两栏等高，树内部自行滚动 */
+/* 左树定宽，右栏占满剩余空间 */
 .release-layout {
   display: flex;
-  align-items: stretch;
+  align-items: flex-start;
   gap: 12px;
 }
 .release-scope-tree {
   flex: 0 0 300px;
   width: 300px;
+  /* 左树定高 + 卡片内部滚动：展开全部节点不再把整页顶出滚动条。
+     偏移量 = 应用头部 + 范围筛选条 + 汇总条 + 间距。 */
+  height: calc(100vh - 320px);
+  min-height: 400px;
 }
 .release-main {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
+  min-height: 0;
+}
+/* 右侧卡片收紧：内容区内边距与页签下边距都调小 */
+.release-main :deep(.arco-card-body) {
+  padding: 8px 12px;
+}
+.release-main :deep(.arco-tabs-content) {
+  padding-top: 4px;
 }
 .detail-toolbar {
   display: flex;
