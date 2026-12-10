@@ -31,6 +31,37 @@ export enum ApiAiAccount {
   healthCheck = '/ai/account/health_check',
   uploadLoginState = '/ai/account/upload_login_state',
   clearLoginState = '/ai/account/clear_login_state',
+  resolve = '/ai/account/resolve',
+  ruleList = '/ai/account/rule/list',
+  ruleAdd = '/ai/account/rule/add',
+  ruleEdit = '/ai/account/rule/edit',
+  ruleDelete = '/ai/account/rule/delete',
+}
+
+export interface AiAccountMatchRule {
+  id: string
+  name: string
+  priority: number
+  enabled: string
+  agent_type: string | null
+  product_line: string | null
+  product_domains: string[]
+  business_areas: string[]
+  project_groups: string[]
+  apps: string[]
+  account_code: string
+  model: string | null
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface AiAccountResolution {
+  account_code: string | null
+  source: 'rule' | 'agent_default' | 'global_default' | 'none' | string
+  rule_id: string | null
+  rule_name: string | null
+  model: string | null
+  resolution_note: string | null
 }
 
 export interface AiCliAccount {
