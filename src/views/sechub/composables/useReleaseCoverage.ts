@@ -282,7 +282,6 @@ export function useReleaseCoverage() {
     selectedKeys: selection.selectedKeys,
     selectedByGroup: selection.selectedByGroup,
     selectedGroupCount: selection.selectedGroupCount,
-    selectedGroupNames: selection.selectedGroupNames,
     init,
     handleSearch,
     handleReset,

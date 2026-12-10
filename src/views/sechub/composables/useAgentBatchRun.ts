@@ -1,29 +1,58 @@
 /**
- * 「一键测试」批量派发：选安全测试环境，按项目组逐个调用
- * `POST /sechub/scan/api-agent/run`（后端一次只接受一个项目组）。
+ * 「一键测试」派发：选安全测试环境 / Agent / 模型 / 账号，整批选中接口**一次**调用
+ * `POST /sechub/scan/api-agent/run`（不再按项目组拆成多次）。
  *
- * 逐组串行，便于把每组结果（run_id / message）原样汇总给弹窗展示。
+ * 候选 >1 时后端会拆成单 API 任务入队，返回 batch_id + run_ids。
  */
+import type { AiAgentOption, AiCliAccountOption } from '@/api/aiApis'
 import type { ReleaseSecEnv } from '@/types/sechub-release'
 import { Message } from '@arco-design/web-vue'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { ApiAiAccount, ApiAiAgent } from '@/api/aiApis'
+import { getAction } from '@/hooks/util/useRequest'
 
 import { fetchSecEnvs, startAgentRun } from '../services/releaseService'
 
-/** 单个项目组的派发结果 */
-export interface BatchGroupResult {
-  projectGroupCode: string
-  projectGroupName: string
-  apiCount: number
-  /** 派发成功时的 run_id */
-  runId: string | null
+/** 本次派发的结果（整批一条） */
+export interface BatchDispatchResult {
   ok: boolean
   message: string
+  apiCount: number
+  /** 单候选直接派发 */
+  runId: string | null
+  /** 多候选拆批 */
+  batchId: string | null
+  runIds: string[]
 }
 
 interface EnvOption {
   value: string
   label: string
+}
+
+/** Agent 的 CLI 类型：账号绑定资格按它过滤（与后端 ensure_supported 一致） */
+function agentCliKind(agentCode?: string, agentType?: string): 'qoder' | 'lingeebuild' | 'kiro' | 'dsh' | 'other' {
+  const type = (agentType || '').trim().toLowerCase()
+  if (type === 'qoder' || type === 'lingeebuild' || type === 'kiro' || type === 'dsh')
+    return type
+  const code = (agentCode || '').trim().toLowerCase()
+  if (code.startsWith('qoder-cli'))
+    return 'qoder'
+  if (code.startsWith('lingeebuild') || code.startsWith('lingee-build'))
+    return 'lingeebuild'
+  return 'other'
+}
+
+function parseModels(raw: string | null | undefined): string[] {
+  if (!raw)
+    return []
+  try {
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : []
+  }
+  catch {
+    return []
+  }
 }
 
 export function useAgentBatchRun() {
@@ -32,80 +61,117 @@ export function useAgentBatchRun() {
   const envLoading = ref(false)
   const running = ref(false)
   const envs = ref<ReleaseSecEnv[]>([])
-  const groups = ref<Record<string, string[]>>({})
-  const groupNames = ref<Record<string, string>>({})
-  const results = ref<BatchGroupResult[]>([])
+  const apiPaths = ref<string[]>([])
+  const results = ref<BatchDispatchResult[]>([])
+
+  const agents = ref<AiAgentOption[]>([])
+  const accounts = ref<AiCliAccountOption[]>([])
+  const agentCode = ref('')
+  const model = ref('')
+  const accountCode = ref('')
 
   const envOptions = computed<EnvOption[]>(() => envs.value.map(env => ({
     value: env.id,
     label: env.env_name ? `${env.env_name}（${env.env_type || env.id}）` : env.id,
   })))
 
-  const groupCount = computed(() => Object.keys(groups.value).length)
-  const totalApis = computed(() => Object.values(groups.value).reduce((sum, paths) => sum + paths.length, 0))
+  const agentOptions = computed(() => agents.value.map(agent => ({
+    value: agent.agent_code,
+    label: agent.agent_name || agent.agent_code,
+  })))
+
+  const currentAgent = computed(() => agents.value.find(agent => agent.agent_code === agentCode.value) ?? null)
+
+  const modelOptions = computed(() => parseModels(currentAgent.value?.supported_models_json).map(value => ({ value, label: value })))
+
+  /** 账号只列与当前 Agent 同 CLI 系的，避免选一个必然失败的绑定 */
+  const accountOptions = computed(() => {
+    const kind = agentCliKind(currentAgent.value?.agent_code, currentAgent.value?.agent_type)
+    if (kind === 'other')
+      return []
+    return accounts.value.filter(account => account.cli_kind === kind).map(account => ({
+      value: account.account_code,
+      label: account.account_name || account.account_code,
+    }))
+  })
+
+  const totalApis = computed(() => apiPaths.value.length)
+
+  /** 换 Agent 后模型/账号可能不再适用，清掉避免把上一个 Agent 的选择带过去 */
+  watch(agentCode, () => {
+    if (model.value && !modelOptions.value.some(option => option.value === model.value))
+      model.value = ''
+    if (accountCode.value && !accountOptions.value.some(option => option.value === accountCode.value))
+      accountCode.value = ''
+  })
 
   const successCount = computed(() => results.value.filter(item => item.ok).length)
   const failedCount = computed(() => results.value.filter(item => !item.ok).length)
-  const hasSuccess = computed(() => results.value.some(item => item.ok && item.runId))
+  const hasSuccess = computed(() => results.value.some(item => item.ok))
 
-  async function loadEnvs() {
+  async function loadOptions() {
     envLoading.value = true
     try {
-      envs.value = await fetchSecEnvs()
+      const [envList, agentList, accountList] = await Promise.all([
+        fetchSecEnvs(),
+        getAction<AiAgentOption[]>(ApiAiAgent.options),
+        getAction<AiCliAccountOption[]>(ApiAiAccount.options),
+      ])
+      envs.value = envList
+      agents.value = Array.isArray(agentList) ? agentList : []
+      accounts.value = Array.isArray(accountList) ? accountList : []
     }
     finally {
       envLoading.value = false
     }
   }
 
-  /** 打开弹窗：记录本次要派发的分组（按值快照，避免页面后续勾选变化影响结果文案） */
-  function open(nextGroups: Record<string, string[]>, nextNames: Record<string, string>) {
-    groups.value = Object.fromEntries(Object.entries(nextGroups).map(([code, paths]) => [code, [...paths]]))
-    groupNames.value = { ...nextNames }
+  /** 打开弹窗：按值快照本次要派发的接口，避免页面后续勾选变化影响文案 */
+  function open(nextPaths: string[]) {
+    apiPaths.value = [...nextPaths]
     envId.value = ''
+    agentCode.value = ''
+    model.value = ''
+    accountCode.value = ''
     results.value = []
     visible.value = true
-    void loadEnvs()
+    void loadOptions()
   }
 
   function close() {
     visible.value = false
   }
 
-  async function dispatch(): Promise<BatchGroupResult[] | null> {
+  async function dispatch(): Promise<BatchDispatchResult[] | null> {
     if (!envId.value) {
       Message.warning('请选择安全测试环境')
       return null
     }
+    if (!apiPaths.value.length) {
+      Message.warning('没有选中任何接口')
+      return null
+    }
     running.value = true
-    const collected: BatchGroupResult[] = []
     try {
-      for (const [code, paths] of Object.entries(groups.value)) {
-        const name = groupNames.value[code] || code
-        const res = await startAgentRun(envId.value, code, paths)
-        if (!res) {
-          collected.push({
-            projectGroupCode: code,
-            projectGroupName: name,
-            apiCount: paths.length,
-            runId: null,
-            ok: false,
-            message: '派发请求失败',
-          })
-          continue
-        }
-        collected.push({
-          projectGroupCode: code,
-          projectGroupName: name,
-          apiCount: paths.length,
-          runId: res.run_id,
-          ok: Boolean(res.run_id),
-          message: res.message,
-        })
-        results.value = [...collected]
+      const res = await startAgentRun({
+        secEnvId: envId.value,
+        apiPaths: apiPaths.value,
+        agentCode: agentCode.value || undefined,
+        model: model.value || undefined,
+        accountCode: accountCode.value || undefined,
+      })
+      const runIds = res?.run_ids ?? []
+      const runId = res?.run_id ?? null
+      const result: BatchDispatchResult = {
+        ok: Boolean(runId || runIds.length),
+        message: res?.message ?? '派发请求失败',
+        apiCount: apiPaths.value.length,
+        runId,
+        batchId: res?.batch_id ?? null,
+        runIds,
       }
-      results.value = collected
-      return collected
+      results.value = [result]
+      return results.value
     }
     finally {
       running.value = false
@@ -118,14 +184,18 @@ export function useAgentBatchRun() {
     envLoading,
     running,
     envOptions,
-    groups,
-    groupNames,
-    groupCount,
+    apiPaths,
     totalApis,
     results,
     successCount,
     failedCount,
     hasSuccess,
+    agentCode,
+    agentOptions,
+    model,
+    modelOptions,
+    accountCode,
+    accountOptions,
     open,
     close,
     dispatch,

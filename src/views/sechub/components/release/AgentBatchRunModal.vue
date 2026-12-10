@@ -1,11 +1,10 @@
 <script setup lang="ts">
 /**
- * 「一键测试」派发弹窗：选安全测试环境 → 逐项目组调用 Agent → 展示每组结果。
+ * 「一键测试」派发弹窗：选安全测试环境 / Agent / 模型 / 账号 → 整批接口一次派发。
  *
- * 打开方式：页面通过 ref 调 `open(groups, groupNames)`，分组按值快照后展示。
+ * 打开方式：页面通过 ref 调 `open(paths)`，接口列表按值快照后展示。
  */
 import { Message } from '@arco-design/web-vue'
-import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { useAgentBatchRun } from '../../composables/useAgentBatchRun'
@@ -19,36 +18,35 @@ const {
   envLoading,
   running,
   envOptions,
-  groups,
-  groupNames,
-  groupCount,
   totalApis,
   results,
   successCount,
   failedCount,
   hasSuccess,
+  agentCode,
+  agentOptions,
+  model,
+  modelOptions,
+  accountCode,
+  accountOptions,
   open,
   close,
   dispatch,
 } = useAgentBatchRun()
 
-const groupEntries = computed(() => Object.entries(groups.value).map(([code, paths]) => ({
-  code,
-  name: groupNames.value[code] || code,
-  count: paths.length,
-})))
-
 async function handleDispatch() {
   const collected = await dispatch()
   if (!collected)
     return
-  const failed = collected.length - successCount.value
-  if (failed === 0)
-    Message.success(`已派发 ${successCount.value} 个项目组`)
-  else if (successCount.value === 0)
-    Message.error(`派发失败：${failed} 个项目组`)
+  const item = collected[0]
+  if (!item)
+    return
+  if (!item.ok)
+    Message.error(`派发失败：${item.message}`)
+  else if (item.runIds.length)
+    Message.success(`已拆成 ${item.runIds.length} 个单 API 任务入队`)
   else
-    Message.warning(`成功 ${successCount.value} 组，失败 ${failed} 组`)
+    Message.success('已派发')
 }
 
 function handleCancel() {
@@ -74,45 +72,60 @@ defineExpose({ open })
     @cancel="handleCancel"
   >
     <div v-if="!results.length" class="batch-body">
-      <a-alert type="info">
-        一次调用只能派发同一个项目组，确认后将按项目组逐次调用。
-      </a-alert>
       <div class="batch-line">
-        将按 <b>{{ groupCount }}</b> 个项目组派发 <b>{{ totalApis }}</b> 个接口
+        将派发 <b>{{ totalApis }}</b> 个接口给 Agent
       </div>
-      <a-select
-        v-model="envId"
-        :loading="envLoading"
-        :options="envOptions"
-        allow-search
-        placeholder="请选择安全测试环境"
-        style="width: 100%"
-      />
-      <a-table :data="groupEntries" :pagination="false" row-key="code" size="small">
-        <template #columns>
-          <a-table-column title="项目组" :width="280" ellipsis tooltip>
-            <template #cell="{ record }">
-              <div>{{ record.name }}</div>
-              <div class="sub-text">
-                {{ record.code }}
-              </div>
-            </template>
-          </a-table-column>
-          <a-table-column title="接口数" data-index="count" :width="100" />
-        </template>
-      </a-table>
+      <a-form :model="{}" layout="vertical">
+        <a-form-item label="安全测试环境">
+          <a-select
+            v-model="envId"
+            :loading="envLoading"
+            :options="envOptions"
+            allow-search
+            placeholder="请选择安全测试环境"
+          />
+        </a-form-item>
+        <a-form-item label="Agent">
+          <a-select
+            v-model="agentCode"
+            :options="agentOptions"
+            allow-clear
+            placeholder="留空取平台配置的默认 Agent"
+          />
+        </a-form-item>
+        <a-form-item label="模型">
+          <a-select
+            v-model="model"
+            :options="modelOptions"
+            allow-clear
+            allow-search
+            placeholder="留空取 Agent 默认模型"
+          />
+        </a-form-item>
+        <a-form-item label="账号">
+          <a-select
+            v-model="accountCode"
+            :options="accountOptions"
+            allow-clear
+            placeholder="留空由任务绑定 / 全局默认解析"
+          />
+        </a-form-item>
+      </a-form>
     </div>
 
     <div v-else class="batch-body">
-      <a-alert :type="failedCount ? 'warning' : 'success'">
-        已派发成功 {{ successCount }} 组，失败 {{ failedCount }} 组
+      <a-alert :type="failedCount ? 'error' : 'success'">
+        {{ failedCount ? `派发失败（${totalApis} 个接口）` : `已派发 ${totalApis} 个接口` }}
       </a-alert>
-      <div v-for="item in results" :key="item.projectGroupCode" class="result-row">
+      <div v-for="(item, index) in results" :key="index" class="result-row">
         <a-tag :color="item.ok ? 'green' : 'red'" size="small">
           {{ item.ok ? '已派发' : '失败' }}
         </a-tag>
-        <span class="result-name">{{ item.projectGroupName }}（{{ item.apiCount }} 个接口）</span>
         <span class="result-msg">{{ item.message }}</span>
+      </div>
+      <div v-if="successCount" class="result-meta">
+        <span v-if="results[0].batchId">批次 {{ results[0].batchId }} · {{ results[0].runIds.length }} 个单 API 任务</span>
+        <span v-else-if="results[0].runId">run_id {{ results[0].runId }}</span>
       </div>
     </div>
 
@@ -148,10 +161,6 @@ defineExpose({ open })
   color: var(--color-text-1);
   font-size: 14px;
 }
-.sub-text {
-  color: var(--color-text-3);
-  font-size: 12px;
-}
 .result-row {
   display: flex;
   align-items: flex-start;
@@ -159,14 +168,14 @@ defineExpose({ open })
   padding: 8px 0;
   border-bottom: 1px dashed var(--color-border-2);
 }
-.result-name {
-  flex: none;
-  font-weight: 500;
-}
 .result-msg {
   flex: 1;
-  color: var(--color-text-3);
+  color: var(--color-text-2);
   font-size: 12px;
   word-break: break-all;
+}
+.result-meta {
+  color: var(--color-text-3);
+  font-size: 12px;
 }
 </style>

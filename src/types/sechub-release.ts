@@ -349,10 +349,14 @@ export interface ReleaseSecEnv {
   env_type: string | null
 }
 
-/** `POST /sechub/scan/api-agent/run` 的派发结果（只取页面需要的两个字段） */
+/** `POST /sechub/scan/api-agent/run` 的派发结果 */
 export interface AgentRunResult {
-  /** 没有可派发接口时为 null，原因见 message */
+  /** 单候选直接派发时的 run_id；没有可派发接口时为 null，原因见 message */
   run_id: string | null
+  /** 多候选拆批时的批次号与各单 API run_id */
+  batch_id?: string | null
+  run_ids?: string[]
+  candidate_total?: number
   message: string
 }
 

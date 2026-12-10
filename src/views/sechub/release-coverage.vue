@@ -71,7 +71,6 @@ const {
   selectedKeys,
   selectedByGroup,
   selectedGroupCount,
-  selectedGroupNames,
   init,
   handleSearch,
   handleReset,
@@ -114,7 +113,8 @@ function onTreeSelect(scope: ReleaseTreeScope) {
 function openBatchRun() {
   if (!selectedCount.value)
     return
-  batchModal.value?.open(selectedByGroup.value, selectedGroupNames.value)
+  // 整批一次派发，不再按项目组拆成多次调用
+  batchModal.value?.open(Object.values(selectedByGroup.value).flat())
 }
 
 onMounted(() => {
