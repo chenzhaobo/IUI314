@@ -12,7 +12,6 @@ import type { ReleaseScopeSelection } from './composables/releaseScopeRules'
 import type { TreeModeOption } from './composables/useReleaseScopeTree'
 import type { ReleaseTreeScope } from '@/types/sechub-release'
 import { computed, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
 
 import AgentBatchRunModal from './components/release/AgentBatchRunModal.vue'
 import CoverageApiTable from './components/release/CoverageApiTable.vue'
@@ -34,11 +33,6 @@ const TREE_MODES: TreeModeOption[] = [
   { value: 'product_domain', label: '产品领域' },
   { value: 'handler', label: '处理人' },
 ]
-
-/** 范围字段在路由 query 里的键；都没有才认为「直接打开页面」，需要清掉其它页面遗留的范围 */
-const SCOPE_QUERY_KEYS = ['product_domains', 'product_domain', 'business_area', 'project_group', 'app_number', 'handler', 'mine']
-
-const route = useRoute()
 
 const {
   loading,
@@ -64,6 +58,7 @@ const {
   appLabel,
   toggleMine,
   listQuery,
+  treeBaseQuery,
   summaryText,
   filters,
   list,
@@ -124,13 +119,17 @@ function openBatchRun() {
 }
 
 onMounted(() => {
-  // 直接打开页面（URL 没带范围）时清掉其它发版页遗留的范围，默认展示全部数据；
-  // 带参数的深链（如质量看板跳转）保持原样。
-  const query = route.query as Record<string, unknown>
-  const hasScope = SCOPE_QUERY_KEYS.some(key => typeof query[key] === 'string' && (query[key] as string).trim() !== '')
-  const initial: Partial<ReleaseScopeSelection> | undefined = hasScope
-    ? undefined
-    : { productDomain: '', businessArea: '', projectGroup: '', appNumber: '', handler: '', mine: false }
+  // 结构范围一律由左树表达：加载时清掉 URL / 其它发版页带来的产品领域、业务领域、
+  // 项目组、应用、处理人，否则会和左树选中叠加（点「全部」也只剩某个应用的 36 条）。
+  // 明细筛选（tag / status）仍按路由预填，产品线 / 迭代 / 轮次保持不变。
+  const initial: Partial<ReleaseScopeSelection> = {
+    productDomain: '',
+    businessArea: '',
+    projectGroup: '',
+    appNumber: '',
+    handler: '',
+    mine: false,
+  }
   void init(initial)
 })
 </script>
@@ -217,6 +216,7 @@ onMounted(() => {
         :fetcher="fetchCoverageScopeTree"
         :modes="TREE_MODES"
         :query="listQuery"
+        :base-query="treeBaseQuery"
         :selected-scope="treeScope"
         persist-key="release-coverage-tree"
         @select="onTreeSelect"

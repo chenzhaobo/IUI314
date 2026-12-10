@@ -35,6 +35,11 @@ export interface ReleaseScopeTreeOptions {
   modes: Ref<TreeModeOption[]>
   /** useFilterPersistence 的存储键（记住 mode） */
   persistKey: string
+  /**
+   * 基础范围口径（如产品领域是否「全部」）。结构维度键会被 treeQueryOf 剔除以免点节点重拉树，
+   * 但域口径必须传给树，否则树会回退后端默认域、与列表对不上。
+   */
+  baseQuery?: Ref<Record<string, string | number | boolean>>
 }
 
 const RELOAD_DEBOUNCE_MS = 300
@@ -95,7 +100,7 @@ export function useReleaseScopeTree(options: ReleaseScopeTreeOptions) {
   async function load(resetExpansion = false): Promise<void> {
     loading.value = true
     try {
-      const data = await options.fetcher(treeQueryOf(options.query.value, mode.value))
+      const data = await options.fetcher({ ...treeQueryOf(options.query.value, mode.value), ...(options.baseQuery?.value ?? {}) })
       const nextRoot = data?.root ?? null
       root.value = nextRoot
       if (data?.labels)
@@ -118,7 +123,7 @@ export function useReleaseScopeTree(options: ReleaseScopeTreeOptions) {
 
   /** 树请求签名：剔除结构键与分页键，点节点不会触发重拉 */
   const querySignature = computed(() => {
-    const query = treeQueryOf(options.query.value ?? {}, mode.value)
+    const query = { ...treeQueryOf(options.query.value ?? {}, mode.value), ...(options.baseQuery?.value ?? {}) }
     delete query.mode
     return JSON.stringify(query)
   })

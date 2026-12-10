@@ -152,6 +152,16 @@ export function useReleaseCoverage() {
   /** 当前列表 query：左树剔除结构键与分页键后即树请求参数 */
   const listQuery = computed<CoverageQuery>(buildQuery)
 
+  /**
+   * 树请求的基础域口径：结构键会被 treeQueryOf 剔除（避免点节点重拉树），
+   * 但产品领域必须传给树，否则树回退后端默认域、与列表口径对不上。
+   * 只带域口径，不带左树节点选中。
+   */
+  const treeBaseQuery = computed<Record<string, string>>(() => {
+    const domain = scope.toQuery().product_domains
+    return { product_domains: domain || ALL_PRODUCT_DOMAINS }
+  })
+
   async function loadCoverage() {
     if (envError.value) {
       data.value = null
@@ -257,6 +267,7 @@ export function useReleaseCoverage() {
     appLabel,
     toggleMine,
     listQuery,
+    treeBaseQuery,
     summaryText,
     filters,
     list,

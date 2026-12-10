@@ -21,6 +21,8 @@ const props = defineProps<{
   modes: TreeModeOption[]
   /** 记住 mode 的存储键 */
   persistKey: string
+  /** 基础范围口径（产品领域是否「全部」等），不受结构键剔除影响 */
+  baseQuery?: Record<string, string | number | boolean>
 }>()
 
 const emit = defineEmits<{
@@ -44,6 +46,7 @@ const {
   selectedScope: toRef(props, 'selectedScope'),
   modes: toRef(props, 'modes'),
   persistKey: props.persistKey,
+  baseQuery: toRef(props, 'baseQuery') as any,
 })
 
 function pruneEmpty(node: ReleaseScopeTreeNode): ReleaseScopeTreeNode | null {
