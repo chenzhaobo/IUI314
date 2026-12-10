@@ -109,6 +109,8 @@ export interface ReleaseApi {
   thirdapp_auth: string
   /** RFC3339 */
   source_created_at: string | null
+  /** RFC3339；源库 fmodifytime，is_changed 的判据 */
+  source_updated_at: string | null
   /** RFC3339 */
   first_seen_at: string | null
   tags: ReleaseApiTags
@@ -189,6 +191,14 @@ export interface CoverageQuery {
   status?: CoverageStatusFilter
   tag?: CoverageTagFilter
   keyword?: string
+  /** 源库创建时间下界（YYYY-MM-DD，含当天） */
+  created_from?: string
+  /** 源库创建时间上界（YYYY-MM-DD，含当天） */
+  created_to?: string
+  /** 源库修改时间下界（YYYY-MM-DD，含当天） */
+  updated_from?: string
+  /** 源库修改时间上界（YYYY-MM-DD，含当天） */
+  updated_to?: string
   page_num?: number
   page_size?: number
 }

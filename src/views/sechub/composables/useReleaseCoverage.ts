@@ -29,6 +29,16 @@ export interface ReleaseFilters {
   status: '' | CoverageStatusFilter
   tag: '' | CoverageTagFilter
   keyword: string
+  /** 源库创建时间区间（YYYY-MM-DD），用于核对「新增」判定 */
+  createdFrom: string
+  createdTo: string
+  /** 源库修改时间区间（YYYY-MM-DD），用于核对「变更」判定 */
+  updatedFrom: string
+  updatedTo: string
+}
+
+function emptyFilters(): ReleaseFilters {
+  return { status: '', tag: '', keyword: '', createdFrom: '', createdTo: '', updatedFrom: '', updatedTo: '' }
 }
 
 /** 未选产品领域时下发的哨兵：后端据此不过滤领域、也不回退配置默认域 */
@@ -44,9 +54,9 @@ export function useReleaseCoverage() {
   const scope = useReleaseScope()
   const selection = useCoverageSelection()
   const loading = ref(false)
-  const filters = reactive<ReleaseFilters>({ status: '', tag: '', keyword: '' })
+  const filters = reactive<ReleaseFilters>(emptyFilters())
   /** 已生效的明细筛选；filters 只是草稿，点「查询」才写进来 */
-  const applied = reactive<ReleaseFilters>({ status: '', tag: '', keyword: '' })
+  const applied = reactive<ReleaseFilters>(emptyFilters())
   const pageNum = ref(1)
   const pageSize = ref(20)
   const data = ref<CoverageResponse | null>(null)
@@ -128,6 +138,14 @@ export function useReleaseCoverage() {
     const keyword = applied.keyword.trim()
     if (keyword)
       query.keyword = keyword
+    if (applied.createdFrom)
+      query.created_from = applied.createdFrom
+    if (applied.createdTo)
+      query.created_to = applied.createdTo
+    if (applied.updatedFrom)
+      query.updated_from = applied.updatedFrom
+    if (applied.updatedTo)
+      query.updated_to = applied.updatedTo
     return query
   }
 
@@ -188,9 +206,7 @@ export function useReleaseCoverage() {
   }
 
   function handleReset() {
-    filters.status = ''
-    filters.tag = ''
-    filters.keyword = ''
+    Object.assign(filters, emptyFilters())
     handleSearch()
   }
 

@@ -6,8 +6,8 @@
  * 勾选状态由页面持有（跨页保留），本组件只负责渲染与 emit。
  */
 import type { ReleaseApi } from '@/types/sechub-release'
-import { computed } from 'vue'
-import { formatTime } from '@/hooks'
+import { computed, ref } from 'vue'
+import { formatTime, useTableAutoHeight } from '@/hooks'
 
 import {
   apiSelectionKey,
@@ -51,22 +51,30 @@ function rowKey(record: { api_path: string, http_method: string | null }): strin
 /** Arco 的 row-key 只能是字段名：给每行补一个由路径 + 方法拼出的唯一键 */
 const rows = computed(() => props.list.map(api => ({ ...api, row_key: rowKey(api) })))
 
+/**
+ * 表格体高度自适应视口：分页条与表头由 hook 实测扣除，
+ * 翻页按钮不用滚屏就能点到。
+ */
+const tableWrap = ref<HTMLElement>()
+const { tableHeight } = useTableAutoHeight(tableWrap)
+
 function isChecked(record: { api_path: string, http_method: string | null }): boolean {
   return props.selectedKeys.includes(rowKey(record))
 }
 </script>
 
 <template>
-  <a-table
-    :data="rows"
-    :loading="loading"
-    :pagination="pagination"
-    row-key="row_key"
-    :scroll="{ minWidth: 1660 }"
-    size="small"
-    @page-change="emit('pageChange', $event)"
-    @page-size-change="emit('pageSizeChange', $event)"
-  >
+  <div ref="tableWrap">
+    <a-table
+      :data="rows"
+      :loading="loading"
+      :pagination="pagination"
+      row-key="row_key"
+      :scroll="{ minWidth: 1500, y: tableHeight }"
+      size="small"
+      @page-change="emit('pageChange', $event)"
+      @page-size-change="emit('pageSizeChange', $event)"
+    >
     <template #columns>
       <a-table-column :width="52">
         <template #title>
@@ -123,19 +131,6 @@ function isChecked(record: { api_path: string, http_method: string | null }): bo
           </div>
         </template>
       </a-table-column>
-      <a-table-column title="处理人" :width="100" ellipsis tooltip>
-        <template #cell="{ record }">
-          {{ record.handler || '--' }}
-        </template>
-      </a-table-column>
-      <a-table-column title="项目组" :width="150" ellipsis tooltip>
-        <template #cell="{ record }">
-          <div>{{ record.project_group_name || '未分类' }}</div>
-          <div class="sub-text">
-            {{ record.project_group_code || '-' }}
-          </div>
-        </template>
-      </a-table-column>
       <a-table-column title="覆盖状态" :width="100">
         <template #cell="{ record }">
           <a-tag :color="coverageStatusColor(record.coverage)" size="small">
@@ -149,13 +144,24 @@ function isChecked(record: { api_path: string, http_method: string | null }): bo
           {{ formatTestTypes(record.test_types || []) }}
         </template>
       </a-table-column>
-      <a-table-column title="最近执行时间" :width="170">
+      <a-table-column title="源库创建时间" :width="150">
+        <template #cell="{ record }">
+          {{ formatTime(record.source_created_at) }}
+        </template>
+      </a-table-column>
+      <a-table-column title="源库修改时间" :width="150">
+        <template #cell="{ record }">
+          {{ formatTime(record.source_updated_at) }}
+        </template>
+      </a-table-column>
+      <a-table-column title="最近执行时间" :width="150">
         <template #cell="{ record }">
           {{ formatTime(record.last_tested_at) }}
         </template>
       </a-table-column>
     </template>
-  </a-table>
+    </a-table>
+  </div>
 </template>
 
 <style scoped>

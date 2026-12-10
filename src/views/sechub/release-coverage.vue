@@ -11,7 +11,7 @@
 import type { ReleaseScopeSelection } from './composables/releaseScopeRules'
 import type { TreeModeOption } from './composables/useReleaseScopeTree'
 import type { ReleaseTreeScope } from '@/types/sechub-release'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
 import AgentBatchRunModal from './components/release/AgentBatchRunModal.vue'
@@ -87,6 +87,22 @@ const {
   toggleApi,
   togglePageSelection,
 } = useReleaseCoverage()
+
+/** 时间区间选择器绑定数组；写回 filters 的 from/to 供查询用 */
+const createdRange = computed<string[]>({
+  get: () => [filters.createdFrom, filters.createdTo].filter(Boolean) as string[],
+  set: (value) => {
+    filters.createdFrom = value?.[0] ?? ''
+    filters.createdTo = value?.[1] ?? ''
+  },
+})
+const updatedRange = computed<string[]>({
+  get: () => [filters.updatedFrom, filters.updatedTo].filter(Boolean) as string[],
+  set: (value) => {
+    filters.updatedFrom = value?.[0] ?? ''
+    filters.updatedTo = value?.[1] ?? ''
+  },
+})
 
 const batchModal = ref<InstanceType<typeof AgentBatchRunModal>>()
 const scopeTree = ref<InstanceType<typeof ReleaseScopeTree>>()
@@ -164,8 +180,22 @@ onMounted(() => {
           v-model="filters.keyword"
           allow-clear
           placeholder="接口路径 / 名称 / 应用编号"
-          style="width: 230px"
+          style="width: 210px"
           @press-enter="handleSearch"
+        />
+        <a-range-picker
+          v-model="createdRange"
+          value-format="YYYY-MM-DD"
+          :placeholder="['源库创建起', '源库创建止']"
+          style="width: 250px"
+          allow-clear
+        />
+        <a-range-picker
+          v-model="updatedRange"
+          value-format="YYYY-MM-DD"
+          :placeholder="['源库修改起', '源库修改止']"
+          style="width: 250px"
+          allow-clear
         />
         <a-button type="primary" @click="handleSearch">
           查询
