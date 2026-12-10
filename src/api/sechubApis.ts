@@ -424,6 +424,9 @@ export enum ApiSecScan {
   runGetById = '/sechub/scan/runs/{id}',
   runResults = '/sechub/scan/runs/{id}/results',
   runResultDetail = '/sechub/scan/runs/{id}/results/{result_id}',
+  // 盲扫 payload 级人工结论（confirmed_safe 的 payload 复跑不再要人确认）
+  blindScanWaivers = '/sechub/scan/blind-scan/waivers',
+  blindScanWaiverRevoke = '/sechub/scan/blind-scan/waivers/{id}/revoke',
   // 执行摘要（按规则/类型聚合，OPT-2）
   runSummary = '/sechub/scan/runs/{id}/summary',
   // 报告导出（CSV 文件下载，需带 Authorization 头）

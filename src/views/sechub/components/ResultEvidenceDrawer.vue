@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { Message } from '@arco-design/web-vue'
 import { computed, ref, watch } from 'vue'
 import { ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
 import { formatTime } from '@/hooks'
-import { getAction } from '@/hooks/util/useRequest'
+import { getAction, postAction } from '@/hooks/util/useRequest'
 import { resultVerdictMeta } from './apiAgentShared'
 
 interface ResultEvidence {
@@ -16,6 +17,7 @@ interface ResultEvidence {
   test_role?: string | null
   exec_mode?: string | null
   assertion?: string | null
+  sec_env_id?: string | null
   verdict?: string | null
   detail?: string | null
   actual_hint?: string | null
@@ -31,6 +33,26 @@ interface ResultEvidence {
   review_round?: number | null
 }
 
+/** 盲扫脚本自报的单个 payload 观测（evidence.script_evidence.groups 的一项） */
+interface PayloadRow {
+  group?: string
+  payload?: string
+  payload_hash?: string
+  verdict?: string
+  reason?: string
+  waived?: boolean
+  manual_conclusion?: string | null
+  http_status?: number | null
+  elapsed_ms?: number | null
+  timeout?: boolean
+  classify?: string
+  errorCode?: string
+  message?: string
+  rows?: number | null
+  response_excerpt?: string
+  raw_excerpt?: string
+}
+
 const props = defineProps<{
   visible: boolean
   runId?: string | null
@@ -41,10 +63,30 @@ const emit = defineEmits<{ 'update:visible': [boolean] }>()
 const loading = ref(false)
 const error = ref('')
 const data = ref<ResultEvidence | null>(null)
+const showAll = ref(false)
+const showRaw = ref(false)
+const marking = ref('')
 
 const evidenceText = computed(() => pretty(data.value?.evidence))
 const reviewText = computed(() => pretty(data.value?.review_evidence))
 const hasEvidence = computed(() => !!evidenceText.value && evidenceText.value !== 'null' && evidenceText.value !== '{}')
+
+/** 盲扫脚本的 payload 观测表；没有则回落到原始 JSON */
+const scriptEvidence = computed(() => {
+  const ev = data.value?.evidence as Record<string, unknown> | undefined
+  const se = ev?.script_evidence as Record<string, unknown> | undefined
+  return se ?? null
+})
+const payloadRows = computed<PayloadRow[]>(() => {
+  const groups = scriptEvidence.value?.groups
+  return Array.isArray(groups) ? (groups as PayloadRow[]) : []
+})
+const targetParam = computed(() => String(scriptEvidence.value?.target_param ?? ''))
+const baselineBody = computed(() => scriptEvidence.value?.baseline_body ?? null)
+const hasPayloadTable = computed(() => payloadRows.value.length > 0)
+const visibleRows = computed(() => (showAll.value ? payloadRows.value : payloadRows.value.filter(row => row.verdict !== 'PASS')))
+const waivedCount = computed(() => payloadRows.value.filter(row => row.waived).length)
+const nonPassCount = computed(() => payloadRows.value.filter(row => row.verdict !== 'PASS').length)
 
 function pretty(v: unknown): string {
   if (v == null)
@@ -55,6 +97,18 @@ function pretty(v: unknown): string {
   catch {
     return String(v)
   }
+}
+
+function verdictColor(verdict?: string | null): string {
+  if (verdict === 'PASS')
+    return 'green'
+  if (verdict === 'FAIL')
+    return 'red'
+  if (verdict === 'REVIEW')
+    return 'orange'
+  if (verdict === 'BLOCKED')
+    return 'gray'
+  return 'arcoblue'
 }
 
 async function load() {
@@ -77,9 +131,47 @@ async function load() {
 }
 
 watch(() => props.visible, (v) => {
-  if (v)
+  if (v) {
+    showAll.value = false
+    showRaw.value = false
     void load()
+  }
 })
+
+/** 人工确认该 payload 无风险：后续自动化复跑直接跳过，不再要人确认 */
+async function markSafe(row: PayloadRow) {
+  const secEnvId = data.value?.sec_env_id
+  const apiPath = data.value?.api_path
+  if (!secEnvId || !apiPath || !targetParam.value || !row.payload_hash) {
+    Message.warning('缺少环境/API/参数/指纹，无法标记')
+    return
+  }
+  marking.value = row.payload_hash
+  try {
+    await postAction(ApiSecScan.blindScanWaivers, {
+      sec_env_id: secEnvId,
+      api_path: apiPath,
+      target_param: targetParam.value,
+      items: [{
+        payload_hash: row.payload_hash,
+        payload_preview: row.payload ?? null,
+        payload_group: row.group ?? null,
+        conclusion: 'confirmed_safe',
+        reason: row.reason ?? null,
+      }],
+    })
+    Message.success('已标记为无风险，后续复跑将跳过该 payload')
+    row.waived = true
+    row.verdict = 'PASS'
+    row.reason = '人工已确认无风险，跳过（撤销结论后重新评估）'
+  }
+  catch (e) {
+    Message.error(e instanceof Error ? e.message : '标记失败')
+  }
+  finally {
+    marking.value = ''
+  }
+}
 
 function close() {
   emit('update:visible', false)
@@ -87,7 +179,7 @@ function close() {
 </script>
 
 <template>
-  <a-drawer :visible="visible" :width="860" title="执行结果证据" unmount-on-close @cancel="close">
+  <a-drawer :visible="visible" :width="1080" title="执行结果证据" unmount-on-close @cancel="close">
     <template #footer>
       <a-button @click="close">
         关闭
@@ -140,19 +232,136 @@ function close() {
           {{ data.error_message }}
         </a-alert>
 
-        <a-divider orientation="left">
-          响应内容
-        </a-divider>
-        <pre class="code">{{ data.response_body_preview || '（无响应预览）' }}</pre>
+        <!-- 盲扫：payload 逐条观测表 -->
+        <template v-if="hasPayloadTable">
+          <a-divider orientation="left">
+            payload 逐条判定（{{ payloadRows.length }} 条）
+          </a-divider>
+          <a-space class="block" wrap>
+            <a-tag color="arcoblue">
+              参数 {{ targetParam || '--' }}
+            </a-tag>
+            <a-tag :color="nonPassCount ? 'orange' : 'green'">
+              需关注 {{ nonPassCount }}
+            </a-tag>
+            <a-tag v-if="waivedCount" color="gray">
+              人工已确认跳过 {{ waivedCount }}
+            </a-tag>
+            <a-switch v-model="showAll">
+              <template #checked>
+                全部
+              </template>
+              <template #unchecked>
+                只看需关注
+              </template>
+            </a-switch>
+            <a-link @click="showRaw = !showRaw">
+              {{ showRaw ? '收起原始 JSON' : '查看原始 JSON' }}
+            </a-link>
+          </a-space>
+          <a-alert v-if="baselineBody" type="info" class="block">
+            基线请求体：<code>{{ JSON.stringify(baselineBody) }}</code>
+          </a-alert>
+          <a-table
+            :data="visibleRows"
+            :pagination="{ pageSize: 12 }"
+            :expandable="{ width: 36 }"
+            size="small"
+            row-key="payload_hash"
+            class="block"
+          >
+            <template #columns>
+              <a-table-column title="分组" data-index="group" :width="110" />
+              <a-table-column title="payload" :width="200" ellipsis tooltip>
+                <template #cell="{ record }">
+                  <code>{{ record.payload }}</code>
+                </template>
+              </a-table-column>
+              <a-table-column title="判定" :width="90">
+                <template #cell="{ record }">
+                  <a-tag :color="verdictColor(record.verdict)" size="small">
+                    {{ record.verdict || '--' }}
+                  </a-tag>
+                </template>
+              </a-table-column>
+              <a-table-column title="HTTP" :width="70">
+                <template #cell="{ record }">
+                  {{ record.http_status ?? (record.timeout ? '超时' : '--') }}
+                </template>
+              </a-table-column>
+              <a-table-column title="耗时" :width="80">
+                <template #cell="{ record }">
+                  {{ record.elapsed_ms != null ? `${record.elapsed_ms}ms` : '--' }}
+                </template>
+              </a-table-column>
+              <a-table-column title="行数" :width="70">
+                <template #cell="{ record }">
+                  {{ record.rows ?? '--' }}
+                </template>
+              </a-table-column>
+              <a-table-column title="原因" ellipsis tooltip>
+                <template #cell="{ record }">
+                  {{ record.reason || '--' }}
+                </template>
+              </a-table-column>
+              <a-table-column title="操作" :width="110" fixed="right">
+                <template #cell="{ record }">
+                  <a-tag v-if="record.waived" color="gray" size="small">
+                    已确认
+                  </a-tag>
+                  <a-popconfirm
+                    v-else
+                    content="确认该 payload 无风险？后续自动化复跑将直接跳过，不再需要人工确认。"
+                    @ok="markSafe(record)"
+                  >
+                    <a-link :loading="marking === record.payload_hash">
+                      标记无风险
+                    </a-link>
+                  </a-popconfirm>
+                </template>
+              </a-table-column>
+            </template>
+            <template #expand-row="{ record }">
+              <div class="detail">
+                <div v-if="record.errorCode || record.message">
+                  <b>错误码/消息：</b>{{ record.errorCode || '--' }} · {{ record.message || '--' }}
+                </div>
+                <div v-if="record.response_excerpt">
+                  <b>响应摘要：</b>
+                  <pre class="code">{{ record.response_excerpt }}</pre>
+                </div>
+                <div v-if="record.raw_excerpt">
+                  <b>原始响应：</b>
+                  <pre class="code">{{ record.raw_excerpt }}</pre>
+                </div>
+              </div>
+            </template>
+            <template #empty>
+              <a-empty :description="showAll ? '该结果无 payload 观测' : '没有需要关注的 payload（切到「全部」查看）'" />
+            </template>
+          </a-table>
+        </template>
 
-        <a-divider orientation="left">
+        <template v-else>
+          <a-divider orientation="left">
+            响应内容
+          </a-divider>
+          <pre class="code">{{ data.response_body_preview || '（无响应预览）' }}</pre>
+        </template>
+
+        <a-divider v-if="hasPayloadTable && showRaw" orientation="left">
+          原始证据 JSON
+        </a-divider>
+        <a-divider v-else-if="!hasPayloadTable" orientation="left">
           执行证据
         </a-divider>
-        <a-alert type="info" class="block">
-          脚本用例的证据来自脚本 stdout/stderr 与脚本自报 evidence；编排用例为结构化请求/响应。下方为原始证据 JSON。
-        </a-alert>
-        <pre v-if="hasEvidence" class="code">{{ evidenceText }}</pre>
-        <a-empty v-else description="该结果无额外证据 JSON（可查看上方响应内容）" />
+        <template v-if="!hasPayloadTable || showRaw">
+          <a-alert v-if="!hasPayloadTable" type="info" class="block">
+            脚本用例的证据来自脚本 stdout/stderr 与脚本自报 evidence；编排用例为结构化请求/响应。下方为原始证据 JSON。
+          </a-alert>
+          <pre v-if="hasEvidence" class="code">{{ evidenceText }}</pre>
+          <a-empty v-else description="该结果无额外证据 JSON（可查看上方响应内容）" />
+        </template>
 
         <template v-if="data.review_verdict">
           <a-divider orientation="left">
@@ -181,6 +390,7 @@ function close() {
 
 <style scoped>
 .block { margin-top: 8px; }
+.detail { padding: 4px 0 8px; font-size: 12px; }
 .code {
   max-height: 320px;
   overflow: auto;
