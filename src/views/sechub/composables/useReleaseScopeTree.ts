@@ -80,6 +80,14 @@ export function useReleaseScopeTree(options: ReleaseScopeTreeOptions) {
 
   useFilterPersistence(options.persistKey, { mode })
 
+  // 持久化的维度被移除（如处理人维度下线）时回退到第一个，
+  // 否则下拉空着而树仍按旧维度请求
+  watch(mode, (value) => {
+    const modes = options.modes.value
+    if (modes.length && !modes.some(option => option.value === value))
+      mode.value = modes[0].value
+  }, { immediate: true })
+
   const nodeIndex = computed(() => {
     const out = new Map<string, ReleaseScopeTreeNode>()
     if (root.value)

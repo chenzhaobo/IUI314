@@ -31,7 +31,6 @@ const TREE_MODES: TreeModeOption[] = [
   { value: 'project_group', label: '项目组' },
   { value: 'business_area', label: '业务领域' },
   { value: 'product_domain', label: '产品领域' },
-  { value: 'handler', label: '处理人' },
 ]
 
 const {
