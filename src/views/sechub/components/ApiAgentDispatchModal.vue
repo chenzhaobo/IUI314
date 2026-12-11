@@ -199,7 +199,6 @@ async function startAgent() {
       dimension: dim,
       code,
       api_paths: usePaths ? pickedPaths : undefined,
-      account_code: agentCode.value || undefined,
       model: model.value || undefined,
       max_apis: usePaths ? selectedPaths.value.length : maxApis.value,
       pipeline_mode: pipelineMode.value,
