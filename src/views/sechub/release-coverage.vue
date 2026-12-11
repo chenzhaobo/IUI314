@@ -12,6 +12,7 @@ import type { ReleaseScopeSelection } from './composables/releaseScopeRules'
 import type { TreeModeOption } from './composables/useReleaseScopeTree'
 import type { ReleaseTreeScope } from '@/types/sechub-release'
 import { computed, onMounted, ref } from 'vue'
+import { useAutoHeight } from '@/hooks'
 
 import AgentBatchRunModal from './components/release/AgentBatchRunModal.vue'
 import CoverageApiTable from './components/release/CoverageApiTable.vue'
@@ -100,6 +101,10 @@ const updatedRange = computed<string[]>({
 
 const batchModal = ref<InstanceType<typeof AgentBatchRunModal>>()
 const scopeTree = ref<InstanceType<typeof ReleaseScopeTree>>()
+// 左树高度实测顶边反推，避免写死 100vh 偏移在筛选区/面包屑变化时顶出滚动条
+const treePanel = ref<HTMLElement>()
+const { height: treeHeight } = useAutoHeight(treePanel, { min: 400 })
+const treeStyle = computed(() => treeHeight.value ? { height: `${treeHeight.value}px` } : {})
 const activeTab = ref<'detail' | 'coverage'>('detail')
 const emptyText = '该产品线暂无测试环境，暂无发版数据'
 
@@ -210,17 +215,18 @@ onMounted(() => {
     </a-card>
 
     <div v-else class="release-layout">
-      <ReleaseScopeTree
-        ref="scopeTree"
-        class="release-scope-tree"
-        :fetcher="fetchCoverageScopeTree"
-        :modes="TREE_MODES"
-        :query="listQuery"
-        :base-query="treeBaseQuery"
-        :selected-scope="treeScope"
-        persist-key="release-coverage-tree"
-        @select="onTreeSelect"
-      />
+      <div ref="treePanel" class="release-scope-tree" :style="treeStyle">
+        <ReleaseScopeTree
+          ref="scopeTree"
+          :fetcher="fetchCoverageScopeTree"
+          :modes="TREE_MODES"
+          :query="listQuery"
+          :base-query="treeBaseQuery"
+          :selected-scope="treeScope"
+          persist-key="release-coverage-tree"
+          @select="onTreeSelect"
+        />
+      </div>
 
       <div class="release-main">
         <CoverageSummaryBar
@@ -286,9 +292,6 @@ onMounted(() => {
 .release-scope-tree {
   flex: 0 0 300px;
   width: 300px;
-  /* 左树定高 + 卡片内部滚动：展开全部节点不再把整页顶出滚动条。
-     偏移量 = 应用头部 + 范围筛选条 + 汇总条 + 间距。 */
-  height: calc(100vh - 320px);
   min-height: 400px;
 }
 .release-main {
