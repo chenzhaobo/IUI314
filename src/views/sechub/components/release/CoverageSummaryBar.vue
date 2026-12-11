@@ -4,7 +4,7 @@
  *
  * 纯展示组件，所有比率与天数文案在这里算好，页面只传后端出参。
  */
-import type { CoverageCounts, ReleaseIterationScope } from '@/types/sechub-release'
+import type { CoverageCounts, ReleaseEnv, ReleaseIterationScope } from '@/types/sechub-release'
 import { computed } from 'vue'
 
 import { coverageRateText } from '../../composables/releaseCoverageRules'
@@ -13,6 +13,8 @@ const props = defineProps<{
   iteration: ReleaseIterationScope | null
   summary: CoverageCounts | null
   removedTotal: number
+  /** 后端实际取数的环境；不传 env_id 时是最近同步过清单的那个 */
+  env?: ReleaseEnv | null
 }>()
 
 const daysLeftText = computed(() => {
@@ -71,6 +73,9 @@ const metrics = computed(() => {
         <a-tag v-if="iteration" :color="daysLeftColor" size="small">
           {{ daysLeftText }}
         </a-tag>
+      </div>
+      <div v-if="env" class="summary-env">
+        取数环境：{{ env.name }}
       </div>
     </div>
     <div v-for="metric in metrics" :key="metric.label" class="summary-card">
@@ -142,6 +147,14 @@ const metrics = computed(() => {
 }
 .iteration-text {
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.summary-env {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--color-text-3);
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

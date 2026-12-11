@@ -14,6 +14,7 @@ import type {
   CoverageStatusFilter,
   CoverageTagFilter,
   ReleaseApi,
+  ReleaseEnv,
   ReleaseIterationScope,
   ReleaseTreeScope,
 } from '@/types/sechub-release'
@@ -97,6 +98,8 @@ export function useReleaseCoverage() {
   const groups = computed<CoverageGroupRow[]>(() => data.value?.groups ?? [])
   const summary = computed<CoverageCounts | null>(() => data.value?.summary ?? null)
   const iterationScope = computed<ReleaseIterationScope | null>(() => data.value?.iteration ?? null)
+  /** 后端实际取数的环境（不传 env_id 时是最近同步过清单的那个），页面上要看得见 */
+  const env = computed<ReleaseEnv | null>(() => data.value?.env ?? null)
   const removedTotal = computed(() => data.value?.removed_total ?? 0)
   const envUnavailable = computed(() => Boolean(envError.value))
   const total = computed(() => data.value?.total ?? 0)
@@ -274,6 +277,7 @@ export function useReleaseCoverage() {
     groups,
     summary,
     iterationScope,
+    env,
     removedTotal,
     pagination,
     pageAllSelected,

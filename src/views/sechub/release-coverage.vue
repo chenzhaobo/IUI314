@@ -63,6 +63,7 @@ const {
   list,
   summary,
   iterationScope,
+  env,
   removedTotal,
   pagination,
   pageAllSelected,
@@ -223,6 +224,7 @@ onMounted(() => {
 
       <div class="release-main">
         <CoverageSummaryBar
+          :env="env"
           :iteration="iterationScope"
           :removed-total="removedTotal"
           :summary="summary"
