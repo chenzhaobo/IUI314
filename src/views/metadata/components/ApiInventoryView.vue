@@ -496,6 +496,9 @@ watch([productLine, activeEnvId], () => {
                 回归复跑
               </a-button>
             </template>
+            <a-button v-if="!isOverview" size="small" @click="syncModalsRef?.openConfig()">
+              定时同步设置
+            </a-button>
             <a-button size="small" @click="syncModalsRef?.openRecords()">
               同步记录
             </a-button>

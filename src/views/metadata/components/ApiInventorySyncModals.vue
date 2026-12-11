@@ -1,12 +1,15 @@
 <script setup lang="ts">
 /**
- * API 清单同步（右侧工具行「同步」+「同步记录」两个弹窗）
+ * API 清单同步（右侧工具行「同步」+「同步记录」+「定时同步设置」三个弹窗）
  *
  * 同步语义（后端 service::metadata::api_inventory::sync_inventory）：
  *   选一个测试环境 → 拉该环境 OpenAPI 定义库 → 存在则更新 / 不存在新增 / 源侧删除则标记删除，
  *   每次同步留一条记录（插入/更新/标记删除/合并重复数量）。
  *
- * 通过 `defineExpose({ openSync, openRecords })` 由页面调用，同步成功后 emit('synced')，
+ * 「定时同步设置」显式指定每日任务同步哪些环境（perf_config.release_sync_env_ids）；
+ * 留空则回退「安全测试环境绑定的元数据环境」。
+ *
+ * 通过 `defineExpose({ openSync, openRecords, openConfig })` 由页面调用，同步成功后 emit('synced')，
  * 由页面负责刷新树与表格（本组件不持有页面数据）。
  */
 import { Message } from '@arco-design/web-vue'
@@ -91,7 +94,73 @@ async function openRecords() {
   }
 }
 
-defineExpose({ openSync, openRecords })
+// ── 定时同步设置弹窗 ──────────────────────────────
+interface PerfEnvOption {
+  id: string
+  env_name?: string | null
+  env_code?: string | null
+}
+
+interface SyncConfigResponse {
+  /** perf_config 里显式配置的环境 id（空 = 未配置） */
+  configured: string[]
+  /** 实际生效的环境 id */
+  effective: string[]
+  /** config = 显式配置；sec_test_env = 回退安全测试环境绑定 */
+  source: string
+}
+
+const configVisible = ref(false)
+const configLoading = ref(false)
+const configSaving = ref(false)
+const configEnvIds = ref<string[]>([])
+const configEffective = ref<string[]>([])
+const configSource = ref('')
+
+const effectiveText = computed(() => {
+  if (!configEffective.value.length)
+    return '无（定时任务会报错：没有可同步的环境）'
+  return configEffective.value
+    .map((id) => {
+      const env = (envOptions.value as PerfEnvOption[]).find(item => item.id === id)
+      return env ? `${env.env_name}（${env.env_code}）` : id
+    })
+    .join('、')
+})
+
+async function openConfig() {
+  configVisible.value = true
+  configLoading.value = true
+  try {
+    await fetchEnvs()
+    envOptions.value = envRaw.value?.list || []
+    const res = await getAction<SyncConfigResponse>(ApiMetadataInventory.syncConfig)
+    configEnvIds.value = res?.configured ?? []
+    configEffective.value = res?.effective ?? []
+    configSource.value = res?.source ?? ''
+  }
+  finally {
+    configLoading.value = false
+  }
+}
+
+async function handleSaveConfig() {
+  configSaving.value = true
+  try {
+    const res = await postAction<SyncConfigResponse>(ApiMetadataInventory.syncConfig, { env_ids: configEnvIds.value })
+    if (res === null)
+      return
+    configEffective.value = res.effective ?? []
+    configSource.value = res.source ?? ''
+    Message.success(configEnvIds.value.length ? '已保存定时同步环境' : '已清空配置，回退安全测试环境绑定')
+    configVisible.value = false
+  }
+  finally {
+    configSaving.value = false
+  }
+}
+
+defineExpose({ openSync, openRecords, openConfig })
 </script>
 
 <template>
@@ -157,6 +226,39 @@ defineExpose({ openSync, openRecords })
           <a-empty description="暂无同步记录" />
         </template>
       </a-table>
+    </a-modal>
+
+    <!-- 定时同步设置：显式指定每日任务同步哪些环境（留空回退安全测试环境绑定） -->
+    <a-modal
+      v-model:visible="configVisible"
+      title="定时同步环境"
+      :width="560"
+      :ok-loading="configSaving"
+      ok-text="保存"
+      @ok="handleSaveConfig"
+    >
+      <a-spin :loading="configLoading" style="width: 100%">
+        <a-form :model="{ env_ids: configEnvIds }" layout="vertical">
+          <a-form-item label="每日同步的环境（可多选）">
+            <a-select
+              v-model="configEnvIds"
+              multiple
+              allow-clear
+              allow-search
+              placeholder="留空 = 按安全测试环境绑定的元数据环境自动推导"
+            >
+              <a-option v-for="e in envOptions" :key="e.id" :value="e.id">
+                {{ e.env_name }}（{{ e.env_code }}）
+              </a-option>
+            </a-select>
+          </a-form-item>
+          <div class="sync-hint">
+            当前口径：{{ configSource === 'config' ? '显式配置' : '未配置，回退安全测试环境绑定' }}<br>
+            实际生效：{{ effectiveText }}<br>
+            定时任务每天 01:30 执行，同步语义与手动同步一致；环境列表按「产品线（{{ productLine || '--' }}）」过滤。
+          </div>
+        </a-form>
+      </a-spin>
     </a-modal>
   </div>
 </template>

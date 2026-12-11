@@ -11,6 +11,8 @@ export enum ApiMetadataInventory {
   list = '/metadata/api-inventory/list',
   sync = '/metadata/api-inventory/sync',
   syncRuns = '/metadata/api-inventory/sync-runs',
+  /** 每日定时同步用的环境（显式配置 + 实际生效） */
+  syncConfig = '/metadata/api-inventory/sync-config',
   // API 背景需求（人工录入的设计态业务上下文，AI 复核结果时作为上下文）
   context = '/metadata/api-inventory/context',
 }
