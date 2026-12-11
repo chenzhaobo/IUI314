@@ -81,3 +81,26 @@ export function fetchFormF3Detail(query: { env_id: string, form_number: string }
 export function fetchFormRunResultDetail(resultId: string): Promise<FormRunResultDetail | null> {
   return getAction<FormRunResultDetail>(resolveStaticScanApi(ApiSecFormTest.resultDetail, { id: resultId }))
 }
+
+/** 处置动作：confirm = 处理（生成/更新缺陷草稿）；wont_fix = 不处理（原因 + 理由） */
+export type FormResultReviewAction = 'confirm' | 'wont_fix'
+
+export interface FormResultReviewPayload {
+  result_ids: string[]
+  action: FormResultReviewAction
+  reason_code?: string
+  comment?: string
+}
+
+export interface FormResultReviewOutcome {
+  action: string
+  updated: number
+  skipped: Array<{ id: string, reason: string }>
+  /** effect: created / updated / reopened / closed / none */
+  defects: Array<{ result_id: string, defect_id: string | null, effect: string }>
+}
+
+/** 批量处置表单测试结果（单条即数组长度 1） */
+export function reviewFormResults(input: FormResultReviewPayload): Promise<FormResultReviewOutcome | null> {
+  return postAction<FormResultReviewOutcome>(ApiSecFormTest.resultsReview, input)
+}

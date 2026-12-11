@@ -607,6 +607,8 @@ export enum ApiSecFormTest {
   tree = '/sechub/form-test/tree',
   results = '/sechub/form-test/results',
   resultDetail = '/sechub/form-test/results/{id}',
+  /** 批量处置表单结果：confirm 生成/更新缺陷草稿，wont_fix 记录原因 + 理由 */
+  resultsReview = '/sechub/form-test/results/review',
   runs = '/sechub/form-test/runs',
   tasks = '/sechub/form-test/tasks',
   task = '/sechub/form-test/tasks/{id}',

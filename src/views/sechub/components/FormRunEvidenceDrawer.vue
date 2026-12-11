@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import type { FormResultReviewAction } from '../services/formTestService'
 import type { FormRunResultDetail } from '@/types/sechub-test-results'
 import { Message } from '@arco-design/web-vue'
 import { computed, ref, watch } from 'vue'
-import { formatTime } from '@/hooks'
+import { formatTime, useDicts } from '@/hooks'
 import { fetchFormRunResultDetail } from '../services/formTestService'
 import FormF3DetailPanel from './FormF3DetailPanel.vue'
+import FormResultReviewModal from './FormResultReviewModal.vue'
 
 interface F2Outcome {
   vuln_type?: string
@@ -73,6 +75,29 @@ const TEST_DESCRIPTION: Record<string, string> = {
 const loading = ref(false)
 const error = ref('')
 const data = ref<FormRunResultDetail | null>(null)
+
+// ── 人工处置（处理 / 不处理）──────────────────────
+const WONT_FIX_REASON_DICT = 'form_scan_wont_fix_reason'
+const reasonDicts = useDicts(WONT_FIX_REASON_DICT)
+const reasonLabel = computed(() => {
+  const code = data.value?.review_reason_code
+  if (!code)
+    return ''
+  return (reasonDicts.value[WONT_FIX_REASON_DICT] ?? []).find(item => item.value === code)?.label || code
+})
+const reviewVisible = ref(false)
+const reviewAction = ref<FormResultReviewAction>('confirm')
+
+function openReview(action: FormResultReviewAction) {
+  if (!props.resultId)
+    return
+  reviewAction.value = action
+  reviewVisible.value = true
+}
+
+function handleReviewed() {
+  void load()
+}
 const evidence = computed<Record<string, unknown>>(() => {
   const value = data.value?.evidence
   return value && typeof value === 'object' ? value as Record<string, unknown> : {}
@@ -235,6 +260,23 @@ watch(() => [props.visible, props.resultId], () => {
               <span>{{ formatTime(data.tested_at) }}</span>
             </div>
           </div>
+        </div>
+
+        <div class="review-bar">
+          <a-tag v-if="data.review_verdict" :color="data.review_verdict === 'confirmed' ? 'green' : 'gray'" size="small">
+            {{ data.review_verdict === 'confirmed' ? '已处理' : '不处理' }}
+          </a-tag>
+          <span v-else class="review-empty">未处置</span>
+          <span v-if="reasonLabel" class="review-text">{{ reasonLabel }}</span>
+          <span v-if="data.review_comment" class="review-text">{{ data.review_comment }}</span>
+          <span v-if="data.reviewed_at" class="review-meta">{{ data.reviewed_by || '--' }} · {{ formatTime(data.reviewed_at) }}</span>
+          <div class="review-spacer" />
+          <a-button size="small" @click="openReview('confirm')">
+            标记处理
+          </a-button>
+          <a-button size="small" @click="openReview('wont_fix')">
+            标记不处理
+          </a-button>
         </div>
 
         <div class="meta-strip">
@@ -452,6 +494,13 @@ watch(() => [props.visible, props.resultId], () => {
       </template>
     </a-spin>
   </a-drawer>
+
+  <FormResultReviewModal
+    v-model:visible="reviewVisible"
+    :action="reviewAction"
+    :result-ids="resultId ? [resultId] : []"
+    @submitted="handleReviewed"
+  />
 </template>
 
 <style scoped>
@@ -512,4 +561,17 @@ watch(() => [props.visible, props.resultId], () => {
   background: var(--color-fill-1);
   border-radius: 4px;
 }
+.review-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  background: #fff;
+  border-radius: 8px;
+}
+.review-spacer { flex: 1; }
+.review-text { color: var(--color-text-2); font-size: 12px; }
+.review-meta { color: var(--color-text-3); font-size: 12px; }
+.review-empty { color: var(--color-text-3); font-size: 12px; }
 </style>

@@ -498,6 +498,10 @@ export interface FormRunResultRow {
   elapsed_ms: number | null
   tested_at: string
   review_verdict: string | null
+  review_reason_code: string | null
+  review_comment: string | null
+  reviewed_by: string | null
+  reviewed_at: string | null
 }
 
 export interface FormRunResultResponse {
@@ -539,4 +543,9 @@ export interface FormRunResultDetail {
   elapsed_ms: number | null
   tested_at: string
   evidence: unknown
+  review_verdict: string | null
+  review_reason_code: string | null
+  review_comment: string | null
+  reviewed_by: string | null
+  reviewed_at: string | null
 }
