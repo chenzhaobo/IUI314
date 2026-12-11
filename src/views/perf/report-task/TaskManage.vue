@@ -337,7 +337,8 @@ function runTimeFromCron(expr?: string): string {
 async function handleSave() {
   if (!form.task_name) { Message.warning('请输入任务名称'); return }
   if (!form.dimension_value) { Message.warning('请选择或输入维度值'); return }
-  if (!form.agent_code) { Message.warning('请选择归因 Agent'); return }
+  // collect 只有 download/extract，period 只读台账；两者都不执行归因，不要求 Agent。
+  if (needAttribute.value && !form.agent_code) { Message.warning('请选择归因 Agent'); return }
   // 采集与归因拆成两个任务时，靠**同一个工作目录**衔接（归因按 work_dir 找已下载日期）。
   // 留空会按任务名各自兜底成不同目录，归因任务就永远找不到采集产物。
   if (form.task_type !== 'period' && !String(form.work_dir || '').trim()) {
