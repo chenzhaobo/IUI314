@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import { ApiAiAccount } from '@/api/aiApis'
 import { ErrorFlag } from '@/api/apis'
 import { useDelete, useGet, usePost, usePut, withTableDefaults } from '@/hooks'
+import { useAccountRuleOptions } from './composables/useAccountRuleOptions'
 
 defineOptions({ name: 'AiAccountRule' })
 
@@ -48,6 +49,22 @@ const modalVisible = ref(false)
 const isEdit = ref(false)
 const submitting = ref(false)
 const form = ref<RuleForm>(emptyForm())
+
+const {
+  appLoading,
+  appSelectOptions,
+  businessAreaOptions,
+  domainOptions,
+  onAppPopupVisible,
+  productLineSelectOptions,
+  projectGroupOptions,
+  scopeLoading,
+} = useAccountRuleOptions({
+  productLine: computed(() => form.value.product_line),
+  productDomains: computed(() => form.value.product_domains),
+  businessAreas: computed(() => form.value.business_areas),
+  apps: computed(() => form.value.apps),
+})
 
 const filteredAccounts = computed(() => {
   const type = form.value.agent_type.trim()
@@ -258,19 +275,62 @@ const columns = withTableDefaults([
           </a-col>
         </a-row>
         <a-form-item label="产品线">
-          <a-input v-model="form.product_line" placeholder="如：星瀚；留空不限制" allow-clear />
+          <a-select
+            v-model="form.product_line"
+            :options="productLineSelectOptions"
+            placeholder="留空不限制"
+            allow-clear
+            allow-search
+          />
         </a-form-item>
         <a-form-item label="产品领域">
-          <a-input-tag v-model="form.product_domains" placeholder="输入后回车，留空不限制" allow-clear />
+          <a-select
+            v-model="form.product_domains"
+            :options="domainOptions"
+            :loading="scopeLoading"
+            placeholder="留空不限制"
+            multiple
+            allow-clear
+            allow-search
+            :max-tag-count="2"
+          />
         </a-form-item>
         <a-form-item label="业务领域">
-          <a-input-tag v-model="form.business_areas" placeholder="输入后回车，留空不限制" allow-clear />
+          <a-select
+            v-model="form.business_areas"
+            :options="businessAreaOptions"
+            :loading="scopeLoading"
+            placeholder="留空不限制"
+            multiple
+            allow-clear
+            allow-search
+            :max-tag-count="2"
+          />
         </a-form-item>
         <a-form-item label="项目组">
-          <a-input-tag v-model="form.project_groups" placeholder="输入后回车，留空不限制" allow-clear />
+          <a-select
+            v-model="form.project_groups"
+            :options="projectGroupOptions"
+            :loading="scopeLoading"
+            placeholder="留空不限制"
+            multiple
+            allow-clear
+            allow-search
+            :max-tag-count="2"
+          />
         </a-form-item>
         <a-form-item label="应用">
-          <a-input-tag v-model="form.apps" placeholder="输入后回车，留空不限制" allow-clear />
+          <a-select
+            v-model="form.apps"
+            :options="appSelectOptions"
+            :loading="appLoading"
+            placeholder="搜索应用编码/名称，留空不限制"
+            multiple
+            allow-clear
+            allow-search
+            :max-tag-count="2"
+            @popup-visible-change="onAppPopupVisible"
+          />
         </a-form-item>
         <div class="hint">
           匹配语义：同维度多值 OR，不同维度 AND，空=通配；按优先级取第一条启用规则。
