@@ -110,6 +110,15 @@ async function retry(record: AgentRunListItem) {
   await loadRuns()
 }
 
+/** 阶段级重试：保留已生成的用例/脚本/试跑结果与轮次，只重试当前阶段（区别于整批重开的「重试」） */
+async function retryStage(record: AgentRunListItem) {
+  const res = await postAction<{ stage?: string, woke?: boolean }>(resolveStaticScanApi(ApiSecScan.apiAgentRetryStage, { run_id: record.run_id }))
+  if (res === null)
+    return
+  Message.success(res.woke === false ? `已复位到 ${res.stage || '当前阶段'}，等待唤醒` : `已按阶段重试（${res.stage || '当前阶段'}）`)
+  await loadRuns()
+}
+
 async function resumeRun(record: AgentRunListItem) {
   const res = await postAction<{ message?: string, stage?: string }>(resolveStaticScanApi(ApiSecScan.apiAgentResume, { run_id: record.run_id }))
   if (res === null)
@@ -426,6 +435,12 @@ onUnmounted(() => {
                     @click="resumeRun(record)"
                   >
                     继续
+                  </a-link>
+                  <a-link
+                    v-if="(record.status === 'failed' || record.status === 'timeout') && record.pipeline?.mode !== 'strict'"
+                    @click="retryStage(record)"
+                  >
+                    阶段重试
                   </a-link>
                   <a-link
                     v-if="(record.status === 'failed' || record.status === 'timeout' || record.status === 'stopped') && record.pipeline?.mode === 'strict'"

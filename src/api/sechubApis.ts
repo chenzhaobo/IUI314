@@ -476,6 +476,8 @@ export enum ApiSecScan {
   /** 按轮取审计报告 md（校验属本 run） */
   apiAgentAuditMd = '/sechub/scan/api-agent/runs/{run_id}/audit-md',
   apiAgentRetry = '/sechub/scan/api-agent/runs/{run_id}/retry',
+  /** 阶段级重试：保留用例/脚本/试跑产物与轮次，只重试当前阶段 */
+  apiAgentRetryStage = '/sechub/scan/api-agent/runs/{run_id}/retry-stage',
   apiAgentFeedback = '/sechub/scan/api-agent/feedback',
   apiAgentFeedbackStatus = '/sechub/scan/api-agent/feedback/{id}/status',
   apiAgentReview = '/sechub/scan/api-agent/runs/{run_id}/review',
