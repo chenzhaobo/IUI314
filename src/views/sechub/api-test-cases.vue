@@ -17,7 +17,8 @@ import type { CaseDetailRow } from '@/types/api-agent'
 import { Message, Modal } from '@arco-design/web-vue'
 import { computed, reactive, ref, watch } from 'vue'
 
-import { useRouter } from 'vue-router'
+import { onActivated, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
 import ListPage from '@/components/common/ListPage.vue'
 import { getAction, postAction, useGet } from '@/hooks'
@@ -29,13 +30,33 @@ import ApiRunResultsDrawer from './components/ApiRunResultsDrawer.vue'
 import ApiScriptCaseDrawer from './components/ApiScriptCaseDrawer.vue'
 import { ASSERTION_OPTIONS, TEST_TYPE_LABELS } from './components/apiTestShared'
 import CaseBatchReviewBar from './components/CaseBatchReviewBar.vue'
-import { toApiResult } from './composables/secNavigation'
+import { firstQueryText, toApiResult } from './composables/secNavigation'
 
 // 组件名必须与路由 name（= sys_menu.path）一致，keep-alive :include 按它对上缓存
 // eslint-disable-next-line vue/component-definition-name-casing
 defineOptions({ name: 'api-test-cases' })
 
 const router = useRouter()
+const route = useRoute()
+
+/** 从「接口覆盖」等页面带 api_path 跳进来时，预填左树范围为该接口。
+ *  左树初始加载会 emit 一次默认范围（全部接口），会覆盖这里设的值，
+ *  所以记一个 pending 标志，在树的第一次 emit 时把路由范围赢回来。 */
+const pendingRouteApi = ref<{ path: string, label: string } | null>(null)
+
+function applyRouteScope() {
+  const apiPath = firstQueryText(route.query.api_path)
+  if (!apiPath)
+    return
+  const method = firstQueryText(route.query.http_method).toUpperCase()
+  const label = method ? `${apiPath}（${method}）` : apiPath
+  pendingRouteApi.value = { path: apiPath, label }
+  scope.value = { kind: 'api', code: apiPath, appNumber: '', label }
+  pageNum.value = 1
+}
+
+onMounted(applyRouteScope)
+onActivated(applyRouteScope)
 
 /** API 域用例类型（与后端 sec_case::OPENAPI_CASE_TYPES + 手工脚本用例） */
 const API_CASE_TYPES = 'openapi_perm,openapi_inject,script'
@@ -158,6 +179,14 @@ function handlePageSizeChange(size: number) {
 
 // 左树选中：树在各维度变化时会重新拉取并 emit（含初始加载），列表由此刷新
 function handleTreeSelect(s: any) {
+  const pending = pendingRouteApi.value
+  if (pending) {
+    // 路由带来的接口范围优先于树的初始默认范围，只赢一次
+    pendingRouteApi.value = null
+    scope.value = { kind: 'api', code: pending.path, appNumber: '', label: pending.label }
+    handleSearch()
+    return
+  }
   scope.value = s
   handleSearch()
 }

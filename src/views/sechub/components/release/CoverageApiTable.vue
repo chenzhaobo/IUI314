@@ -7,6 +7,7 @@
  */
 import type { ReleaseApi } from '@/types/sechub-release'
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { formatTime, useTableAutoHeight } from '@/hooks'
 
 import {
@@ -16,6 +17,33 @@ import {
   formatTestTypes,
   isSelectable,
 } from '../../composables/releaseCoverageRules'
+import { toApiCases, toRunResults } from '../../composables/secNavigation'
+
+const router = useRouter()
+
+/** 接口路径 / 有效用例数 → 用例脚本页并按该接口过滤 */
+function goCases(record: ReleaseApi) {
+  const target = toApiCases(record.api_path, record.http_method)
+  if (target)
+    void router.push(target)
+}
+
+/** 最近一次执行（不限窗口）→ 执行记录 */
+function goRun(record: ReleaseApi) {
+  const target = toRunResults(record.last_run_id)
+  if (target)
+    void router.push(target)
+}
+
+/** 覆盖状态只统计所选迭代窗口内的结果；窗口外执行过的话在这里说清楚，避免误读成「从没跑过」 */
+function outOfWindowTip(record: ReleaseApi): string {
+  return `所选迭代窗口内没有执行记录。窗口外最近一次执行：${formatTime(record.last_tested_at_any)}，判定 ${record.last_verdict_any || '-'}`
+}
+
+/** 窗口内与窗口外最近执行时间不同才需要额外提示 */
+function hasOutOfWindow(record: ReleaseApi): boolean {
+  return Boolean(record.last_tested_at_any) && record.last_tested_at_any !== record.last_tested_at
+}
 
 interface TablePagination {
   current: number
@@ -110,7 +138,9 @@ function isChecked(record: { api_path: string, http_method: string | null }): bo
       </a-table-column>
       <a-table-column title="接口路径" :width="300" ellipsis tooltip>
         <template #cell="{ record }">
-          {{ record.api_path }}
+          <a-link @click.stop="goCases(record)">
+            {{ record.api_path }}
+          </a-link>
         </template>
       </a-table-column>
       <a-table-column title="方法" :width="80">
@@ -131,14 +161,26 @@ function isChecked(record: { api_path: string, http_method: string | null }): bo
           </div>
         </template>
       </a-table-column>
-      <a-table-column title="覆盖状态" :width="100">
+      <a-table-column title="覆盖状态" :width="120">
         <template #cell="{ record }">
-          <a-tag :color="coverageStatusColor(record.coverage)" size="small">
+          <a-tooltip v-if="record.coverage === 'not_run' && record.last_tested_at_any" :content="outOfWindowTip(record)">
+            <a-tag :color="coverageStatusColor(record.coverage)" size="small">
+              {{ coverageStatusLabel(record.coverage) }}
+            </a-tag>
+          </a-tooltip>
+          <a-tag v-else :color="coverageStatusColor(record.coverage)" size="small">
             {{ coverageStatusLabel(record.coverage) }}
           </a-tag>
         </template>
       </a-table-column>
-      <a-table-column title="有效用例数" data-index="valid_case_cnt" :width="100" />
+      <a-table-column title="有效用例数" :width="110">
+        <template #cell="{ record }">
+          <a-link v-if="record.valid_case_cnt > 0" @click.stop="goCases(record)">
+            {{ record.valid_case_cnt }}
+          </a-link>
+          <span v-else>0</span>
+        </template>
+      </a-table-column>
       <a-table-column title="测试类型" :width="140">
         <template #cell="{ record }">
           {{ formatTestTypes(record.test_types || []) }}
@@ -154,9 +196,20 @@ function isChecked(record: { api_path: string, http_method: string | null }): bo
           {{ formatTime(record.source_updated_at) }}
         </template>
       </a-table-column>
-      <a-table-column title="最近执行时间" :width="150">
+      <a-table-column title="最近执行时间" :width="200">
         <template #cell="{ record }">
-          {{ formatTime(record.last_tested_at) }}
+          <div>
+            <a-link v-if="record.last_run_id" @click.stop="goRun(record)">
+              {{ formatTime(record.last_tested_at) }}
+            </a-link>
+            <span v-else>{{ formatTime(record.last_tested_at) }}</span>
+          </div>
+          <div v-if="hasOutOfWindow(record)" class="sub-text">
+            窗口外：{{ formatTime(record.last_tested_at_any) }} · {{ record.last_verdict_any || '-' }}
+            <a-link v-if="record.last_run_id" size="small" @click.stop="goRun(record)">
+              执行记录
+            </a-link>
+          </div>
         </template>
       </a-table-column>
     </template>

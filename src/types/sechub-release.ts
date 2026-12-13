@@ -137,6 +137,12 @@ export interface ReleaseApi {
   write_like: boolean
   /** 有效用例最新结果 HTTP 状态为 404 / 405 */
   contract_mismatch: boolean
+  /** 不限迭代窗口的最近一次执行时间（RFC3339）；覆盖状态仍只认窗口内，这里只给提示/跳转 */
+  last_tested_at_any?: string | null
+  /** 那次执行的有效判定 */
+  last_verdict_any?: string | null
+  /** 那次执行所属运行 id（跳「执行记录」） */
+  last_run_id?: string | null
 }
 
 /** 项目组统计行：项目组字段 + 平铺的计数 */

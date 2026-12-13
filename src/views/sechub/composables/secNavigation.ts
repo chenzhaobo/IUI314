@@ -18,6 +18,7 @@ const ROUTES = {
   dashboard: 'release-dashboard',
   coverage: 'release-coverage',
   apiResults: 'api-test-results',
+  apiCases: 'api-test-cases',
   formResults: 'form-results',
   formOverview: 'form-overview',
 } as const
@@ -139,6 +140,17 @@ export function toFormResults(query: DrillScopeQuery & { verdict?: string | null
 /** 表单概览页：按应用 / 表单定位 */
 export function toFormOverview(query: Pick<DrillScopeQuery, 'product_line' | 'app_number' | 'form_number'> = {}): RouteLocationRaw {
   return { name: ROUTES.formOverview, query: compactQuery(drillEntries(query)) }
+}
+
+/** API 测试用例页：按接口过滤（接收页读 api_path 预填左树范围） */
+export function toApiCases(apiPath: string, httpMethod?: string | null): RouteLocationRaw | null {
+  const path = text(apiPath)
+  if (!path)
+    return null
+  return {
+    name: ROUTES.apiCases,
+    query: compactQuery({ api_path: path, http_method: text(httpMethod).toUpperCase() }),
+  }
 }
 
 /** API 测试结果页：直接打开某接口详情；缺路径时没有可跳目标 */
