@@ -61,6 +61,7 @@ export const NEXT_ACTION_LABELS: Record<string, string> = {
 }
 
 export const RESULT_VERDICT_META: Record<string, { label: string, color: string }> = {
+  confirmed_safe: { label: '确认安全', color: 'green' },
   true_positive: { label: '真实漏洞', color: 'red' },
   false_positive: { label: '误报', color: 'orange' },
   test_defect: { label: '用例缺陷', color: 'orange' },

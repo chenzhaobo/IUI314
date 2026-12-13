@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import type { TableData } from '@arco-design/web-vue'
-import type { AgentCase, CaseDetailRow } from '@/types/api-agent'
-import { ref } from 'vue'
+import type { AgentCase, AgentResult, CaseDetailRow } from '@/types/api-agent'
+import { computed, ref } from 'vue'
 import ApiCaseDetailDrawer from '../ApiCaseDetailDrawer.vue'
+import { resultVerdictMeta, REVIEW_VERDICT_HINTS, TRIAL_VERDICT_HINTS } from '../apiAgentShared'
 
-defineProps<{ cases: AgentCase[] }>()
+const props = defineProps<{
+  cases: AgentCase[]
+  /** 最近一轮试跑的结果（与「试跑与复核」页签同源），按 case_id 关联 */
+  results?: AgentResult[]
+  resultsTrialRunId?: string | null
+}>()
 
 const detailVisible = ref(false)
 const selected = ref<CaseDetailRow | null>(null)
@@ -21,12 +27,66 @@ function reviewMeta(status?: string | null) {
     default: return { label: '待评审', color: 'gray' }
   }
 }
+
+/** 断言引擎的执行结论：通过/未通过只是断言结果，是否真安全看复核结论。 */
+const EXEC_VERDICT_META: Record<string, { label: string, color: string }> = {
+  PASS: { label: '通过', color: 'green' },
+  FAIL: { label: '未通过', color: 'red' },
+  REVIEW: { label: '待判定', color: 'orange' },
+  BLOCKED: { label: '阻塞', color: 'gray' },
+  ERROR: { label: '执行错误', color: 'purple' },
+}
+
+function execMeta(verdict?: string | null) {
+  return EXEC_VERDICT_META[verdict || ''] || { label: verdict || '未执行', color: 'gray' }
+}
+
+const resultByCaseId = computed(() => {
+  const map = new Map<string, AgentResult>()
+  for (const r of props.results || []) {
+    if (r.case_id && !map.has(r.case_id))
+      map.set(r.case_id, r)
+  }
+  return map
+})
+
+function resultOf(record: TableData) {
+  return resultByCaseId.value.get(String((record as unknown as AgentCase).id))
+}
+
+function trialHint(verdict?: string | null) {
+  return (verdict && TRIAL_VERDICT_HINTS[verdict]) || '本轮没有这条用例的执行结果'
+}
+
+function reviewHint(verdict?: string | null) {
+  return (verdict && REVIEW_VERDICT_HINTS[verdict]) || '待复核：尚未提交复核定性'
+}
+
+const summary = computed(() => {
+  const counts: Record<string, number> = { PASS: 0, FAIL: 0, REVIEW: 0, BLOCKED: 0, ERROR: 0, 未执行: 0 }
+  for (const c of props.cases) {
+    const r = resultByCaseId.value.get(c.id)
+    const key = r?.verdict && counts[r.verdict] !== undefined ? r.verdict : '未执行'
+    counts[key] += 1
+  }
+  return counts
+})
+
+const hasResults = computed(() => (props.results || []).length > 0)
 </script>
 
 <template>
   <div>
     <a-alert type="info" class="hint-alert">
       本页签是本轮 Agent 生成/回写的用例（含脚本绑定与测试点）。点击任意行可查看用例详情与脚本内容。
+      「执行结果」取自最近一轮试跑（与「试跑与复核」页签同源）：<b>通过/未通过只是断言结果，是否真安全以「复核结论」为准</b>。
+    </a-alert>
+    <a-alert v-if="hasResults" type="normal" class="hint-alert">
+      最近一轮试跑（{{ resultsTrialRunId ? resultsTrialRunId.slice(-8) : '未知' }}）：共 {{ cases.length }} 条用例 ——
+      通过 {{ summary.PASS }} / 未通过 {{ summary.FAIL }} / 待判定 {{ summary.REVIEW }} / 阻塞 {{ summary.BLOCKED }} / 执行错误 {{ summary.ERROR }} / 未执行 {{ summary['未执行'] }}
+    </a-alert>
+    <a-alert v-else type="warning" class="hint-alert">
+      还没有试跑结果，用例是否通过要等试跑后才有。
     </a-alert>
     <a-table :data="cases" :pagination="false" row-key="id" size="small" :scroll="{ y: 400 }" class="case-table" @row-click="open">
       <template #columns>
@@ -39,6 +99,42 @@ function reviewMeta(status?: string | null) {
         <a-table-column title="接口" data-index="api_path" :width="200" ellipsis tooltip />
         <a-table-column title="类型" data-index="test_type" :width="110" />
         <a-table-column title="角色" data-index="test_role" :width="80" />
+        <a-table-column :width="110">
+          <template #title>
+            <a-tooltip content="断言引擎的原始执行结论（最近一轮试跑）">
+              <span>执行结果</span>
+            </a-tooltip>
+          </template>
+          <template #cell="{ record }">
+            <a-tooltip :content="trialHint(resultOf(record)?.verdict)">
+              <a-tag :color="execMeta(resultOf(record)?.verdict).color">
+                {{ execMeta(resultOf(record)?.verdict).label }}
+              </a-tag>
+            </a-tooltip>
+          </template>
+        </a-table-column>
+        <a-table-column :width="120">
+          <template #title>
+            <a-tooltip content="AI 读证据后的定性；未复核的结果不允许 API 判 passed">
+              <span>复核结论</span>
+            </a-tooltip>
+          </template>
+          <template #cell="{ record }">
+            <a-tooltip :content="reviewHint(resultOf(record)?.review_verdict)">
+              <a-tag :color="resultVerdictMeta(resultOf(record)?.review_verdict ?? undefined).color">
+                {{ resultVerdictMeta(resultOf(record)?.review_verdict ?? undefined).label }}
+              </a-tag>
+            </a-tooltip>
+          </template>
+        </a-table-column>
+        <a-table-column title="HTTP / 耗时" :width="120">
+          <template #cell="{ record }">
+            <span v-if="resultOf(record)">
+              {{ resultOf(record)?.http_status ?? '--' }} / {{ resultOf(record)?.elapsed_ms ?? '--' }}ms
+            </span>
+            <span v-else>--</span>
+          </template>
+        </a-table-column>
         <a-table-column title="测试点" data-index="test_point" :width="260" ellipsis tooltip />
         <a-table-column title="脚本" data-index="script_path" :width="180" ellipsis tooltip />
         <a-table-column title="评审" :width="90">

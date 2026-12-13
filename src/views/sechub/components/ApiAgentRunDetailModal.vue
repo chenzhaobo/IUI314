@@ -96,7 +96,7 @@ function close() {
           />
         </a-tab-pane>
         <a-tab-pane key="cases" title="用例">
-          <RunCasePane :cases="detail.cases || []" />
+          <RunCasePane :cases="detail.cases || []" :results="detail.results || []" :results-trial-run-id="detail.results_trial_run_id" />
         </a-tab-pane>
         <a-tab-pane key="custom-audit" title="静态补审">
           <RunCustomAuditPane :overview="detail.custom_audit" :candidates="detail.candidates || []" />
