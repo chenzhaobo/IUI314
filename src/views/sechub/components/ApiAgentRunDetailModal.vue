@@ -39,6 +39,7 @@ const {
   gateItems,
   steps,
   defectReports,
+  defectRelated,
   defectReportsLoading,
   load,
   fetchAuditMd,
@@ -123,7 +124,7 @@ function close() {
           />
         </a-tab-pane>
         <a-tab-pane key="defect-report" title="缺陷报告">
-          <RunDefectReportPane :defects="defectReports" :loading="defectReportsLoading" @reload="loadDefectReports" />
+          <RunDefectReportPane :defects="defectReports" :loading="defectReportsLoading" :related="defectRelated" @reload="loadDefectReports" />
         </a-tab-pane>
         <a-tab-pane key="journal" title="工作日志">
           <RunTimingPanel :timings="pipeline?.timings" :sessions="pipeline?.sessions || []" />

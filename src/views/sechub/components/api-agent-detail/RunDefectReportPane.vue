@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import type { AgentRunDefect, DefectReport } from '@/types/api-agent'
+import type { AgentRunDefect, AgentRunDefectRelated, DefectReport } from '@/types/api-agent'
 import { MdPreview } from 'md-editor-v3'
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { downloadText } from '@/hooks'
 import 'md-editor-v3/lib/style.css'
 
-defineProps<{
+const props = defineProps<{
   defects: AgentRunDefect[]
   loading: boolean
+  related?: AgentRunDefectRelated | null
 }>()
 const emit = defineEmits<{
   reload: []
@@ -34,6 +36,15 @@ function priorityMeta(s?: string | null) {
 function reportStatusMeta(s?: string) {
   return REPORT_STATUS_META[s || ''] || { label: s || '--', color: 'gray' }
 }
+const emptyDescription = computed(() => {
+  const other = props.related?.other_defect_count || 0
+  if (other > 0) {
+    const path = props.related?.api_path || '该接口'
+    return `本派发没有新建缺陷，但 ${path} 在其他派发/静态补审里已有 ${other} 条缺陷，见「缺陷追踪」`
+  }
+  return '本派发暂无自动创建的缺陷'
+})
+
 function openDefect(id: string) {
   void router.push({ name: 'defect', query: { defect_id: id } })
 }
@@ -48,8 +59,9 @@ function downloadReport(defect: AgentRunDefect, report: DefectReport) {
 <template>
   <div>
     <a-alert type="info" class="hint-alert">
-      这里展示本派发复核确认（true_positive）后自动创建的缺陷，及其每轮 AI 缺陷报告。
-      一个缺陷对应一份报告、每轮都有；缺陷本体与同步在「缺陷追踪」管理，此处是按轮次查看入口。
+      这里展示**本派发**自动创建的缺陷及其每轮 AI 缺陷报告：动态结果复核判 true_positive 的，
+      以及静态补审判 confirmed 的。一个缺陷对应一份报告、每轮都有；缺陷本体与同步在「缺陷追踪」管理，
+      此处是按轮次查看入口。
     </a-alert>
     <div class="toolbar">
       <a-button size="small" type="outline" :loading="loading" @click="emit('reload')">
@@ -60,7 +72,7 @@ function downloadReport(defect: AgentRunDefect, report: DefectReport) {
       </a-button>
     </div>
     <a-spin :loading="loading" style="display: block">
-      <a-empty v-if="!defects.length && !loading" description="本派发暂无自动创建的缺陷" />
+      <a-empty v-if="!defects.length && !loading" :description="emptyDescription" />
       <div v-for="defect in defects" :key="defect.id" class="defect-card">
         <div class="defect-head">
           <span class="defect-code">{{ defect.defect_code || defect.id.slice(-8) }}</span>

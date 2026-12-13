@@ -369,6 +369,12 @@ export interface DefectReport {
 }
 
 /** Agent 详情「缺陷报告」页签：本派发自动创建的缺陷 + 其轮次报告 */
+/** 本派发为空时，同接口在别的派发/补审里已有的缺陷数量（只给提示，不混进本派发列表）。 */
+export interface AgentRunDefectRelated {
+  api_path?: string | null
+  other_defect_count?: number
+}
+
 export interface AgentRunDefect {
   id: string
   defect_code?: string | null

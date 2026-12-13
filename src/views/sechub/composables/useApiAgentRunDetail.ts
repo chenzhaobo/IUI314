@@ -1,5 +1,5 @@
 import type { Ref } from 'vue'
-import type { AgentAudit, AgentPipelineGate, AgentPipelineStep, AgentResult, AgentRunDefect, AgentRunDetail } from '@/types/api-agent'
+import type { AgentAudit, AgentPipelineGate, AgentPipelineStep, AgentResult, AgentRunDefect, AgentRunDefectRelated, AgentRunDetail } from '@/types/api-agent'
 import { Message } from '@arco-design/web-vue'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { ApiSecDefect, ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
@@ -30,6 +30,7 @@ export function useApiAgentRunDetail(visible: Ref<boolean>, runId: Ref<string>) 
   const activeTab = ref('overview')
   const selectedTrialRunId = ref<string | undefined>(undefined)
   const defectReports = ref<AgentRunDefect[]>([])
+  const defectRelated = ref<AgentRunDefectRelated | null>(null)
   const defectReportsLoading = ref(false)
   let timer: ReturnType<typeof setInterval> | null = null
 
@@ -134,8 +135,9 @@ export function useApiAgentRunDetail(visible: Ref<boolean>, runId: Ref<string>) 
       return
     defectReportsLoading.value = true
     try {
-      const data = await getAction<{ list: AgentRunDefect[] }>(ApiSecDefect.byRun, { run_id: runId.value })
+      const data = await getAction<{ list: AgentRunDefect[], related?: AgentRunDefectRelated }>(ApiSecDefect.byRun, { run_id: runId.value })
       defectReports.value = data?.list || []
+      defectRelated.value = data?.related || null
     }
     finally {
       defectReportsLoading.value = false
@@ -187,6 +189,7 @@ export function useApiAgentRunDetail(visible: Ref<boolean>, runId: Ref<string>) 
     if (v) {
       detail.value = null
       defectReports.value = []
+      defectRelated.value = null
       activeTab.value = 'overview'
       selectedTrialRunId.value = undefined
       void load()
@@ -214,6 +217,7 @@ export function useApiAgentRunDetail(visible: Ref<boolean>, runId: Ref<string>) 
     customAuditCounts,
     trialOptions,
     defectReports,
+    defectRelated,
     defectReportsLoading,
     load,
     loadResults,
