@@ -14,6 +14,9 @@ import type {
  *   · 右表（用例）：该用例的历史执行（GET /sechub/test-results/cases/history）；
  *   · 详情：统一打开执行证据抽屉（请求/响应/断言/AI 复核）。
  *
+ * 页签「用例结果」即上面的左树用例视图；「静态扫描」按任务/接口看 API 静态扫描
+ * （原自定义扫描）的逐接口结论，不要求读整份长报告。
+ *
  * Agent 试跑、手动执行、定时回归都写入同一结果表，`latest_source` 只做来源提示；
  * 发版结论不读这里，另有迭代任务轮次口径。
  */
@@ -24,6 +27,7 @@ import ListPage from '@/components/common/ListPage.vue'
 import { formatTime } from '@/hooks'
 import ApiInventoryTree from '@/views/metadata/components/ApiInventoryTree.vue'
 import { TEST_TYPE_LABELS } from './components/apiTestShared'
+import CustomApiScanResults from './components/CustomApiScanResults.vue'
 import ResultEvidenceDrawer from './components/ResultEvidenceDrawer.vue'
 import { fetchApiCases, fetchCaseHistory } from './services/testResultsService'
 
@@ -66,6 +70,8 @@ function caseLabel(row: { case_code?: string | null, title?: string | null, id?:
 }
 
 const route = useRoute()
+/** cases=左树用例结果；static=API 静态扫描（原自定义扫描）逐接口结论 */
+const activeTab = ref<'cases' | 'static'>('cases')
 const dimension = ref('app')
 const scope = ref<{ kind: string, code: string, label: string, appNumber: string, apiPath?: string, caseId?: string }>({
   kind: 'all',
@@ -319,7 +325,7 @@ onMounted(() => {
 
 <template>
   <div class="api-test-results">
-    <ListPage :aside-width="320" aside-resizable :aside-max-width="560">
+    <ListPage :aside-width="320" :aside-visible="activeTab === 'cases'" aside-resizable :aside-max-width="560">
       <template #aside-title>
         <div class="aside-title-row">
           <span>归属维度</span>
@@ -345,60 +351,79 @@ onMounted(() => {
 
       <template #filter>
         <div class="filter-bar">
-          <div class="f-wide">
-            <a-input
-              v-model="filters.keyword"
-              placeholder="接口路径 / 用例标题 / 用例编码"
-              allow-clear
-              @press-enter="handleSearch"
-              @clear="handleSearch"
-            />
-          </div>
-          <div class="f-mid">
-            <a-select v-model="filters.test_type" placeholder="测试类型" allow-clear @change="handleSearch">
-              <a-option v-for="(label, code) in TEST_TYPE_LABELS" :key="code" :value="code">
-                {{ label }}
-              </a-option>
-            </a-select>
-          </div>
-          <div class="f-sm">
-            <a-select v-model="filters.verdict" placeholder="最新判定" allow-clear @change="handleSearch">
-              <a-option v-for="(meta, value) in VERDICT_META" :key="value" :value="value">
-                {{ meta.label }}
-              </a-option>
-            </a-select>
-          </div>
-          <a-checkbox v-model="filters.only_executed" @change="handleSearch">
-            只看有执行记录
-          </a-checkbox>
-          <a-button type="primary" @click="handleSearch">
-            查询
-          </a-button>
-          <a-button @click="handleReset">
-            重置
-          </a-button>
+          <a-radio-group v-model="activeTab" type="button" size="small">
+            <a-radio value="cases">
+              用例结果
+            </a-radio>
+            <a-radio value="static">
+              静态扫描
+            </a-radio>
+          </a-radio-group>
+
+          <template v-if="activeTab === 'cases'">
+            <div class="f-wide">
+              <a-input
+                v-model="filters.keyword"
+                placeholder="接口路径 / 用例标题 / 用例编码"
+                allow-clear
+                @press-enter="handleSearch"
+                @clear="handleSearch"
+              />
+            </div>
+            <div class="f-mid">
+              <a-select v-model="filters.test_type" placeholder="测试类型" allow-clear @change="handleSearch">
+                <a-option v-for="(label, code) in TEST_TYPE_LABELS" :key="code" :value="code">
+                  {{ label }}
+                </a-option>
+              </a-select>
+            </div>
+            <div class="f-sm">
+              <a-select v-model="filters.verdict" placeholder="最新判定" allow-clear @change="handleSearch">
+                <a-option v-for="(meta, value) in VERDICT_META" :key="value" :value="value">
+                  {{ meta.label }}
+                </a-option>
+              </a-select>
+            </div>
+            <a-checkbox v-model="filters.only_executed" @change="handleSearch">
+              只看有执行记录
+            </a-checkbox>
+            <a-button type="primary" @click="handleSearch">
+              查询
+            </a-button>
+            <a-button @click="handleReset">
+              重置
+            </a-button>
+          </template>
         </div>
       </template>
 
       <template #toolbar>
-        <a-tag v-if="scopeHint" color="arcoblue">
-          {{ scopeHint }}
-        </a-tag>
-        <div class="toolbar-spacer" />
-        <template v-if="!selectedCaseId">
-          <span class="stat">用例 {{ scopeCases.total }}</span>
-          <span class="stat">已执行 {{ scopeCases.executed }}</span>
-          <span class="stat fail">未通过 {{ scopeCases.failed }}</span>
-          <a-tag v-if="scopeCases.revalidate" color="orangered">
-            需重验 {{ scopeCases.revalidate }}
+        <template v-if="activeTab === 'cases'">
+          <a-tag v-if="scopeHint" color="arcoblue">
+            {{ scopeHint }}
           </a-tag>
+          <div class="toolbar-spacer" />
+          <template v-if="!selectedCaseId">
+            <span class="stat">用例 {{ scopeCases.total }}</span>
+            <span class="stat">已执行 {{ scopeCases.executed }}</span>
+            <span class="stat fail">未通过 {{ scopeCases.failed }}</span>
+            <a-tag v-if="scopeCases.revalidate" color="orangered">
+              需重验 {{ scopeCases.revalidate }}
+            </a-tag>
+          </template>
+        </template>
+        <template v-else>
+          <span class="hint">按任务和接口独立查看 API 静态扫描结论</span>
+          <div class="toolbar-spacer" />
         </template>
       </template>
 
       <template #default="{ tableHeight }">
+        <CustomApiScanResults v-if="activeTab === 'static'" :table-height="tableHeight" />
+
         <!-- 用例节点：历史执行 -->
         <a-table
-          v-if="selectedCaseId"
+          v-if="activeTab === 'cases' && selectedCaseId"
           :data="paginatedHistory"
           :loading="historyLoading"
           :pagination="historyPagination"
@@ -469,7 +494,7 @@ onMounted(() => {
 
         <!-- API / 应用 / 分组 / 全部：各用例最新结果 -->
         <a-table
-          v-else
+          v-else-if="activeTab === 'cases'"
           :data="paginatedRows"
           :loading="loading"
           :pagination="pagination"
@@ -609,6 +634,8 @@ onMounted(() => {
 
 .stat { color: var(--color-text-2); font-size: 12px; }
 .stat.fail { color: rgb(var(--danger-6)); }
+
+.hint { color: var(--color-text-3); font-size: 12px; }
 
 .cell-stack {
   display: flex;
