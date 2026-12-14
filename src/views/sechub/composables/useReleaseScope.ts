@@ -204,7 +204,13 @@ export function useReleaseScope() {
     await loadRounds()
   }
 
-  /** URL 为主：范围变化后写回 query，刷新/复制链接可复现。 */
+  /**
+   * URL 为主：范围变化后写回 query，刷新/复制链接可复现。
+   *
+   * 刻意不走 `router.replace`：app-main 用 `route.fullPath` 做组件 key，任何 query 变化都会销毁重建
+   * 页面实例，把用户刚设的筛选、勾选、分页、左树状态全部清掉（接口覆盖页实测：设完产品领域后
+   * 页面整页重建、条件被 init 清空）。这里只静默改地址栏，路由不变、组件不重建。
+   */
   function startPersistWatcher() {
     if (sharedWatcherStarted || !sharedRouter)
       return
@@ -218,7 +224,8 @@ export function useReleaseScope() {
         for (const key of SCOPE_QUERY_KEYS)
           delete query[key]
         Object.assign(query, scopeQueryOf(selection.value, roundId.value))
-        void sharedRouter.replace({ query })
+        // vue-router 5 的 popstate 用地址栏算目标位置，state 只用来算方向，原样保留即可
+        window.history.replaceState(window.history.state, '', sharedRouter.resolve({ path: route.path, query }).href)
       },
     )
   }
