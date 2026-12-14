@@ -11,6 +11,7 @@ import { postAction } from '@/hooks'
 import { useApiAgentRunDetail } from '@/views/sechub/composables/useApiAgentRunDetail'
 import RunAuditReportPane from './api-agent-detail/RunAuditReportPane.vue'
 import RunCasePane from './api-agent-detail/RunCasePane.vue'
+import RunChecklistPane from './api-agent-detail/RunChecklistPane.vue'
 import RunCustomAuditPane from './api-agent-detail/RunCustomAuditPane.vue'
 import RunDefectReportPane from './api-agent-detail/RunDefectReportPane.vue'
 import RunFindingsPane from './api-agent-detail/RunFindingsPane.vue'
@@ -53,9 +54,16 @@ const {
 const overrideVisible = ref(false)
 const overrideReason = ref('')
 const overrideSubmitting = ref(false)
-const overrideTarget = ref<'cases' | 'results'>('cases')
+const overrideTarget = ref<'cases' | 'results' | 'audit'>('cases')
+const overrideTitle = computed(() => {
+  if (overrideTarget.value === 'cases')
+    return '人工放行用例门禁'
+  if (overrideTarget.value === 'results')
+    return '人工放行结果门禁'
+  return '人工放行最终审计'
+})
 
-function openOverride(target: 'cases' | 'results') {
+function openOverride(target: 'cases' | 'results' | 'audit') {
   overrideTarget.value = target
   overrideReason.value = ''
   overrideVisible.value = true
@@ -70,6 +78,24 @@ const canOverrideCasesGate = computed(() => {
     return false
   return d.cases_gate_status !== 'passed'
 })
+
+/** 最终审计未通过/待修复时可重新发起审计或人工放行（仅在非 strict 流水线） */
+const canAuditActions = computed(() => {
+  const d = dispatch.value
+  if (!d || d.pipeline_mode === 'strict')
+    return false
+  return d.final_audit_status === 'failed' || d.final_audit_status === 'needs_fix'
+})
+const auditRetrying = ref(false)
+async function retryAudit() {
+  auditRetrying.value = true
+  const res = await postAction<{ message?: string, round?: number }>(resolveStaticScanApi(ApiSecScan.apiAgentAudit, { run_id: props.runId }))
+  auditRetrying.value = false
+  if (res === null)
+    return
+  Message.success(res.message || `最终审计已启动（第 ${res.round || '?'} 轮）`)
+  await load()
+}
 
 /** 结果门禁未通过、且已经试跑过时允许人工放行（复核是否在跑由后端再校验一次） */
 const canOverrideResultsGate = computed(() => {
@@ -88,12 +114,16 @@ async function submitOverride() {
     return
   }
   overrideSubmitting.value = true
-  const api = overrideTarget.value === 'cases' ? ApiSecScan.apiAgentCasesGateOverride : ApiSecScan.apiAgentResultsGateOverride
+  const api = overrideTarget.value === 'cases'
+    ? ApiSecScan.apiAgentCasesGateOverride
+    : overrideTarget.value === 'results'
+      ? ApiSecScan.apiAgentResultsGateOverride
+      : ApiSecScan.apiAgentAuditOverride
   const res = await postAction<{ woke?: boolean }>(resolveStaticScanApi(api, { run_id: props.runId }), { reason })
   overrideSubmitting.value = false
   if (res === null)
     return
-  Message.success(res.woke === false ? '已放行，等待唤醒' : '已放行并唤醒主会话')
+  Message.success(overrideTarget.value === 'audit' ? '已人工放行最终审计，任务标记完成' : (res.woke === false ? '已放行，等待唤醒' : '已放行并唤醒主会话'))
   overrideVisible.value = false
   overrideReason.value = ''
   await load()
@@ -148,17 +178,37 @@ function close() {
         >
           人工放行结果门禁
         </a-button>
+        <a-button
+          v-if="canAuditActions"
+          size="mini"
+          type="outline"
+          :loading="auditRetrying"
+          @click="retryAudit"
+        >
+          重新审计
+        </a-button>
+        <a-button
+          v-if="canAuditActions"
+          size="mini"
+          type="outline"
+          status="warning"
+          @click="openOverride('audit')"
+        >
+          人工放行审计
+        </a-button>
       </div>
     </template>
     <a-modal
       v-model:visible="overrideVisible"
-      :title="overrideTarget === 'cases' ? '人工放行用例门禁' : '人工放行结果门禁'"
+      :title="overrideTitle"
       :ok-loading="overrideSubmitting"
       ok-text="确认放行"
       @ok="submitOverride"
     >
       <a-alert type="warning" style="margin-bottom: 8px">
-        放行后门禁直接判通过，Agent 会接着写脚本/试跑。被放行的门禁问题会连同你的理由写进工作日志留痕。
+        {{ overrideTarget === 'audit'
+          ? '放行后最终审计直接判通过、任务标记完成，理由会写入审计记录留痕。'
+          : '放行后门禁直接判通过，Agent 会接着写脚本/试跑。被放行的门禁问题会连同你的理由写进工作日志留痕。' }}
       </a-alert>
       <a-textarea v-model="overrideReason" :auto-size="{ minRows: 3, maxRows: 6 }" placeholder="放行理由（必填，至少 10 个字）：用例/需求为什么可以放行" />
     </a-modal>
@@ -167,6 +217,9 @@ function close() {
       <a-tabs v-if="detail" v-model:active-key="activeTab" lazy-load class="detail-tabs">
         <a-tab-pane key="overview" title="概览">
           <RunOverviewPane :dispatch="dispatch" :pipeline="pipeline" :latest-audit="latestAudit" :candidates="detail.candidates || []" :contexts="detail.contexts || []" />
+        </a-tab-pane>
+        <a-tab-pane key="checklist" title="检查项">
+          <RunChecklistPane :run-id="runId" />
         </a-tab-pane>
         <a-tab-pane key="requirement" title="需求">
           <RunRequirementPane

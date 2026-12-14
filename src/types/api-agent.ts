@@ -446,3 +446,64 @@ export interface AgentRunListItem {
   failed_reason?: string | null
   created_at?: string | null
 }
+
+// ── 检查项清单（Agent 详情「检查项」页签）──────────────────────
+export type AgentChecklistStatus = 'pass' | 'na' | 'review' | 'fail'
+
+export interface AgentChecklistRiskView {
+  risk: string
+  status: string
+  evidence: string
+}
+
+export interface AgentChecklistCaseView {
+  case_code?: string | null
+  test_type?: string | null
+  verdict?: string | null
+  review_verdict?: string | null
+  defect_code?: string | null
+}
+
+export interface AgentChecklistAuditView {
+  task_id: string
+  verdict?: string | null
+  locate_status?: string | null
+  summary?: string | null
+}
+
+export interface AgentChecklistItem {
+  key: string
+  group: string
+  label: string
+  status: AgentChecklistStatus
+  legacy: boolean
+  reasons: string[]
+  evidence: {
+    risks: AgentChecklistRiskView[]
+    missing_risks: string[]
+    cases: AgentChecklistCaseView[]
+    audit: AgentChecklistAuditView | null
+  }
+}
+
+export interface AgentChecklistSummary {
+  pass: number
+  na: number
+  review: number
+  fail: number
+  total: number
+  legacy_uncovered: number
+}
+
+export interface AgentChecklistApi {
+  api_path: string
+  summary: AgentChecklistSummary
+  items: AgentChecklistItem[]
+}
+
+export interface AgentChecklist {
+  run_id: string
+  trial_run_id?: string | null
+  apis: AgentChecklistApi[]
+  summary: AgentChecklistSummary
+}
