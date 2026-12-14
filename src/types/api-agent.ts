@@ -411,6 +411,10 @@ export interface AgentRunListItem {
   trial_pass: number
   trial_fail: number
   trial_total: number
+  /** 最新一轮试跑的复核结论分布（true_positive/confirmed_safe/.../unreviewed → 条数） */
+  review_verdicts?: Record<string, number>
+  /** 任意一轮试跑里 true_positive 的条数（过滤与提示用） */
+  true_positive_any?: number
   finding_cnt: number
   coverage_gap_cnt: number
   pipeline: {

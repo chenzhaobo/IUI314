@@ -32,6 +32,29 @@ const total = ref(0)
 const pageNum = ref(1)
 const pageSize = ref(20)
 const keyword = ref('')
+/** 复核结论筛选：''=全部，'true'=有真漏洞，'false'=无真漏洞 */
+const truePositiveFilter = ref<'' | 'true' | 'false'>('')
+
+function onTruePositiveFilterChange() {
+  pageNum.value = 1
+  void loadRuns()
+}
+
+/** 复核结论列：只展示非零项 */
+const VERDICT_TAGS: Array<{ key: string, label: string, color: string }> = [
+  { key: 'true_positive', label: '真漏洞', color: 'red' },
+  { key: 'needs_deeper_audit', label: '需深挖', color: 'blue' },
+  { key: 'confirmed_safe', label: '确认安全', color: 'green' },
+  { key: 'false_positive', label: '误报', color: 'orange' },
+  { key: 'test_defect', label: '用例缺陷', color: 'orange' },
+  { key: 'env_blocked', label: '环境阻塞', color: 'gray' },
+  { key: 'unreviewed', label: '未复核', color: 'gray' },
+]
+
+function verdictTags(record: AgentRunListItem) {
+  const counts = record.review_verdicts || {}
+  return VERDICT_TAGS.filter(tag => (counts[tag.key] || 0) > 0).map(tag => ({ ...tag, count: counts[tag.key] }))
+}
 
 // ── 勾选 / 批量操作 ──────────────────────────────────────
 const selectedKeys = ref<(string | number)[]>([])
@@ -66,6 +89,7 @@ async function loadRuns() {
       page_num: pageNum.value,
       page_size: pageSize.value,
       keyword: keyword.value || undefined,
+      has_true_positive: truePositiveFilter.value === '' ? undefined : truePositiveFilter.value === 'true',
     })
     if (!data)
       return
@@ -280,6 +304,17 @@ onUnmounted(() => {
           Agent反馈
         </a-button>
         <div class="toolbar-spacer" />
+        <a-select v-model="truePositiveFilter" style="width: 160px" @change="onTruePositiveFilterChange">
+          <a-option value="">
+            复核结论：全部
+          </a-option>
+          <a-option value="true">
+            有真漏洞
+          </a-option>
+          <a-option value="false">
+            无真漏洞
+          </a-option>
+        </a-select>
         <a-input v-model="keyword" placeholder="范围/状态" allow-clear style="width: 200px" @press-enter="loadRuns" @clear="loadRuns" />
         <a-button @click="loadRuns">
           刷新
@@ -372,6 +407,19 @@ onUnmounted(() => {
             <a-table-column title="试跑 PASS / FAIL" :width="140">
               <template #cell="{ record }">
                 {{ record.trial_pass }} / {{ record.trial_fail }}
+              </template>
+            </a-table-column>
+            <a-table-column title="复核结论（最新轮）" :width="200">
+              <template #cell="{ record }">
+                <a-space v-if="verdictTags(record).length" :size="4" wrap>
+                  <a-tag v-for="tag in verdictTags(record)" :key="tag.key" :color="tag.color" size="small">
+                    {{ tag.label }} {{ tag.count }}
+                  </a-tag>
+                </a-space>
+                <span v-else>-</span>
+                <div v-if="(record.true_positive_any || 0) > 0 && !(record.review_verdicts?.true_positive)" class="stage-hint">
+                  历史轮次有真漏洞 {{ record.true_positive_any }}
+                </div>
               </template>
             </a-table-column>
             <a-table-column title="门禁" :width="170">
