@@ -478,6 +478,9 @@ export enum ApiSecScan {
   apiAgentRetry = '/sechub/scan/api-agent/runs/{run_id}/retry',
   /** 阶段级重试：保留用例/脚本/试跑产物与轮次，只重试当前阶段 */
   apiAgentRetryStage = '/sechub/scan/api-agent/runs/{run_id}/retry-stage',
+  apiAgentFindingStatus = '/sechub/scan/api-agent/runs/{run_id}/findings/{finding_id}/status',
+  apiAgentContextReview = '/sechub/scan/api-agent/runs/{run_id}/context/review',
+  apiAgentCasesGateOverride = '/sechub/scan/api-agent/runs/{run_id}/cases-gate/override',
   apiAgentFeedback = '/sechub/scan/api-agent/feedback',
   apiAgentFeedbackStatus = '/sechub/scan/api-agent/feedback/{id}/status',
   apiAgentReview = '/sechub/scan/api-agent/runs/{run_id}/review',

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type { AgentCoverageGap, AgentFinding } from '@/types/api-agent'
-import { formatTime } from '@/hooks'
+import { Message } from '@arco-design/web-vue'
+import { ref } from 'vue'
+import { ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
+import { formatTime, postAction } from '@/hooks'
 import {
   FINDING_REVIEW_HINT,
   findingKindMeta,
@@ -10,10 +13,45 @@ import {
   stageLabel,
 } from '../apiAgentShared'
 
-defineProps<{
+const props = defineProps<{
   findings: AgentFinding[]
   coverageGaps: AgentCoverageGap[]
+  runId: string
 }>()
+const emit = defineEmits<{ changed: [] }>()
+
+/** 人工处理 finding：已处理 / 误报，必须写说明（留痕，并让门禁的 open_findings 收敛） */
+const handleVisible = ref(false)
+const handleFindingId = ref('')
+const handleStatus = ref<'resolved' | 'rejected'>('resolved')
+const handleNote = ref('')
+const handleSubmitting = ref(false)
+
+function openHandle(record: AgentFinding, status: 'resolved' | 'rejected') {
+  handleFindingId.value = record.id
+  handleStatus.value = status
+  handleNote.value = ''
+  handleVisible.value = true
+}
+
+async function submitHandle() {
+  const note = handleNote.value.trim()
+  if (note.length < 5) {
+    Message.warning('处理说明至少 5 个字')
+    return
+  }
+  handleSubmitting.value = true
+  const res = await postAction(
+    resolveStaticScanApi(ApiSecScan.apiAgentFindingStatus, { run_id: props.runId, finding_id: handleFindingId.value }),
+    { status: handleStatus.value, note },
+  )
+  handleSubmitting.value = false
+  if (res === null)
+    return
+  Message.success(handleStatus.value === 'resolved' ? '已标记为已处理' : '已标记为误报')
+  handleVisible.value = false
+  emit('changed')
+}
 </script>
 
 <template>
@@ -81,6 +119,19 @@ defineProps<{
             {{ formatTime(record.resolved_at) }}
           </template>
         </a-table-column>
+        <a-table-column title="人工处理" :width="150">
+          <template #cell="{ record }">
+            <a-space v-if="record.status === 'open'" :size="4">
+              <a-button size="mini" type="outline" status="success" @click="openHandle(record, 'resolved')">
+                已处理
+              </a-button>
+              <a-button size="mini" type="outline" status="warning" @click="openHandle(record, 'rejected')">
+                误报
+              </a-button>
+            </a-space>
+            <span v-else>-</span>
+          </template>
+        </a-table-column>
       </template>
       <template #expand-row="{ record }">
         <div class="finding-detail">
@@ -108,6 +159,16 @@ defineProps<{
         <a-empty description="没有评审 finding" />
       </template>
     </a-table>
+
+    <a-modal
+      v-model:visible="handleVisible"
+      :title="handleStatus === 'resolved' ? '标记为已处理' : '标记为误报'"
+      :ok-loading="handleSubmitting"
+      ok-text="提交"
+      @ok="submitHandle"
+    >
+      <a-textarea v-model="handleNote" :auto-size="{ minRows: 3, maxRows: 6 }" placeholder="处理说明（必填，至少 5 个字）：怎么处理的 / 为什么是误报" />
+    </a-modal>
 
     <a-divider orientation="left">
       覆盖缺口

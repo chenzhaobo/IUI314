@@ -1,17 +1,53 @@
 <script setup lang="ts">
 import type { AgentDispatch, AgentRunContext } from '@/types/api-agent'
+import { Message } from '@arco-design/web-vue'
 import { MdPreview } from 'md-editor-v3'
 import { ref } from 'vue'
+import { ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
+import { postAction } from '@/hooks'
 import ApiContextDrawer from '@/views/metadata/components/ApiContextDrawer.vue'
 import 'md-editor-v3/lib/style.css'
 
-defineProps<{
+const props = defineProps<{
   dispatch?: AgentDispatch
   contexts: AgentRunContext[]
   contextsMissing: string[]
   runId: string
 }>()
 const emit = defineEmits<{ refresh: [] }>()
+
+/** 人工裁决背景需求：复用独立评审的校验（内容太短/风险清单不合法会被拒），只是裁决人换成你 */
+const reviewVisible = ref(false)
+const reviewApiPath = ref('')
+const reviewVerdict = ref<'approved' | 'rejected'>('approved')
+const reviewComment = ref('')
+const reviewSubmitting = ref(false)
+
+function openReview(apiPath: string, verdict: 'approved' | 'rejected') {
+  reviewApiPath.value = apiPath
+  reviewVerdict.value = verdict
+  reviewComment.value = ''
+  reviewVisible.value = true
+}
+
+async function submitReview() {
+  const comment = reviewComment.value.trim()
+  if (comment.length < 5) {
+    Message.warning('裁决说明至少 5 个字')
+    return
+  }
+  reviewSubmitting.value = true
+  const res = await postAction(
+    resolveStaticScanApi(ApiSecScan.apiAgentContextReview, { run_id: props.runId }),
+    { api_path: reviewApiPath.value, verdict: reviewVerdict.value, comment },
+  )
+  reviewSubmitting.value = false
+  if (res === null)
+    return
+  Message.success(reviewVerdict.value === 'approved' ? '已裁决通过' : '已驳回')
+  reviewVisible.value = false
+  emit('refresh')
+}
 
 function reviewMeta(s?: string | null) {
   switch (s) {
@@ -63,6 +99,18 @@ function editorIdForApi(apiPath: string): string {
     <a-alert v-if="contextsMissing.length" type="warning" class="missing-alert">
       有 {{ contextsMissing.length }} 个候选 API 尚未录入背景需求：{{ contextsMissing.slice(0, 5).join('、') }}{{ contextsMissing.length > 5 ? ' 等' : '' }}
     </a-alert>
+    <a-modal
+      v-model:visible="reviewVisible"
+      :title="reviewVerdict === 'approved' ? '人工裁决通过背景需求' : '人工驳回背景需求'"
+      :ok-loading="reviewSubmitting"
+      ok-text="提交"
+      @ok="submitReview"
+    >
+      <a-alert type="info" style="margin-bottom: 8px">
+        裁决通过会走与独立评审同一套校验（业务说明太短、风险清单不合法、写接口缺造数契约都会被拒）。
+      </a-alert>
+      <a-textarea v-model="reviewComment" :auto-size="{ minRows: 3, maxRows: 6 }" placeholder="裁决说明（必填，至少 5 个字）" />
+    </a-modal>
     <a-table :data="contexts" :pagination="false" row-key="api_path" size="small" :expandable="{ width: 36 }" :scroll="{ y: 360 }">
       <template #columns>
         <a-table-column title="API" data-index="api_path" :width="240" ellipsis tooltip />
@@ -77,11 +125,21 @@ function editorIdForApi(apiPath: string): string {
             </a-tooltip>
           </template>
         </a-table-column>
-        <a-table-column title="操作" :width="120">
+        <a-table-column title="操作" :width="240">
           <template #cell="{ record }">
-            <a-button size="mini" type="text" status="success" @click="openContext(record.api_path)">
-              查看/补充
-            </a-button>
+            <a-space :size="4">
+              <a-button size="mini" type="text" status="success" @click="openContext(record.api_path)">
+                查看/补充
+              </a-button>
+              <template v-if="record.review_status !== 'approved'">
+                <a-button size="mini" type="outline" status="success" @click="openReview(record.api_path, 'approved')">
+                  裁决通过
+                </a-button>
+                <a-button size="mini" type="outline" status="warning" @click="openReview(record.api_path, 'rejected')">
+                  驳回
+                </a-button>
+              </template>
+            </a-space>
           </template>
         </a-table-column>
       </template>

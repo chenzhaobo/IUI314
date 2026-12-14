@@ -4,7 +4,10 @@
  * 数据与动作都在 useApiAgentRunDetail；本组件只渲染壳与页签。
  * 壳固定 top + body 定高 + 内容区独立滚动：切页签/滚动时顶部 nav 相对视窗恒定。
  */
-import { toRef, watch } from 'vue'
+import { Message } from '@arco-design/web-vue'
+import { computed, ref, toRef, watch } from 'vue'
+import { ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
+import { postAction } from '@/hooks'
 import { useApiAgentRunDetail } from '@/views/sechub/composables/useApiAgentRunDetail'
 import RunAuditReportPane from './api-agent-detail/RunAuditReportPane.vue'
 import RunCasePane from './api-agent-detail/RunCasePane.vue'
@@ -26,6 +29,40 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:visible': [value: boolean]
 }>()
+
+const overrideVisible = ref(false)
+const overrideReason = ref('')
+const overrideSubmitting = ref(false)
+
+/** 用例门禁未通过、且还没试跑过时，才允许人工放行（评审是否在跑由后端再校验一次） */
+const canOverrideCasesGate = computed(() => {
+  const d = dispatch.value
+  if (!d || d.pipeline_mode === 'strict')
+    return false
+  if ((d.trial_round ?? 0) > 0)
+    return false
+  return d.cases_gate_status !== 'passed'
+})
+
+async function submitOverride() {
+  const reason = overrideReason.value.trim()
+  if (reason.length < 10) {
+    Message.warning('放行理由至少 10 个字')
+    return
+  }
+  overrideSubmitting.value = true
+  const res = await postAction<{ woke?: boolean }>(
+    resolveStaticScanApi(ApiSecScan.apiAgentCasesGateOverride, { run_id: props.runId }),
+    { reason },
+  )
+  overrideSubmitting.value = false
+  if (res === null)
+    return
+  Message.success(res.woke === false ? '已放行，等待唤醒' : '已放行并唤醒主会话')
+  overrideVisible.value = false
+  overrideReason.value = ''
+  await load()
+}
 
 const {
   detail,
@@ -78,8 +115,23 @@ function close() {
         <a-button size="mini" type="outline" @click="load">
           刷新
         </a-button>
+        <a-button
+          v-if="canOverrideCasesGate"
+          size="mini"
+          type="outline"
+          status="warning"
+          @click="overrideVisible = true"
+        >
+          人工放行用例门禁
+        </a-button>
       </div>
     </template>
+    <a-modal v-model:visible="overrideVisible" title="人工放行用例门禁" :ok-loading="overrideSubmitting" ok-text="确认放行" @ok="submitOverride">
+      <a-alert type="warning" style="margin-bottom: 8px">
+        放行后门禁直接判通过，Agent 会接着写脚本/试跑。被放行的门禁问题会连同你的理由写进工作日志留痕。
+      </a-alert>
+      <a-textarea v-model="overrideReason" :auto-size="{ minRows: 3, maxRows: 6 }" placeholder="放行理由（必填，至少 10 个字）：用例/需求为什么可以放行" />
+    </a-modal>
     <a-spin :loading="loading" class="detail-spin">
       <RunProgressStrip v-if="detail" :steps="steps" :gates="gateItems" />
       <a-tabs v-if="detail" v-model:active-key="activeTab" lazy-load class="detail-tabs">
@@ -112,7 +164,7 @@ function close() {
           />
         </a-tab-pane>
         <a-tab-pane key="findings" title="评审与缺口">
-          <RunFindingsPane :findings="detail.findings || []" :coverage-gaps="detail.coverage_gaps || []" />
+          <RunFindingsPane :findings="detail.findings || []" :coverage-gaps="detail.coverage_gaps || []" :run-id="runId" @changed="load" />
         </a-tab-pane>
         <a-tab-pane key="audit" title="审计报告">
           <RunAuditReportPane
