@@ -33,6 +33,13 @@ const emit = defineEmits<{
 const overrideVisible = ref(false)
 const overrideReason = ref('')
 const overrideSubmitting = ref(false)
+const overrideTarget = ref<'cases' | 'results'>('cases')
+
+function openOverride(target: 'cases' | 'results') {
+  overrideTarget.value = target
+  overrideReason.value = ''
+  overrideVisible.value = true
+}
 
 /** 用例门禁未通过、且还没试跑过时，才允许人工放行（评审是否在跑由后端再校验一次） */
 const canOverrideCasesGate = computed(() => {
@@ -44,6 +51,16 @@ const canOverrideCasesGate = computed(() => {
   return d.cases_gate_status !== 'passed'
 })
 
+/** 结果门禁未通过、且已经试跑过时允许人工放行（复核是否在跑由后端再校验一次） */
+const canOverrideResultsGate = computed(() => {
+  const d = dispatch.value
+  if (!d || d.pipeline_mode === 'strict')
+    return false
+  if ((d.trial_round ?? 0) === 0)
+    return false
+  return d.results_gate_status !== 'passed'
+})
+
 async function submitOverride() {
   const reason = overrideReason.value.trim()
   if (reason.length < 10) {
@@ -51,10 +68,8 @@ async function submitOverride() {
     return
   }
   overrideSubmitting.value = true
-  const res = await postAction<{ woke?: boolean }>(
-    resolveStaticScanApi(ApiSecScan.apiAgentCasesGateOverride, { run_id: props.runId }),
-    { reason },
-  )
+  const api = overrideTarget.value === 'cases' ? ApiSecScan.apiAgentCasesGateOverride : ApiSecScan.apiAgentResultsGateOverride
+  const res = await postAction<{ woke?: boolean }>(resolveStaticScanApi(api, { run_id: props.runId }), { reason })
   overrideSubmitting.value = false
   if (res === null)
     return
@@ -120,13 +135,28 @@ function close() {
           size="mini"
           type="outline"
           status="warning"
-          @click="overrideVisible = true"
+          @click="openOverride('cases')"
         >
           人工放行用例门禁
         </a-button>
+        <a-button
+          v-if="canOverrideResultsGate"
+          size="mini"
+          type="outline"
+          status="warning"
+          @click="openOverride('results')"
+        >
+          人工放行结果门禁
+        </a-button>
       </div>
     </template>
-    <a-modal v-model:visible="overrideVisible" title="人工放行用例门禁" :ok-loading="overrideSubmitting" ok-text="确认放行" @ok="submitOverride">
+    <a-modal
+      v-model:visible="overrideVisible"
+      :title="overrideTarget === 'cases' ? '人工放行用例门禁' : '人工放行结果门禁'"
+      :ok-loading="overrideSubmitting"
+      ok-text="确认放行"
+      @ok="submitOverride"
+    >
       <a-alert type="warning" style="margin-bottom: 8px">
         放行后门禁直接判通过，Agent 会接着写脚本/试跑。被放行的门禁问题会连同你的理由写进工作日志留痕。
       </a-alert>

@@ -481,6 +481,7 @@ export enum ApiSecScan {
   apiAgentFindingStatus = '/sechub/scan/api-agent/runs/{run_id}/findings/{finding_id}/status',
   apiAgentContextReview = '/sechub/scan/api-agent/runs/{run_id}/context/review',
   apiAgentCasesGateOverride = '/sechub/scan/api-agent/runs/{run_id}/cases-gate/override',
+  apiAgentResultsGateOverride = '/sechub/scan/api-agent/runs/{run_id}/results-gate/override',
   apiAgentFeedback = '/sechub/scan/api-agent/feedback',
   apiAgentFeedbackStatus = '/sechub/scan/api-agent/feedback/{id}/status',
   apiAgentReview = '/sechub/scan/api-agent/runs/{run_id}/review',
