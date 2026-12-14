@@ -101,9 +101,10 @@ const updatedRange = computed<string[]>({
 
 const batchModal = ref<InstanceType<typeof AgentBatchRunModal>>()
 const scopeTree = ref<InstanceType<typeof ReleaseScopeTree>>()
-// 左树高度实测顶边反推，避免写死 100vh 偏移在筛选区/面包屑变化时顶出滚动条
+// 左树高度实测顶边反推，避免写死 100vh 偏移在筛选区/面包屑变化时顶出滚动条。
+// ignoreBelow：左树在横向 flex 行里，下一个兄弟是右侧栏 .release-main，不能当「下方内容」扣掉
 const treePanel = ref<HTMLElement>()
-const { height: treeHeight } = useAutoHeight(treePanel, { min: 400 })
+const { height: treeHeight } = useAutoHeight(treePanel, { min: 400, ignoreBelow: true })
 const treeStyle = computed(() => treeHeight.value ? { height: `${treeHeight.value}px` } : {})
 const activeTab = ref<'detail' | 'coverage'>('detail')
 const emptyText = '该产品线暂无测试环境，暂无发版数据'

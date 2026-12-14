@@ -12,8 +12,8 @@
  *   固定 `y: 400` 之类的写法在大屏上又浪费半屏，所以有了 [`useTableAutoHeight`]。
  */
 
-import { computed, onActivated, onMounted, onUnmounted, ref, unref, watch } from 'vue'
 import type { Ref } from 'vue'
+import { computed, onActivated, onMounted, onUnmounted, ref, unref, watch } from 'vue'
 
 /** Arco 列配置里我们会批量补的字段（只列用到的，避免引入 Arco 类型依赖） */
 interface ColumnLike {
@@ -85,6 +85,14 @@ export interface TableAutoHeightOptions {
    * 若容器高度其实是内容驱动的（auto），打开这个选项会造成回路 —— 别这么用。
    */
   fillParent?: boolean
+  /**
+   * 忽略容器下方的兄弟节点，不做「下方内容高度」扣减。
+   *
+   * 默认会实测 `el.nextElementSibling` 的高度并在可用高度里扣掉（分页条等确实在下方）。
+   * 但容器处在**横向 flex 行**里时，下一个兄弟是同一行的右侧栏，高度与「下方」无关，
+   * 扣掉会把容器压成只剩 `min`（接口覆盖页左树只有半屏就是这么来的）。
+   */
+  ignoreBelow?: boolean
 }
 
 /**
@@ -277,7 +285,7 @@ export function useTableAutoHeight(
       viewportHeight.value = nextVh
     if (Math.abs(rect.top - containerTop.value) > 2)
       containerTop.value = rect.top
-    const nextBelow = measureBelow(el)
+    const nextBelow = options?.ignoreBelow ? 0 : measureBelow(el)
     if (Math.abs(nextBelow - belowHeight.value) > 2)
       belowHeight.value = nextBelow
     if (options?.fillParent) {
@@ -330,10 +338,13 @@ export function useTableAutoHeight(
       sib = sib.previousElementSibling
     }
     // 下方兄弟同样要观察：分页条在数据加载后才出现，出现前后可用高度不同
-    let next = el.nextElementSibling
-    while (next) {
-      observer.observe(next)
-      next = next.nextElementSibling
+    // （ignoreBelow 时不扣减下方内容，也就不需要观察它们）
+    if (!options?.ignoreBelow) {
+      let next = el.nextElementSibling
+      while (next) {
+        observer.observe(next)
+        next = next.nextElementSibling
+      }
     }
     // fillParent 模式下容器高度由外层 flex 决定、不随表格变化，观察它是安全的
     if (options?.fillParent)
@@ -467,6 +478,8 @@ export function useAutoHeight(
     disabled: options?.disabled,
     // 容器已在定高链里时改用自身高度反推（与表格版同口径）；不转发等于静默忽略
     fillParent: options?.fillParent,
+    // 横向 flex 行里的面板不能用「下方兄弟」扣减（那是右侧栏，不是下方内容）
+    ignoreBelow: options?.ignoreBelow,
   })
 
   // 给 maxHeight 而不是 height：内容不足时面板按内容收缩，不会撑出一大片空白。
