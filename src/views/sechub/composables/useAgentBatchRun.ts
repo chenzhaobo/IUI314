@@ -11,6 +11,7 @@ import { computed, ref, watch } from 'vue'
 import { ApiAiAccount, ApiAiAgent } from '@/api/aiApis'
 import { getAction } from '@/hooks/util/useRequest'
 
+import { agentCliKind, parseModels } from '../components/apiAgentShared'
 import { fetchSecEnvs, startAgentRun } from '../services/releaseService'
 
 /** 本次派发的结果（整批一条） */
@@ -28,35 +29,6 @@ export interface BatchDispatchResult {
 interface EnvOption {
   value: string
   label: string
-}
-
-/** Agent 可绑定的账号类型；null 表示本期没有可绑账号（与后端 agent_cli_kind 一致） */
-function agentCliKind(agentCode?: string, agentType?: string): 'qoder' | 'lingeebuild' | null {
-  const type = (agentType || '').trim().toLowerCase()
-  if (type === 'qoder')
-    return 'qoder'
-  if (type === 'lingeebuild' || type === 'lingee-build')
-    return 'lingeebuild'
-  if (type === 'kiro' || type === 'dsh')
-    return null
-  const code = (agentCode || '').trim().toLowerCase()
-  if (code.startsWith('qoder-cli'))
-    return 'qoder'
-  if (code.startsWith('lingeebuild') || code.startsWith('lingee-build'))
-    return 'lingeebuild'
-  return null
-}
-
-function parseModels(raw: string | null | undefined): string[] {
-  if (!raw)
-    return []
-  try {
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : []
-  }
-  catch {
-    return []
-  }
 }
 
 export function useAgentBatchRun() {

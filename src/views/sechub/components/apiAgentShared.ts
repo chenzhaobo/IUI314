@@ -207,3 +207,33 @@ export function findingStatusMeta(s?: string) {
 export function findingSourceMeta(s?: string) {
   return FINDING_SOURCE_META[s || ''] || { label: s || '--', color: 'gray' }
 }
+
+/** Agent 可绑定的账号类型；null 表示该 Agent 本期没有可绑账号（与后端 agent_cli_kind 一致） */
+export function agentCliKind(agentCode?: string, agentType?: string): 'qoder' | 'lingeebuild' | null {
+  const type = (agentType || '').trim().toLowerCase()
+  if (type === 'qoder')
+    return 'qoder'
+  if (type === 'lingeebuild' || type === 'lingee-build')
+    return 'lingeebuild'
+  if (type === 'kiro' || type === 'dsh')
+    return null
+  const code = (agentCode || '').trim().toLowerCase()
+  if (code.startsWith('qoder-cli'))
+    return 'qoder'
+  if (code.startsWith('lingeebuild') || code.startsWith('lingee-build'))
+    return 'lingeebuild'
+  return null
+}
+
+/** `supported_models_json`（JSON 数组）→ 模型列表；解析失败按空处理 */
+export function parseModels(raw: string | null | undefined): string[] {
+  if (!raw)
+    return []
+  try {
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string' && item.length > 0) : []
+  }
+  catch {
+    return []
+  }
+}

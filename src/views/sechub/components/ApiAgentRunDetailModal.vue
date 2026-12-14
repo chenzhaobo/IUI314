@@ -30,6 +30,26 @@ const emit = defineEmits<{
   'update:visible': [value: boolean]
 }>()
 
+const {
+  detail,
+  loading,
+  activeTab,
+  selectedTrialRunId,
+  dispatch,
+  pipeline,
+  latestAudit,
+  auditHistory,
+  gateItems,
+  steps,
+  defectReports,
+  defectRelated,
+  defectReportsLoading,
+  load,
+  fetchAuditMd,
+  loadDefectReports,
+  onTrialRunChange,
+} = useApiAgentRunDetail(toRef(props, 'visible'), toRef(props, 'runId'))
+
 const overrideVisible = ref(false)
 const overrideReason = ref('')
 const overrideSubmitting = ref(false)
@@ -78,26 +98,6 @@ async function submitOverride() {
   overrideReason.value = ''
   await load()
 }
-
-const {
-  detail,
-  loading,
-  activeTab,
-  selectedTrialRunId,
-  dispatch,
-  pipeline,
-  latestAudit,
-  auditHistory,
-  gateItems,
-  steps,
-  defectReports,
-  defectRelated,
-  defectReportsLoading,
-  load,
-  fetchAuditMd,
-  loadDefectReports,
-  onTrialRunChange,
-} = useApiAgentRunDetail(toRef(props, 'visible'), toRef(props, 'runId'))
 
 // 缺陷报告页签首次激活时懒加载本派发的自动缺陷。
 watch(activeTab, (tab) => {
@@ -181,7 +181,7 @@ function close() {
           <RunCasePane :cases="detail.cases || []" :results="detail.results || []" :results-trial-run-id="detail.results_trial_run_id" />
         </a-tab-pane>
         <a-tab-pane key="custom-audit" title="静态补审">
-          <RunCustomAuditPane :overview="detail.custom_audit" :candidates="detail.candidates || []" />
+          <RunCustomAuditPane :overview="detail.custom_audit" :candidates="detail.candidates || []" :run-id="runId" @triggered="load" />
         </a-tab-pane>
         <a-tab-pane key="trial" title="试跑与复核">
           <RunTrialReviewPane

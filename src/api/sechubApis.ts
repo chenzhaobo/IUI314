@@ -491,6 +491,8 @@ export enum ApiSecScan {
   apiAgentStop = '/sechub/scan/api-agent/runs/{run_id}/stop',
   apiAgentStopBatch = '/sechub/scan/api-agent/runs/batch-stop',
   apiAgentAudit = '/sechub/scan/api-agent/runs/{run_id}/audit',
+  /** 手动触发静态补审（POST { agent_code?, model?, account_code?, apis? }） */
+  apiAgentCustomAuditTrigger = '/sechub/scan/api-agent/runs/{run_id}/custom-audit/trigger',
   apiAgentAuditOverride = '/sechub/scan/api-agent/runs/{run_id}/audit/override',
   apiAgentConfig = '/sechub/scan/api-agent/config',
   // 用例人工评审（POST { review_status, review_comment }）

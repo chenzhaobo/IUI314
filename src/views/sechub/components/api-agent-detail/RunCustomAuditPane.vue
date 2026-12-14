@@ -1,17 +1,23 @@
 <script setup lang="ts">
+import type { AiAgentOption, AiCliAccountOption } from '@/api/aiApis'
 import type { AgentCandidate, AgentCustomAuditOverview } from '@/types/api-agent'
 import type { TaskDetail } from '@/views/sechub/composables/customApiTaskTypes'
+import { Message } from '@arco-design/web-vue'
 import { MdPreview } from 'md-editor-v3'
-import { computed, ref } from 'vue'
-import { ApiSecCustomApiTask } from '@/api/sechubApis'
-import { formatTime, getAction } from '@/hooks'
-import { CUSTOM_AUDIT_HINT, customAuditStatusMeta } from '../apiAgentShared'
+import { computed, onMounted, ref, watch } from 'vue'
+import { ApiAiAccount, ApiAiAgent } from '@/api/aiApis'
+import { ApiSecCustomApiTask, ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
+import { formatTime, getAction, postAction } from '@/hooks'
+import { agentCliKind, CUSTOM_AUDIT_HINT, customAuditStatusMeta, parseModels } from '../apiAgentShared'
 import 'md-editor-v3/lib/style.css'
 
-defineProps<{
+const props = defineProps<{
   overview?: AgentCustomAuditOverview | null
   candidates: AgentCandidate[]
+  runId: string
 }>()
+
+const emit = defineEmits<{ triggered: [] }>()
 
 // 内联报告弹窗：按 task_id 取任务详情与报告 md，关闭后可再次打开（不再依赖路由同址）
 const reportVisible = ref(false)
@@ -41,12 +47,79 @@ async function openReport(taskId: string) {
     reportLoading.value = false
   }
 }
+
+// ── 手动触发补审 ────────────────────────────────────────
+const agents = ref<AiAgentOption[]>([])
+const accounts = ref<AiCliAccountOption[]>([])
+const agentCode = ref('')
+const model = ref('')
+const accountCode = ref('')
+const triggering = ref(false)
+
+const currentAgent = computed(() => agents.value.find(agent => agent.agent_code === agentCode.value) ?? null)
+const agentOptions = computed(() => agents.value.map(agent => ({ value: agent.agent_code, label: agent.agent_name || agent.agent_code })))
+const modelOptions = computed(() => parseModels(currentAgent.value?.supported_models_json).map(value => ({ value, label: value })))
+/** 账号只列与当前 Agent 同 CLI 系且启用的，避免选一个必然失败的绑定 */
+const accountOptions = computed(() => {
+  const kind = agentCliKind(currentAgent.value?.agent_code, currentAgent.value?.agent_type)
+  if (!kind)
+    return []
+  return accounts.value
+    .filter(account => account.status === 'active' && account.cli_kind.trim().toLowerCase() === kind)
+    .map(account => ({ value: account.account_code, label: account.account_name || account.account_code }))
+})
+
+/** 换 Agent 后模型/账号可能不再适用，清掉避免把上一个 Agent 的选择带过去 */
+watch(agentCode, () => {
+  if (model.value && !modelOptions.value.some(option => option.value === model.value))
+    model.value = ''
+  if (accountCode.value && !accountOptions.value.some(option => option.value === accountCode.value))
+    accountCode.value = ''
+})
+
+onMounted(async () => {
+  const [agentList, accountList] = await Promise.all([
+    getAction<AiAgentOption[]>(ApiAiAgent.options),
+    getAction<AiCliAccountOption[]>(ApiAiAccount.options),
+  ])
+  agents.value = Array.isArray(agentList) ? agentList : []
+  accounts.value = Array.isArray(accountList) ? accountList : []
+})
+
+async function triggerAudit() {
+  triggering.value = true
+  const res = await postAction<{ triggered?: unknown[], reused?: unknown[], waiting?: unknown[], skipped?: unknown[] }>(
+    resolveStaticScanApi(ApiSecScan.apiAgentCustomAuditTrigger, { run_id: props.runId }),
+    {
+      agent_code: agentCode.value || undefined,
+      model: model.value || undefined,
+      account_code: accountCode.value || undefined,
+    },
+  )
+  triggering.value = false
+  if (res === null)
+    return
+  const count = (list?: unknown[]) => list?.length ?? 0
+  Message.success(`补审已触发：新建 ${count(res.triggered)} / 复用 ${count(res.reused)} / 进行中 ${count(res.waiting)} / 跳过 ${count(res.skipped)}`)
+  emit('triggered')
+}
 </script>
 
 <template>
   <div>
     <a-alert type="info" class="hint-alert">
       {{ CUSTOM_AUDIT_HINT }}
+    </a-alert>
+    <a-space wrap class="trigger-bar">
+      <a-select v-model="agentCode" :options="agentOptions" placeholder="Agent（留空=按配置）" allow-clear style="width: 200px" />
+      <a-select v-model="model" :options="modelOptions" placeholder="模型（留空=Agent 默认）" allow-clear style="width: 240px" />
+      <a-select v-model="accountCode" :options="accountOptions" placeholder="账号（留空=自动）" allow-clear style="width: 200px" />
+      <a-button type="primary" :loading="triggering" @click="triggerAudit">
+        触发补审
+      </a-button>
+    </a-space>
+    <a-alert type="normal" class="trigger-hint">
+      手动触发只针对本批「尚无可用审计、也没在补审中」的候选；已有结论的会复用，正在跑的会跳过，单次最多 20 个 API。
     </a-alert>
     <a-space wrap class="counts">
       <a-tag color="green">
@@ -158,6 +231,8 @@ async function openReport(taskId: string) {
 
 <style scoped>
 .hint-alert { margin-bottom: 12px; }
+.trigger-bar { margin-bottom: 8px; }
+.trigger-hint { margin-bottom: 12px; }
 .counts { margin-bottom: 4px; }
 .report-head { margin-bottom: 12px; }
 .report-body {
