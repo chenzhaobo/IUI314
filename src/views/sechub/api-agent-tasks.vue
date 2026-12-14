@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { TableRowSelection } from '@arco-design/web-vue'
+import type { ColumnFilterState } from '@/hooks'
 import type { AgentRunListItem } from '@/types/api-agent'
 /**
  * API安全测试 → Agent任务。
@@ -7,17 +8,22 @@ import type { AgentRunListItem } from '@/types/api-agent'
  * 首屏即派发历史列表（候选数、已回写用例、approved、试跑通过/失败/进度/失败原因）。
  * 「新建派发」弹窗选范围/环境/配额并预览派发；「每日任务」抽屉配置 scheduler。
  * 列表支持勾选批量停止/重试；详情弹窗（七页签）展示候选、用例评审、试跑与复核、审计报告。
+ *
+ * 过滤与排序全部走后端：列表是服务端分页，前端筛/排只影响当前 20 条。
+ * 表头漏斗（文本/数字/时间用 ColumnFilterPanel，枚举用 Arco 多选）与筛选行里的
+ * 条件合成同一个 `filters` JSON 数组下发，排序走 `sort_by` / `sort_order`。
  */
 import { Message, Modal } from '@arco-design/web-vue'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
+import ColumnFilterPanel from '@/components/common/ColumnFilterPanel.vue'
 import ListPage from '@/components/common/ListPage.vue'
-import { formatTime, getAction, postAction } from '@/hooks'
+import { emptyFilter, formatTime, getAction, isFilterActive, postAction, toServerFilters } from '@/hooks'
 import ApiAgentDailyDrawer from './components/ApiAgentDailyDrawer.vue'
 import ApiAgentDispatchModal from './components/ApiAgentDispatchModal.vue'
 import ApiAgentRunDetailModal from './components/ApiAgentRunDetailModal.vue'
-import { gateMeta, modeMeta, nextActionLabel, stageLabel, statusMeta } from './components/apiAgentShared'
+import { GATE_META, gateMeta, modeMeta, nextActionLabel, PIPELINE_MODE_META, STAGE_LABELS, stageLabel, STATUS_META, statusMeta } from './components/apiAgentShared'
 import { toTaskRuns } from './composables/secNavigation'
 
 // eslint-disable-next-line vue/component-definition-name-casing
@@ -35,9 +41,115 @@ const keyword = ref('')
 /** 复核结论筛选：''=全部，'true'=有真漏洞，'false'=无真漏洞 */
 const truePositiveFilter = ref<'' | 'true' | 'false'>('')
 
-function onTruePositiveFilterChange() {
-  pageNum.value = 1
-  void loadRuns()
+// ── 列级过滤 / 排序（服务端）─────────────────────────────
+interface EnumOption { text: string, value: string }
+interface ServerFilterEntry { field: string, op: string, value?: string }
+
+function optionsOf(meta: Record<string, { label: string }>): EnumOption[] {
+  return Object.entries(meta).map(([value, item]) => ({ text: item.label, value }))
+}
+const STATUS_OPTIONS = optionsOf(STATUS_META)
+const MODE_OPTIONS = optionsOf(PIPELINE_MODE_META)
+const GATE_OPTIONS = optionsOf(GATE_META)
+const STAGE_OPTIONS: EnumOption[] = Object.entries(STAGE_LABELS).map(([value, label]) => ({ text: label, value }))
+
+/** 文本/数字/时间条件：表头漏斗面板与筛选行面板共用同一份状态 */
+const columnFilters = ref<Record<string, ColumnFilterState>>({
+  created_at: emptyFilter('date'),
+  task_code: emptyFilter('text'),
+  task_name: emptyFilter('text'),
+  batch_id: emptyFilter('text'),
+  api_path: emptyFilter('text'),
+  code: emptyFilter('text'),
+  case_cnt: emptyFilter('number'),
+  finding_cnt: emptyFilter('number'),
+  failed_reason: emptyFilter('text'),
+  candidate_total: emptyFilter('number'),
+  approved_cnt: emptyFilter('number'),
+  trial_round: emptyFilter('number'),
+  cases_gate_round: emptyFilter('number'),
+  final_audit_round: emptyFilter('number'),
+  coverage_gap_cnt: emptyFilter('number'),
+  stage_status: emptyFilter('text'),
+  result_review_status: emptyFilter('text'),
+})
+/** 枚举多选：表头漏斗与筛选行下拉共用 */
+const enumFilters = reactive<Record<string, string[]>>({
+  status: [],
+  stage: [],
+  cases_gate_status: [],
+  final_audit_status: [],
+  pipeline_mode: [],
+  requirements_gate_status: [],
+  pre_trial_gate_status: [],
+  results_gate_status: [],
+})
+/** 列表里没有独立列可挂的字段：筛选行用按钮 + 面板 */
+const EXTRA_PANEL_FILTERS = [
+  { field: 'candidate_total', label: '候选数' },
+  { field: 'approved_cnt', label: 'approved' },
+  { field: 'trial_round', label: '试跑轮次' },
+  { field: 'cases_gate_round', label: '用例门禁轮次' },
+  { field: 'final_audit_round', label: '审计轮次' },
+  { field: 'coverage_gap_cnt', label: '覆盖缺口' },
+  { field: 'stage_status', label: '阶段状态' },
+  { field: 'result_review_status', label: '结果复核' },
+] as const
+
+const sortValue = ref('created_at:desc')
+/** 排序走下拉而不是表头：多数列是「一列多字段」，而 Arco 的排序与过滤共用 column.dataIndex */
+const SORT_OPTIONS = [
+  { value: 'created_at:desc', label: '创建时间 ↓（默认）' },
+  { value: 'created_at:asc', label: '创建时间 ↑' },
+  { value: 'finished_at:desc', label: '完成时间 ↓' },
+  { value: 'finished_at:asc', label: '完成时间 ↑' },
+  { value: 'updated_at:desc', label: '更新时间 ↓' },
+  { value: 'candidate_total:desc', label: '候选数 ↓' },
+  { value: 'candidate_total:asc', label: '候选数 ↑' },
+  { value: 'case_cnt:desc', label: '用例数 ↓' },
+  { value: 'case_cnt:asc', label: '用例数 ↑' },
+  { value: 'approved_cnt:desc', label: 'approved ↓' },
+  { value: 'approved_cnt:asc', label: 'approved ↑' },
+  { value: 'trial_round:desc', label: '试跑轮次 ↓' },
+  { value: 'cases_gate_round:desc', label: '用例门禁轮次 ↓' },
+  { value: 'final_audit_round:desc', label: '审计轮次 ↓' },
+  { value: 'finding_cnt:desc', label: 'Findings ↓' },
+  { value: 'finding_cnt:asc', label: 'Findings ↑' },
+  { value: 'coverage_gap_cnt:desc', label: '覆盖缺口 ↓' },
+  { value: 'status:asc', label: '状态 A→Z' },
+  { value: 'stage:asc', label: '阶段 A→Z' },
+]
+
+/** 两类条件合成后端 `filters`（JSON 数组）；一个都没有时不下发 */
+function serverFilters(): string | undefined {
+  const entries: ServerFilterEntry[] = []
+  const base = toServerFilters(columnFilters.value)
+  if (base)
+    entries.push(...(JSON.parse(base) as ServerFilterEntry[]))
+  for (const [field, values] of Object.entries(enumFilters)) {
+    if (values.length)
+      entries.push({ field, op: 'in', value: values.join(',') })
+  }
+  return entries.length ? JSON.stringify(entries) : undefined
+}
+
+/** 表头漏斗：文本/数字/时间列走 ColumnFilterPanel 插槽 */
+function filterableOf(field: string) {
+  return {
+    slotName: `filter-${field}`,
+    filteredValue: isFilterActive(columnFilters.value[field]) ? ['1'] : [],
+    filter: (): boolean => true,
+  }
+}
+
+/** 表头漏斗：枚举列用 Arco 原生多选（filter 固定 true，不做本地筛选） */
+function enumFilterable(field: string, options: EnumOption[]) {
+  return {
+    filters: options,
+    multiple: true,
+    filteredValue: enumFilters[field],
+    filter: (): boolean => true,
+  }
 }
 
 /** 复核结论列：只展示非零项 */
@@ -82,14 +194,44 @@ function changePageSize(size: number) {
   void loadRuns()
 }
 
+/** 条件变化一律回第 1 页并清空勾选 */
+function reloadFromFirstPage() {
+  pageNum.value = 1
+  selectedKeys.value = []
+  void loadRuns()
+}
+
+function onColumnFilterChange() {
+  reloadFromFirstPage()
+}
+
+function onTableFilterChange(dataIndex: string, filteredValues: string[]) {
+  if (!(dataIndex in enumFilters))
+    return
+  enumFilters[dataIndex] = [...filteredValues]
+  reloadFromFirstPage()
+}
+
+function onSortChange() {
+  reloadFromFirstPage()
+}
+
+function onTruePositiveFilterChange() {
+  reloadFromFirstPage()
+}
+
 async function loadRuns() {
   runsLoading.value = true
   try {
+    const [sortField, sortDir] = sortValue.value.split(':')
     const data = await getAction<{ list?: AgentRunListItem[], total?: number }>(ApiSecScan.apiAgentRuns, {
       page_num: pageNum.value,
       page_size: pageSize.value,
       keyword: keyword.value || undefined,
       has_true_positive: truePositiveFilter.value === '' ? undefined : truePositiveFilter.value === 'true',
+      filters: serverFilters(),
+      sort_by: sortField,
+      sort_order: sortDir,
     })
     if (!data)
       return
@@ -287,6 +429,56 @@ onUnmounted(() => {
 <template>
   <div class="agent-tasks">
     <ListPage>
+      <template #filter>
+        <div class="extra-filters">
+          <a-select
+            v-model="enumFilters.pipeline_mode"
+            :options="MODE_OPTIONS"
+            multiple
+            allow-clear
+            placeholder="流水线模式"
+            style="width: 150px"
+            @change="onColumnFilterChange"
+          />
+          <a-select
+            v-model="enumFilters.requirements_gate_status"
+            :options="GATE_OPTIONS"
+            multiple
+            allow-clear
+            placeholder="需求门禁"
+            style="width: 150px"
+            @change="onColumnFilterChange"
+          />
+          <a-select
+            v-model="enumFilters.pre_trial_gate_status"
+            :options="GATE_OPTIONS"
+            multiple
+            allow-clear
+            placeholder="执行前门禁"
+            style="width: 150px"
+            @change="onColumnFilterChange"
+          />
+          <a-select
+            v-model="enumFilters.results_gate_status"
+            :options="GATE_OPTIONS"
+            multiple
+            allow-clear
+            placeholder="结果门禁"
+            style="width: 150px"
+            @change="onColumnFilterChange"
+          />
+          <a-popover v-for="item in EXTRA_PANEL_FILTERS" :key="item.field" trigger="click" position="br">
+            <a-button size="small" :type="isFilterActive(columnFilters[item.field]) ? 'primary' : 'secondary'">
+              {{ item.label }}
+            </a-button>
+            <template #content>
+              <ColumnFilterPanel v-model="columnFilters[item.field]" @change="onColumnFilterChange" />
+            </template>
+          </a-popover>
+          <a-select v-model="sortValue" :options="SORT_OPTIONS" style="width: 190px" @change="onSortChange" />
+        </div>
+      </template>
+
       <template #toolbar>
         <a-button type="primary" @click="openDispatch">
           新建派发
@@ -315,7 +507,7 @@ onUnmounted(() => {
             无真漏洞
           </a-option>
         </a-select>
-        <a-input v-model="keyword" placeholder="范围/状态" allow-clear style="width: 200px" @press-enter="loadRuns" @clear="loadRuns" />
+        <a-input v-model="keyword" placeholder="范围/状态" allow-clear style="width: 200px" @press-enter="reloadFromFirstPage" @clear="reloadFromFirstPage" />
         <a-button @click="loadRuns">
           刷新
         </a-button>
@@ -332,24 +524,25 @@ onUnmounted(() => {
           :scroll="{ minWidth: 2740, y: tableHeight }"
           @page-change="changePage"
           @page-size-change="changePageSize"
+          @filter-change="onTableFilterChange"
         >
           <template #columns>
-            <a-table-column title="创建时间" :width="160">
+            <a-table-column title="创建时间" :width="160" :filterable="filterableOf('created_at')">
               <template #cell="{ record }">
                 {{ formatTime(record.created_at) }}
               </template>
             </a-table-column>
-            <a-table-column title="任务编码" :width="190" ellipsis tooltip>
+            <a-table-column title="任务编码" :width="190" ellipsis tooltip :filterable="filterableOf('task_code')">
               <template #cell="{ record }">
                 {{ record.task_code || '--' }}
               </template>
             </a-table-column>
-            <a-table-column title="任务名称" :width="300" ellipsis tooltip>
+            <a-table-column title="任务名称" :width="300" ellipsis tooltip :filterable="filterableOf('task_name')">
               <template #cell="{ record }">
                 {{ record.task_name || '--' }}
               </template>
             </a-table-column>
-            <a-table-column title="批次" :width="150">
+            <a-table-column title="批次" :width="150" :filterable="filterableOf('batch_id')">
               <template #cell="{ record }">
                 <template v-if="record.batch_id">
                   <a-tag color="arcoblue" size="small">
@@ -362,24 +555,24 @@ onUnmounted(() => {
                 <span v-else class="stage-hint">--</span>
               </template>
             </a-table-column>
-            <a-table-column title="调用路径" :width="220" ellipsis tooltip>
+            <a-table-column title="调用路径" :width="220" ellipsis tooltip :filterable="filterableOf('api_path')">
               <template #cell="{ record }">
                 {{ record.api_path || '--' }}
               </template>
             </a-table-column>
-            <a-table-column title="范围" :width="200" ellipsis tooltip>
+            <a-table-column title="范围" :width="200" ellipsis tooltip :filterable="filterableOf('code')">
               <template #cell="{ record }">
                 {{ record.dimension }} / {{ record.code || 'all' }}
               </template>
             </a-table-column>
-            <a-table-column title="状态" :width="100">
+            <a-table-column title="状态" data-index="status" :width="100" :filterable="enumFilterable('status', STATUS_OPTIONS)">
               <template #cell="{ record }">
                 <a-tag :color="statusMeta(record.status).color">
                   {{ statusMeta(record.status).label }}
                 </a-tag>
               </template>
             </a-table-column>
-            <a-table-column title="流水线" :width="120">
+            <a-table-column title="流水线" data-index="stage" :width="120" :filterable="enumFilterable('stage', STAGE_OPTIONS)">
               <template #cell="{ record }">
                 <a-tag :color="modeMeta(record.pipeline?.mode).color">
                   {{ modeMeta(record.pipeline?.mode).label }}
@@ -399,7 +592,7 @@ onUnmounted(() => {
                 <a-progress :percent="(record.progress || 0) / 100" size="small" />
               </template>
             </a-table-column>
-            <a-table-column title="候选 / 用例 / approved" :width="180">
+            <a-table-column title="候选 / 用例 / approved" :width="180" :filterable="filterableOf('case_cnt')">
               <template #cell="{ record }">
                 {{ record.candidate_total }} / {{ record.case_cnt }} / {{ record.approved_cnt }}
               </template>
@@ -422,7 +615,7 @@ onUnmounted(() => {
                 </div>
               </template>
             </a-table-column>
-            <a-table-column title="门禁" :width="170">
+            <a-table-column title="门禁" data-index="cases_gate_status" :width="170" :filterable="enumFilterable('cases_gate_status', GATE_OPTIONS)">
               <template #cell="{ record }">
                 <a-space :size="4" wrap>
                   <a-tag :color="gateMeta(record.pipeline?.requirements_gate_status).color" size="small">
@@ -443,7 +636,7 @@ onUnmounted(() => {
                 </div>
               </template>
             </a-table-column>
-            <a-table-column title="Findings / 覆盖缺口" :width="150">
+            <a-table-column title="Findings / 覆盖缺口" :width="150" :filterable="filterableOf('finding_cnt')">
               <template #cell="{ record }">
                 <a-tag :color="(record.finding_cnt || 0) > 0 ? 'orange' : 'gray'" size="small">
                   F {{ record.finding_cnt || 0 }}
@@ -453,7 +646,7 @@ onUnmounted(() => {
                 </a-tag>
               </template>
             </a-table-column>
-            <a-table-column title="审计 / 结果复核" :width="140">
+            <a-table-column title="审计 / 结果复核" data-index="final_audit_status" :width="140" :filterable="enumFilterable('final_audit_status', GATE_OPTIONS)">
               <template #cell="{ record }">
                 <a-tag :color="gateMeta(record.pipeline?.final_audit_status).color" size="small">
                   审{{ record.pipeline?.final_audit_round ? `·R${record.pipeline.final_audit_round}` : '' }}
@@ -464,7 +657,7 @@ onUnmounted(() => {
                 </a-tag>
               </template>
             </a-table-column>
-            <a-table-column title="失败原因" :width="220" ellipsis tooltip>
+            <a-table-column title="失败原因" :width="220" ellipsis tooltip :filterable="filterableOf('failed_reason')">
               <template #cell="{ record }">
                 {{ record.failed_reason || '--' }}
               </template>
@@ -530,6 +723,33 @@ onUnmounted(() => {
               </template>
             </a-table-column>
           </template>
+          <template #filter-created_at>
+            <ColumnFilterPanel v-model="columnFilters.created_at" @change="onColumnFilterChange" />
+          </template>
+          <template #filter-task_code>
+            <ColumnFilterPanel v-model="columnFilters.task_code" @change="onColumnFilterChange" />
+          </template>
+          <template #filter-task_name>
+            <ColumnFilterPanel v-model="columnFilters.task_name" @change="onColumnFilterChange" />
+          </template>
+          <template #filter-batch_id>
+            <ColumnFilterPanel v-model="columnFilters.batch_id" @change="onColumnFilterChange" />
+          </template>
+          <template #filter-api_path>
+            <ColumnFilterPanel v-model="columnFilters.api_path" @change="onColumnFilterChange" />
+          </template>
+          <template #filter-code>
+            <ColumnFilterPanel v-model="columnFilters.code" @change="onColumnFilterChange" />
+          </template>
+          <template #filter-case_cnt>
+            <ColumnFilterPanel v-model="columnFilters.case_cnt" @change="onColumnFilterChange" />
+          </template>
+          <template #filter-finding_cnt>
+            <ColumnFilterPanel v-model="columnFilters.finding_cnt" @change="onColumnFilterChange" />
+          </template>
+          <template #filter-failed_reason>
+            <ColumnFilterPanel v-model="columnFilters.failed_reason" @change="onColumnFilterChange" />
+          </template>
           <template #empty>
             <a-empty description="还没有 Agent 任务：点「新建派发」选范围后开始" />
           </template>
@@ -555,5 +775,11 @@ onUnmounted(() => {
   min-height: 0;
 }
 .toolbar-spacer { flex: 1; }
+.extra-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 .stage-hint { margin-top: 2px; color: var(--color-text-3); font-size: 12px; }
 </style>
