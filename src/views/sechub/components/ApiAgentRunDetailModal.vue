@@ -99,9 +99,9 @@ async function submitOverride() {
   await load()
 }
 
-// 缺陷报告页签首次激活时懒加载本派发的自动缺陷。
+// 缺陷报告页签首次激活时懒加载本派发的自动缺陷；用例页签也要用（执行详情按用例匹配缺陷）。
 watch(activeTab, (tab) => {
-  if (tab === 'defect-report' && !defectReports.value.length)
+  if ((tab === 'defect-report' || tab === 'cases') && !defectReports.value.length)
     void loadDefectReports()
 })
 
@@ -178,7 +178,12 @@ function close() {
           />
         </a-tab-pane>
         <a-tab-pane key="cases" title="用例">
-          <RunCasePane :cases="detail.cases || []" :results="detail.results || []" :results-trial-run-id="detail.results_trial_run_id" />
+          <RunCasePane
+            :cases="detail.cases || []"
+            :results="detail.results || []"
+            :results-trial-run-id="detail.results_trial_run_id"
+            :defects="defectReports"
+          />
         </a-tab-pane>
         <a-tab-pane key="custom-audit" title="静态补审">
           <RunCustomAuditPane :overview="detail.custom_audit" :candidates="detail.candidates || []" :run-id="runId" @triggered="load" />

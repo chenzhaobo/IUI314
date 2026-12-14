@@ -55,6 +55,14 @@ const agentCode = ref('')
 const model = ref('')
 const accountCode = ref('')
 const triggering = ref(false)
+const dialogVisible = ref(false)
+/** 默认提示词：语义约定见后端 manual_followup；用户可随意改，清空 = 只补审不启动主会话 */
+const DEFAULT_INSTRUCTION = `已对该任务手动触发静态补审。请按以下步骤自主处理：
+1. 先等补审任务终态（custom-audit/wait），再读逐接口结论（custom-report）。
+2. 若补审发现新问题（confirmed / needs_deeper_audit）：按报告里的证据与利用方式补充或修正用例与脚本，跑一轮试跑并分析执行结果，把新增结论写进报告并回写平台。
+3. 若补审没有新增风险（excluded / not_found）：在 journal 记录「补审无新增风险，保持既有结论」后结束，不要重复造用例。
+4. 不要重开整条流水线，不要改动与补审无关的用例；结束前调用 complete（幂等）。`
+const instruction = ref(DEFAULT_INSTRUCTION)
 
 const currentAgent = computed(() => agents.value.find(agent => agent.agent_code === agentCode.value) ?? null)
 const agentOptions = computed(() => agents.value.map(agent => ({ value: agent.agent_code, label: agent.agent_name || agent.agent_code })))
@@ -86,21 +94,38 @@ onMounted(async () => {
   accounts.value = Array.isArray(accountList) ? accountList : []
 })
 
+function openTriggerDialog() {
+  instruction.value = DEFAULT_INSTRUCTION
+  dialogVisible.value = true
+}
+
 async function triggerAudit() {
   triggering.value = true
-  const res = await postAction<{ triggered?: unknown[], reused?: unknown[], waiting?: unknown[], skipped?: unknown[] }>(
+  const res = await postAction<{
+    triggered?: unknown[]
+    reused?: unknown[]
+    waiting?: unknown[]
+    skipped?: unknown[]
+    manual_session?: { spawned?: boolean, reason?: string }
+  }>(
     resolveStaticScanApi(ApiSecScan.apiAgentCustomAuditTrigger, { run_id: props.runId }),
     {
       agent_code: agentCode.value || undefined,
       model: model.value || undefined,
       account_code: accountCode.value || undefined,
+      instruction: instruction.value.trim() || undefined,
     },
   )
   triggering.value = false
   if (res === null)
     return
+  dialogVisible.value = false
   const count = (list?: unknown[]) => list?.length ?? 0
-  Message.success(`补审已触发：新建 ${count(res.triggered)} / 复用 ${count(res.reused)} / 进行中 ${count(res.waiting)} / 跳过 ${count(res.skipped)}`)
+  const base = `补审已触发：新建 ${count(res.triggered)} / 复用 ${count(res.reused)} / 进行中 ${count(res.waiting)} / 跳过 ${count(res.skipped)}`
+  const follow = res.manual_session?.spawned
+    ? '；主会话已启动，进度看「工作日志」'
+    : (res.manual_session?.reason ? `；未启动主会话：${res.manual_session.reason}` : '')
+  Message.success(base + follow)
   emit('triggered')
 }
 </script>
@@ -114,12 +139,13 @@ async function triggerAudit() {
       <a-select v-model="agentCode" :options="agentOptions" placeholder="Agent（留空=按配置）" allow-clear style="width: 200px" />
       <a-select v-model="model" :options="modelOptions" placeholder="模型（留空=Agent 默认）" allow-clear style="width: 240px" />
       <a-select v-model="accountCode" :options="accountOptions" placeholder="账号（留空=自动）" allow-clear style="width: 200px" />
-      <a-button type="primary" :loading="triggering" @click="triggerAudit">
+      <a-button type="primary" @click="openTriggerDialog">
         触发补审
       </a-button>
     </a-space>
     <a-alert type="normal" class="trigger-hint">
       手动触发只针对本批「尚无可用审计、也没在补审中」的候选；已有结论的会复用，正在跑的会跳过，单次最多 20 个 API。
+      触发时会弹出提示词，可让主会话拿到指令后自主补充用例、试跑与分析。
     </a-alert>
     <a-space wrap class="counts">
       <a-tag color="green">
@@ -192,6 +218,26 @@ async function triggerAudit() {
       </template>
     </a-table>
 
+    <a-modal v-model:visible="dialogVisible" :width="720" title="触发静态补审" unmount-on-close>
+      <a-space direction="vertical" :size="10" style="width: 100%">
+        <a-alert type="info">
+          Agent：{{ agentCode || '按配置解析' }} ｜ 模型：{{ model || 'Agent 默认' }} ｜ 账号：{{ accountCode || '自动' }}（在上面一行切换）
+        </a-alert>
+        <div class="dialog-label">
+          提示词（交给主会话自主编排；清空 = 只补审、不启动主会话）
+        </div>
+        <a-textarea v-model="instruction" :auto-size="{ minRows: 8, maxRows: 14 }" placeholder="留空则只触发补审任务" />
+      </a-space>
+      <template #footer>
+        <a-button @click="dialogVisible = false">
+          取消
+        </a-button>
+        <a-button type="primary" :loading="triggering" @click="triggerAudit">
+          触发
+        </a-button>
+      </template>
+    </a-modal>
+
     <a-modal v-model:visible="reportVisible" :width="900" :footer="false" title="补审任务报告" unmount-on-close>
       <a-spin :loading="reportLoading" style="display: block">
         <a-descriptions v-if="reportTask" :column="4" size="small" bordered class="report-head">
@@ -233,6 +279,7 @@ async function triggerAudit() {
 .hint-alert { margin-bottom: 12px; }
 .trigger-bar { margin-bottom: 8px; }
 .trigger-hint { margin-bottom: 12px; }
+.dialog-label { color: var(--color-text-2); font-size: 12px; }
 .counts { margin-bottom: 4px; }
 .report-head { margin-bottom: 12px; }
 .report-body {

@@ -287,6 +287,8 @@ export interface AgentResult {
   review_evidence?: Record<string, unknown>
   review_round?: number
   tested_at?: string | null
+  /** 该用例绑定的执行脚本路径（evidence.script_path 或用例 script_path） */
+  script_path?: string | null
   /** 归属脚本（evidence.script_case_id）；== case_id 表示探针自己的脚本执行 */
   script_case_id?: string | null
   /** 探针用例编码（evidence.case_code） */
@@ -381,6 +383,8 @@ export interface AgentRunDefectRelated {
 
 export interface AgentRunDefect {
   id: string
+  /** 缺陷原始字段（api_agent_trial 里有 case_code / run_id，用于按用例匹配） */
+  raw_json?: Record<string, unknown> | null
   defect_code?: string | null
   defect_title?: string | null
   priority?: string | null

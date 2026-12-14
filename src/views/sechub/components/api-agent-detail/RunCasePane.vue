@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import type { TableData } from '@arco-design/web-vue'
-import type { AgentCase, AgentResult, CaseDetailRow } from '@/types/api-agent'
+import type { AgentCase, AgentResult, AgentRunDefect, CaseDetailRow } from '@/types/api-agent'
 import { computed, ref } from 'vue'
-import ApiCaseDetailDrawer from '../ApiCaseDetailDrawer.vue'
 import { resultVerdictMeta, REVIEW_VERDICT_HINTS, TRIAL_VERDICT_HINTS } from '../apiAgentShared'
+import ApiCaseDetailDrawer from '../ApiCaseDetailDrawer.vue'
+import ResultEvidenceDrawer from '../ResultEvidenceDrawer.vue'
 
 const props = defineProps<{
   cases: AgentCase[]
   /** 最近一轮试跑的结果（与「试跑与复核」页签同源），按 case_id 关联 */
   results?: AgentResult[]
   resultsTrialRunId?: string | null
+  /** 本派发自动创建的缺陷（详情弹窗的 ApiSecDefect.byRun 结果），按 case_code 匹配 */
+  defects?: AgentRunDefect[]
 }>()
 
 const detailVisible = ref(false)
@@ -18,6 +21,17 @@ const selected = ref<CaseDetailRow | null>(null)
 function open(record: TableData) {
   selected.value = record as unknown as CaseDetailRow
   detailVisible.value = true
+}
+
+// 执行详情抽屉：脚本 / 请求响应断言 / 关联缺陷
+const evidenceVisible = ref(false)
+const evidenceResult = ref<AgentResult | null>(null)
+function openResultDetail(record: TableData) {
+  const result = resultOf(record)
+  if (!result)
+    return
+  evidenceResult.value = result
+  evidenceVisible.value = true
 }
 
 function reviewMeta(status?: string | null) {
@@ -106,8 +120,12 @@ const hasResults = computed(() => (props.results || []).length > 0)
             </a-tooltip>
           </template>
           <template #cell="{ record }">
-            <a-tooltip :content="trialHint(resultOf(record)?.verdict)">
-              <a-tag :color="execMeta(resultOf(record)?.verdict).color">
+            <a-tooltip :content="`${trialHint(resultOf(record)?.verdict)}（点击查看执行证据）`">
+              <a-tag
+                :color="execMeta(resultOf(record)?.verdict).color"
+                :style="{ cursor: resultOf(record) ? 'pointer' : undefined }"
+                @click.stop="openResultDetail(record)"
+              >
                 {{ execMeta(resultOf(record)?.verdict).label }}
               </a-tag>
             </a-tooltip>
@@ -120,8 +138,12 @@ const hasResults = computed(() => (props.results || []).length > 0)
             </a-tooltip>
           </template>
           <template #cell="{ record }">
-            <a-tooltip :content="reviewHint(resultOf(record)?.review_verdict)">
-              <a-tag :color="resultVerdictMeta(resultOf(record)?.review_verdict ?? undefined).color">
+            <a-tooltip :content="`${reviewHint(resultOf(record)?.review_verdict)}（点击查看执行证据）`">
+              <a-tag
+                :color="resultVerdictMeta(resultOf(record)?.review_verdict ?? undefined).color"
+                :style="{ cursor: resultOf(record) ? 'pointer' : undefined }"
+                @click.stop="openResultDetail(record)"
+              >
                 {{ resultVerdictMeta(resultOf(record)?.review_verdict ?? undefined).label }}
               </a-tag>
             </a-tooltip>
@@ -150,6 +172,14 @@ const hasResults = computed(() => (props.results || []).length > 0)
       </template>
     </a-table>
     <ApiCaseDetailDrawer v-model:visible="detailVisible" :row="selected" />
+    <ResultEvidenceDrawer
+      v-model:visible="evidenceVisible"
+      :run-id="resultsTrialRunId || null"
+      :result-id="evidenceResult?.result_id || null"
+      :script-path="evidenceResult?.script_path || null"
+      :case-code="evidenceResult?.case_code || null"
+      :defects="defects || []"
+    />
   </div>
 </template>
 

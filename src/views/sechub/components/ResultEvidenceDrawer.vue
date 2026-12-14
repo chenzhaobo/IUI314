@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import type { AgentRunDefect } from '@/types/api-agent'
 import { Message } from '@arco-design/web-vue'
+import { MdPreview } from 'md-editor-v3'
 import { computed, ref, watch } from 'vue'
 import { ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
 import { formatTime } from '@/hooks'
 import { getAction, postAction } from '@/hooks/util/useRequest'
 import { resultVerdictMeta } from './apiAgentShared'
+import 'md-editor-v3/lib/style.css'
 
 interface ResultEvidence {
   result_id: string
@@ -55,14 +58,20 @@ interface PayloadRow {
   raw_excerpt?: string
 }
 
-const WAIVED_REASON = '人工已确认无风险，跳过（撤销结论后重新评估）'
-
 const props = defineProps<{
   visible: boolean
   runId?: string | null
   resultId?: string | null
+  /** 该用例绑定的执行脚本（Agent 用例页签传入；不传则不渲染脚本区块） */
+  scriptPath?: string | null
+  /** 用例编码：用于从 defects 里筛出关联缺陷 */
+  caseCode?: string | null
+  /** 本派发的缺陷列表（Agent 详情里由 ApiSecDefect.byRun 传入） */
+  defects?: AgentRunDefect[] | null
 }>()
 const emit = defineEmits<{ 'update:visible': [boolean] }>()
+
+const WAIVED_REASON = '人工已确认无风险，跳过（撤销结论后重新评估）'
 
 const loading = ref(false)
 const error = ref('')
@@ -75,6 +84,60 @@ const batchMarking = ref(false)
 const selectedKeys = ref<string[]>([])
 
 const evidenceText = computed(() => pretty(data.value?.evidence))
+
+// ── 执行脚本（按用例绑定的 script_path 懒加载）──────────────
+const scriptVisible = ref(false)
+const scriptLoading = ref(false)
+const scriptContent = ref('')
+const scriptError = ref('')
+const scriptName = computed(() => (props.scriptPath || '').split('/').pop() || '')
+
+async function toggleScript() {
+  scriptVisible.value = !scriptVisible.value
+  if (!scriptVisible.value || scriptContent.value || !scriptName.value)
+    return
+  scriptLoading.value = true
+  scriptError.value = ''
+  try {
+    const data = await getAction<{ content?: string }>(resolveStaticScanApi(ApiSecScan.scriptContent, { name: scriptName.value }))
+    scriptContent.value = data?.content || ''
+  }
+  catch (e) {
+    scriptError.value = e instanceof Error ? e.message : '读取脚本失败'
+  }
+  finally {
+    scriptLoading.value = false
+  }
+}
+
+// ── 关联缺陷（按 raw_json.case_code 匹配本用例）────────────
+const caseDefects = computed<AgentRunDefect[]>(() => {
+  const code = (props.caseCode || '').trim()
+  if (!code)
+    return []
+  return (props.defects || []).filter((d) => {
+    const raw = d.raw_json
+    const rawCode = raw && typeof raw === 'object' ? (raw as Record<string, unknown>).case_code : undefined
+    return typeof rawCode === 'string' && rawCode.trim() === code
+  })
+})
+const defectReportVisible = ref(false)
+const defectReportTitle = ref('')
+const defectReportMd = ref('')
+
+function openDefectReport(defect: AgentRunDefect) {
+  const latest = [...(defect.reports || [])].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))[0]
+  defectReportTitle.value = defect.defect_code || defect.id
+  defectReportMd.value = latest?.report_md || ''
+  defectReportVisible.value = true
+}
+
+watch(() => props.resultId, () => {
+  scriptVisible.value = false
+  scriptContent.value = ''
+  scriptError.value = ''
+  defectReportVisible.value = false
+})
 const reviewText = computed(() => pretty(data.value?.review_evidence))
 const hasEvidence = computed(() => !!evidenceText.value && evidenceText.value !== 'null' && evidenceText.value !== '{}')
 
@@ -305,6 +368,52 @@ function close() {
           {{ data.error_message }}
         </a-alert>
 
+        <template v-if="scriptPath && scriptName">
+          <a-divider orientation="left">
+            执行脚本
+          </a-divider>
+          <div class="toolbar">
+            <a-link @click="toggleScript">
+              {{ scriptVisible ? '收起脚本源码' : '查看脚本源码' }}
+            </a-link>
+            <span class="muted">{{ scriptName }}</span>
+          </div>
+          <a-spin :loading="scriptLoading" style="display: block">
+            <a-alert v-if="scriptError" type="error" class="block">
+              {{ scriptError }}
+            </a-alert>
+            <pre v-else-if="scriptVisible && scriptContent" class="script-block">{{ scriptContent }}</pre>
+          </a-spin>
+        </template>
+
+        <template v-if="caseDefects.length">
+          <a-divider orientation="left">
+            关联缺陷（{{ caseDefects.length }}）
+          </a-divider>
+          <a-table :data="caseDefects" :pagination="false" row-key="id" size="small" class="block">
+            <template #columns>
+              <a-table-column title="缺陷编号" :width="170">
+                <template #cell="{ record }">
+                  {{ record.defect_code || record.id }}
+                </template>
+              </a-table-column>
+              <a-table-column title="标题" data-index="defect_title" ellipsis tooltip />
+              <a-table-column title="状态" :width="90">
+                <template #cell="{ record }">
+                  {{ record.status || '--' }}
+                </template>
+              </a-table-column>
+              <a-table-column title="报告" :width="100">
+                <template #cell="{ record }">
+                  <a-link @click="openDefectReport(record)">
+                    查看报告
+                  </a-link>
+                </template>
+              </a-table-column>
+            </template>
+          </a-table>
+        </template>
+
         <!-- 盲扫：payload 逐条观测表 -->
         <template v-if="hasPayloadTable">
           <a-divider orientation="left">
@@ -481,6 +590,13 @@ function close() {
       </template>
       <a-empty v-else-if="!loading" description="没有执行证据" />
     </a-spin>
+
+    <a-modal v-model:visible="defectReportVisible" :width="900" :footer="false" :title="`缺陷报告 · ${defectReportTitle}`" unmount-on-close>
+      <div v-if="defectReportMd" class="defect-report">
+        <MdPreview :editor-id="`evidence-defect-${defectReportTitle}`" :model-value="defectReportMd" />
+      </div>
+      <a-empty v-else description="该缺陷暂无报告" />
+    </a-modal>
   </a-drawer>
 </template>
 
@@ -508,4 +624,21 @@ function close() {
   white-space: pre-wrap;
   word-break: break-all;
 }
+.script-block {
+  max-height: 420px;
+  overflow: auto;
+  margin: 0;
+  padding: 10px;
+  border-radius: 4px;
+  background: var(--color-fill-2);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.defect-report {
+  max-height: 70vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.muted { color: var(--color-text-3); font-size: 12px; }
 </style>
