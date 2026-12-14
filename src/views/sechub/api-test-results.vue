@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { RunListQuery } from './composables/useApiTestResults'
 import type {
   ApiCaseResultRow,
   CaseHistoryResult,
@@ -14,7 +15,8 @@ import type {
  *   · 右表（用例）：该用例的历史执行（GET /sechub/test-results/cases/history）；
  *   · 详情：统一打开执行证据抽屉（请求/响应/断言/AI 复核）。
  *
- * 页签「用例结果」即上面的左树用例视图；「静态扫描」按任务/接口看 API 静态扫描
+ * 页签「用例结果」即上面的左树用例视图；「执行记录」是扫描运行列表
+ * （GET /sechub/scan/runs）+ 运行结果抽屉；「静态扫描」按任务/接口看 API 静态扫描
  * （原自定义扫描）的逐接口结论，不要求读整份长报告。
  *
  * Agent 试跑、手动执行、定时回归都写入同一结果表，`latest_source` 只做来源提示；
@@ -26,6 +28,7 @@ import { useRoute } from 'vue-router'
 import ListPage from '@/components/common/ListPage.vue'
 import { formatTime } from '@/hooks'
 import ApiInventoryTree from '@/views/metadata/components/ApiInventoryTree.vue'
+import ApiRunListPanel from './components/ApiRunListPanel.vue'
 import { TEST_TYPE_LABELS } from './components/apiTestShared'
 import CustomApiScanResults from './components/CustomApiScanResults.vue'
 import ResultEvidenceDrawer from './components/ResultEvidenceDrawer.vue'
@@ -40,6 +43,14 @@ const DIMENSION_OPTIONS = [
   { value: 'project_group', label: '按项目组' },
   { value: 'business_area', label: '按业务领域' },
   { value: 'product_domain', label: '按产品领域' },
+]
+const RUN_STATUS_OPTIONS = [
+  { value: 'pending', label: '待执行' },
+  { value: 'running', label: '运行中' },
+  { value: 'success', label: 'PASS' },
+  { value: 'failed', label: 'FAIL' },
+  { value: 'partial', label: '部分通过' },
+  { value: 'cancelled', label: '已取消' },
 ]
 /** 「未分类」哨兵：与后端 UNCLASSIFIED_FILTER 一致 */
 const UNCLASSIFIED_FILTER = '__unclassified__'
@@ -70,8 +81,8 @@ function caseLabel(row: { case_code?: string | null, title?: string | null, id?:
 }
 
 const route = useRoute()
-/** cases=左树用例结果；static=API 静态扫描（原自定义扫描）逐接口结论 */
-const activeTab = ref<'cases' | 'static'>('cases')
+/** cases=左树用例结果；runs=扫描执行记录；static=API 静态扫描（原自定义扫描）逐接口结论 */
+const activeTab = ref<'cases' | 'runs' | 'static'>('cases')
 const dimension = ref('app')
 const scope = ref<{ kind: string, code: string, label: string, appNumber: string, apiPath?: string, caseId?: string }>({
   kind: 'all',
@@ -125,6 +136,21 @@ const scopeHint = computed(() => {
     return `接口：${s.apiPath || s.code}`
   return `已选：${s.label || s.code}`
 })
+
+// ── 执行记录（列表由 ApiRunListPanel 取数，这里只放筛选条件）──
+const runSearchForm = reactive<RunListQuery>({ keyword: '', status: '' })
+const runQuery = ref<RunListQuery>({ keyword: '', status: '' })
+const runPresetKeyword = computed(() => (scope.value.kind === 'api' ? (scope.value.apiPath || scope.value.code) : ''))
+
+function applyRunSearch() {
+  runQuery.value = { ...runSearchForm }
+}
+
+function resetRunSearch() {
+  runSearchForm.keyword = ''
+  runSearchForm.status = ''
+  applyRunSearch()
+}
 
 // ── 右表：API 下用例最新结果 ──────────────────────────
 const loading = ref(false)
@@ -325,7 +351,7 @@ onMounted(() => {
 
 <template>
   <div class="api-test-results">
-    <ListPage :aside-width="320" :aside-visible="activeTab === 'cases'" aside-resizable :aside-max-width="560">
+    <ListPage :aside-width="320" :aside-visible="activeTab !== 'static'" aside-resizable :aside-max-width="560">
       <template #aside-title>
         <div class="aside-title-row">
           <span>归属维度</span>
@@ -354,6 +380,9 @@ onMounted(() => {
           <a-radio-group v-model="activeTab" type="button" size="small">
             <a-radio value="cases">
               用例结果
+            </a-radio>
+            <a-radio value="runs">
+              执行记录
             </a-radio>
             <a-radio value="static">
               静态扫描
@@ -394,6 +423,31 @@ onMounted(() => {
               重置
             </a-button>
           </template>
+
+          <template v-else-if="activeTab === 'runs'">
+            <div class="f-wide">
+              <a-input
+                v-model="runSearchForm.keyword"
+                placeholder="运行名称 / 迭代阶段"
+                allow-clear
+                @press-enter="applyRunSearch"
+                @clear="applyRunSearch"
+              />
+            </div>
+            <div class="f-mid">
+              <a-select v-model="runSearchForm.status" placeholder="状态" allow-clear @change="applyRunSearch">
+                <a-option v-for="option in RUN_STATUS_OPTIONS" :key="option.value" :value="option.value">
+                  {{ option.label }}
+                </a-option>
+              </a-select>
+            </div>
+            <a-button type="primary" @click="applyRunSearch">
+              查询
+            </a-button>
+            <a-button @click="resetRunSearch">
+              重置
+            </a-button>
+          </template>
         </div>
       </template>
 
@@ -412,6 +466,13 @@ onMounted(() => {
             </a-tag>
           </template>
         </template>
+        <template v-else-if="activeTab === 'runs'">
+          <a-tag v-if="runPresetKeyword" color="arcoblue">
+            已选 API：{{ runPresetKeyword }}（打开运行结果时按此过滤）
+          </a-tag>
+          <span v-else class="hint">从左侧选择 API 可只看该接口的结果</span>
+          <div class="toolbar-spacer" />
+        </template>
         <template v-else>
           <span class="hint">按任务和接口独立查看 API 静态扫描结论</span>
           <div class="toolbar-spacer" />
@@ -420,6 +481,12 @@ onMounted(() => {
 
       <template #default="{ tableHeight }">
         <CustomApiScanResults v-if="activeTab === 'static'" :table-height="tableHeight" />
+        <ApiRunListPanel
+          v-else-if="activeTab === 'runs'"
+          :query="runQuery"
+          :preset-keyword="runPresetKeyword"
+          :table-height="tableHeight"
+        />
 
         <!-- 用例节点：历史执行 -->
         <a-table
