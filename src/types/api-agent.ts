@@ -109,6 +109,10 @@ export interface AgentCandidate {
   dev_mode?: number | string
   thirdapp_auth?: string
   app_number?: string
+  app_name?: string | null
+  project_group_code?: string | null
+  project_group_name?: string | null
+  product_domain?: string | null
   custom_audit_status?: 'usable' | 'pending' | 'none'
   custom_audit?: AgentCandidateAudit | null
   custom_audit_task_id?: string

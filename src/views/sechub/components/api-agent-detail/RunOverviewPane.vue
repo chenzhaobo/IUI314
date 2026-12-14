@@ -29,11 +29,34 @@ const apiProgress = computed(() => {
   return (props.candidates || []).map(c => ({
     api_path: c.api_path,
     app_number: c.app_number || '--',
+    app_label: appLabel(c),
+    group_label: groupLabel(c),
     audit: c.custom_audit_status || 'none',
     thirdapp: c.thirdapp_auth === '1' ? '需授权' : '未开启',
     review: reviewLabel(ctxByPath.get(c.api_path)?.review_status),
   }))
 })
+
+/** 应用 / 项目组展示：名称（编码），缺名称时只显示编码 */
+function appLabel(c: AgentCandidate): string {
+  const code = (c.app_number || '').trim()
+  const name = (c.app_name || '').trim()
+  if (name && code)
+    return `${name}（${code}）`
+  return name || code || '--'
+}
+
+function groupLabel(c: AgentCandidate): string {
+  const code = (c.project_group_code || '').trim()
+  const name = (c.project_group_name || '').trim()
+  if (name && code)
+    return `${name}（${code}）`
+  return name || code || '--'
+}
+
+/** 概览里展示的应用 / 项目组（去重，供手工提单抄录） */
+const appSummary = computed(() => [...new Set((props.candidates || []).map(appLabel).filter(v => v !== '--'))])
+const groupSummary = computed(() => [...new Set((props.candidates || []).map(groupLabel).filter(v => v !== '--'))])
 </script>
 
 <template>
@@ -44,6 +67,12 @@ const apiProgress = computed(() => {
       </a-descriptions-item>
       <a-descriptions-item label="任务名称" :span="2">
         {{ dispatch?.task_name || '--' }}
+      </a-descriptions-item>
+      <a-descriptions-item label="应用">
+        {{ appSummary.length ? appSummary.join('、') : '--' }}
+      </a-descriptions-item>
+      <a-descriptions-item label="项目组" :span="2">
+        {{ groupSummary.length ? groupSummary.join('、') : '--' }}
       </a-descriptions-item>
       <a-descriptions-item label="状态">
         <a-tag :color="statusMeta(dispatch?.status).color">
@@ -90,7 +119,8 @@ const apiProgress = computed(() => {
       <a-table :data="apiProgress" :pagination="false" row-key="api_path" size="small" :scroll="{ y: 300 }">
         <template #columns>
           <a-table-column title="API" data-index="api_path" ellipsis tooltip />
-          <a-table-column title="应用" data-index="app_number" :width="100" ellipsis tooltip />
+          <a-table-column title="应用" data-index="app_label" :width="180" ellipsis tooltip />
+          <a-table-column title="项目组" data-index="group_label" :width="200" ellipsis tooltip />
           <a-table-column title="需求评审" data-index="review" :width="90" />
           <a-table-column title="静态补审" :width="100">
             <template #cell="{ record }">
