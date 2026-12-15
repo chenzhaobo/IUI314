@@ -20,6 +20,7 @@ import { ApiMetadataInventory } from '@/api/metadataApis'
 import { ApiSecScan, ApiSecTestEnv } from '@/api/sechubApis'
 import ListPage from '@/components/common/ListPage.vue'
 import { getAction, postAction, useGet } from '@/hooks'
+import { useAgentChoices } from '@/views/sechub/composables/useAgentChoices'
 import ApiContextDrawer from './ApiContextDrawer.vue'
 import ApiInventorySyncModals from './ApiInventorySyncModals.vue'
 import ApiInventoryTable from './ApiInventoryTable.vue'
@@ -303,6 +304,18 @@ const { execute: fetchEnvs } = useGet<any>(
   { immediate: false, onSuccess: (d: any) => { envRes.value = d } },
 )
 
+const {
+  agentCode,
+  model: agentModel,
+  accountCode: agentAccountCode,
+  optionsLoading: agentOptionsLoading,
+  agentOptions,
+  modelOptions,
+  accountOptions,
+  loadOptions: loadAgentOptions,
+  reset: resetAgentChoices,
+} = useAgentChoices()
+
 // 当前范围文案（取自左树选中的维度与节点）
 const agentScopeText = computed(() => {
   if (agentSelectedPaths.value.length)
@@ -334,7 +347,9 @@ function openAgent(mode: 'run' | 'regression', apiPaths: string[] = []) {
   agentMaxApis.value = apiPaths.length || 10
   agentRequirementText.value = ''
   agentIncludeInternal.value = false
+  resetAgentChoices()
   void fetchEnvs()
+  void loadAgentOptions()
   agentModalVisible.value = true
 }
 
@@ -355,6 +370,9 @@ async function handleAgentSubmit() {
         include_internal: agentIncludeInternal.value,
         ...(agentSelectedPaths.value.length ? { api_paths: agentSelectedPaths.value } : {}),
         ...(agentRequirementText.value.trim() ? { requirement_text: agentRequirementText.value.trim() } : {}),
+        agent_code: agentCode.value || undefined,
+        model: agentModel.value || undefined,
+        account_code: agentAccountCode.value || undefined,
       })
       if (res === null)
         return
@@ -560,6 +578,35 @@ watch([productLine, activeEnvId], () => {
               {{ e.label }}
             </a-option>
           </a-select>
+        </a-form-item>
+        <a-form-item v-if="agentMode === 'run'" label="Agent">
+          <a-select
+            v-model="agentCode"
+            :options="agentOptions"
+            :loading="agentOptionsLoading"
+            allow-clear
+            placeholder="留空取平台配置的默认 Agent"
+          />
+        </a-form-item>
+        <a-form-item v-if="agentMode === 'run'" label="模型">
+          <a-select
+            v-model="agentModel"
+            :options="modelOptions"
+            allow-clear
+            allow-search
+            placeholder="留空取 Agent 默认模型"
+          />
+        </a-form-item>
+        <a-form-item v-if="agentMode === 'run'" label="账号">
+          <a-select
+            v-model="agentAccountCode"
+            :options="accountOptions"
+            allow-clear
+            placeholder="留空由任务绑定 / 全局默认解析"
+          />
+          <template v-if="!accountOptions.length" #extra>
+            {{ agentCode ? '该 Agent 没有可绑定的账号' : '先选 Agent 才会列出它能绑定的账号' }}
+          </template>
         </a-form-item>
         <a-form-item label="测试范围">
           <a-tag color="arcoblue">
