@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { AgentRunDefect, AgentRunDefectRelated, DefectReport } from '@/types/api-agent'
 import { MdPreview } from 'md-editor-v3'
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { downloadText } from '@/hooks'
+import { defectReportFileName } from '../../composables/defectReportFile'
 import 'md-editor-v3/lib/style.css'
 
 const props = defineProps<{
@@ -63,20 +64,79 @@ const emptyDescription = computed(() => {
 function openDefect(id: string) {
   void router.push({ name: 'defect', query: { defect_id: id } })
 }
-function downloadReport(defect: AgentRunDefect, report: DefectReport) {
-  if (!report.report_md)
+
+function orderedReports(defect: AgentRunDefect): DefectReport[] {
+  return [...(defect.reports || [])].sort((a, b) =>
+    Number(Boolean(b.is_final)) - Number(Boolean(a.is_final))
+    || String(b.created_at || '').localeCompare(String(a.created_at || '')))
+}
+
+const selectedByDefect = ref<Record<string, string>>({})
+
+watch(() => props.defects, (defects) => {
+  const next: Record<string, string> = {}
+  for (const defect of defects || []) {
+    const reports = orderedReports(defect)
+    const current = selectedByDefect.value[defect.id]
+    next[defect.id] = reports.some(r => r.id === current) ? current : (reports[0]?.id || '')
+  }
+  selectedByDefect.value = next
+}, { immediate: true, deep: true })
+
+function selectedReportId(defect: AgentRunDefect) {
+  return selectedByDefect.value[defect.id] || orderedReports(defect)[0]?.id || ''
+}
+
+function onSelectReport(defectId: string, reportId: string | number | undefined) {
+  selectedByDefect.value = { ...selectedByDefect.value, [defectId]: String(reportId || '') }
+}
+
+function selectedReport(defect: AgentRunDefect): DefectReport | null {
+  const reports = orderedReports(defect)
+  return reports.find(r => r.id === selectedReportId(defect)) || reports[0] || null
+}
+
+function reportOptionLabel(report: DefectReport) {
+  const round = report.round_label || report.round_key
+  return report.is_final ? `最终报告 · ${round}` : `历史轮次 · ${round}`
+}
+
+function selectedReportMd(defect: AgentRunDefect) {
+  return selectedReport(defect)?.report_md || ''
+}
+
+function selectedRoundLabel(defect: AgentRunDefect) {
+  const report = selectedReport(defect)
+  return report?.round_label || report?.round_key || '--'
+}
+
+function selectedReportStatus(defect: AgentRunDefect) {
+  return selectedReport(defect)?.status || ''
+}
+
+function selectedIsFinal(defect: AgentRunDefect) {
+  return Boolean(selectedReport(defect)?.is_final)
+}
+
+function downloadSelectedReport(defect: AgentRunDefect) {
+  const report = selectedReport(defect)
+  if (!report?.report_md)
     return
-  const base = defect.defect_code || defect.id
-  downloadText(report.report_md, `${base}-缺陷报告-${report.round_label || report.round_key}.md`)
+  downloadText(report.report_md, defectReportFileName({
+    defect_code: defect.defect_code,
+    app_name: defect.app_name,
+    defect_title: defect.defect_title,
+    round_label: report.round_label,
+    round_key: report.round_key,
+  }))
 }
 </script>
 
 <template>
   <div>
     <a-alert type="info" class="hint-alert">
-      这里展示**本派发**自动创建的缺陷及其每轮 AI 缺陷报告：动态结果复核判 true_positive 的，
-      以及静态补审判 confirmed 的。一个缺陷对应一份报告、每轮都有；缺陷本体与同步在「缺陷追踪」管理，
-      此处是按轮次查看入口。
+      这里展示**本派发**自动创建的缺陷及其每轮 AI 缺陷报告：默认展示带「最终报告」标识的最新轮次，
+      历史轮次可从下拉中切换查看；缺陷本体与同步在「缺陷追踪」管理。
     </a-alert>
     <div class="toolbar">
       <a-button size="small" type="outline" :loading="loading" @click="emit('reload')">
@@ -95,8 +155,8 @@ function downloadReport(defect: AgentRunDefect, report: DefectReport) {
           <a-tag :color="priorityMeta(defect.priority).color">
             {{ priorityMeta(defect.priority).label }}
           </a-tag>
-          <a-tag :color="defectStatusMeta(defect.status).color">
-            {{ defectStatusMeta(defect.status).label }}
+          <a-tag :color="defectStatusMeta(defect.defect_status || defect.status).color">
+            {{ defectStatusMeta(defect.defect_status || defect.status).label }}
           </a-tag>
           <a-button size="mini" type="text" status="success" @click="openDefect(defect.id)">
             缺陷追踪
@@ -105,36 +165,54 @@ function downloadReport(defect: AgentRunDefect, report: DefectReport) {
             </template>
           </a-button>
         </div>
-        <div v-for="report in defect.reports" :key="report.id" class="report-block">
+        <template v-if="defect.reports.length">
           <div class="report-head">
+            <a-select
+              v-if="defect.reports.length > 1"
+              :model-value="selectedReportId(defect)"
+              size="small"
+              style="width: 240px"
+              @change="(v: unknown) => onSelectReport(defect.id, v as string | number)"
+            >
+              <a-option v-for="report in orderedReports(defect)" :key="report.id" :value="report.id">
+                {{ reportOptionLabel(report) }}
+              </a-option>
+            </a-select>
             <a-tag color="purple">
-              {{ report.round_label || report.round_key }}
+              {{ selectedRoundLabel(defect) }}
             </a-tag>
-            <a-tag :color="reportStatusMeta(report.status).color">
-              {{ reportStatusMeta(report.status).label }}
+            <a-tag v-if="selectedIsFinal(defect)" color="green">
+              最终报告
             </a-tag>
+            <a-tag v-else color="gray">
+              历史轮次
+            </a-tag>
+            <a-tag :color="reportStatusMeta(selectedReportStatus(defect)).color">
+              {{ reportStatusMeta(selectedReportStatus(defect)).label }}
+            </a-tag>
+            <div class="spacer" />
             <a-button
               size="mini"
               type="outline"
               status="success"
-              :disabled="!report.report_md"
-              @click="downloadReport(defect, report)"
+              :disabled="!selectedReportMd(defect)"
+              @click="downloadSelectedReport(defect)"
             >
               <template #icon>
                 <icon-download />
               </template>
-              下载
+              下载 md
             </a-button>
           </div>
           <MdPreview
-            v-if="report.report_md"
-            :editor-id="`defect-report-${report.id}`"
-            :model-value="report.report_md"
+            v-if="selectedReportMd(defect)"
+            :editor-id="`defect-report-${selectedReportId(defect)}`"
+            :model-value="selectedReportMd(defect)"
           />
-          <a-spin v-else-if="report.status === 'pending'" :loading="true" class="pending-spin" tip="AI 报告生成中…" />
+          <a-spin v-else-if="selectedReportStatus(defect) === 'pending'" :loading="true" class="pending-spin" tip="AI 报告生成中…" />
           <a-empty v-else description="暂无报告内容" />
-        </div>
-        <a-empty v-if="!defect.reports.length" description="该缺陷暂无轮次报告" />
+        </template>
+        <a-empty v-else description="该缺陷暂无轮次报告" />
       </div>
     </a-spin>
   </div>
@@ -147,7 +225,7 @@ function downloadReport(defect: AgentRunDefect, report: DefectReport) {
 .defect-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .defect-code { font-weight: 600; font-family: monospace; }
 .defect-title { flex: 1; min-width: 0; font-weight: 500; }
-.report-block { border-top: 1px dashed var(--color-border-2); padding-top: 8px; margin-top: 8px; }
-.report-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.report-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.spacer { flex: 1; }
 .pending-spin { display: block; padding: 24px 0; text-align: center; }
 </style>

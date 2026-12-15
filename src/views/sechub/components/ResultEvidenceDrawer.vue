@@ -126,7 +126,9 @@ const defectReportTitle = ref('')
 const defectReportMd = ref('')
 
 function openDefectReport(defect: AgentRunDefect) {
-  const latest = [...(defect.reports || [])].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))[0]
+  const latest = [...(defect.reports || [])].sort((a, b) =>
+    Number(Boolean(b.is_final)) - Number(Boolean(a.is_final))
+    || String(b.created_at || '').localeCompare(String(a.created_at || '')))[0]
   defectReportTitle.value = defect.defect_code || defect.id
   defectReportMd.value = latest?.report_md || ''
   defectReportVisible.value = true

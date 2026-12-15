@@ -10,8 +10,9 @@ import * as XLSX from 'xlsx'
 import { ApiSecDefect } from '@/api/apis'
 import { ApiSecApproval, ApiSecDisposition } from '@/api/sechubApis'
 import ColumnFilterPanel from '@/components/common/ColumnFilterPanel.vue'
-import { deleteAction, emptyFilter, getAction, isFilterActive, postAction, putAction, toServerFilters, useFilterPersistence, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { deleteAction, downloadText, emptyFilter, getAction, isFilterActive, postAction, putAction, toServerFilters, useFilterPersistence, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
 import { useUserStore } from '@/stores'
+import { defectReportFileName } from './composables/defectReportFile'
 import { bugSourceLabel, lingjiSheet, validateLingjiDefaults } from './composables/lingjiExport'
 import 'md-editor-v3/lib/style.css'
 
@@ -238,14 +239,29 @@ const selectedReportId = ref('')
 const currentReport = computed(() =>
   detailReports.value.find(r => r.id === selectedReportId.value) ?? detailReports.value[0] ?? null,
 )
-const reportOptions = computed(() => detailReports.value.map(r => ({ label: r.round_label || r.round_key, value: r.id })))
+const reportOptions = computed(() => detailReports.value.map(r => ({
+  label: `${r.is_final ? '最终报告' : '历史轮次'} · ${r.round_label || r.round_key}`,
+  value: r.id,
+})))
+
+function downloadCurrentReport() {
+  if (!currentReport.value?.report_md)
+    return
+  downloadText(currentReport.value.report_md, defectReportFileName({
+    defect_code: detailData.value.defect_code,
+    app_name: detailData.value.app_name,
+    defect_title: detailData.value.defect_title,
+    round_label: currentReport.value.round_label,
+    round_key: currentReport.value.round_key,
+  }))
+}
 
 async function loadReports(defectId: string) {
   reportsLoading.value = true
   try {
     const data = await getAction<{ reports?: DefectReport[] }>(ApiSecDefect.reports, { defect_id: defectId })
     detailReports.value = data?.reports ?? []
-    selectedReportId.value = detailReports.value[0]?.id ?? ''
+    selectedReportId.value = detailReports.value.find(r => r.is_final)?.id ?? detailReports.value[0]?.id ?? ''
   }
   finally {
     reportsLoading.value = false
@@ -549,11 +565,14 @@ const columns = computed(() => withTableDefaults([
           <a-select
             v-model="selectedReportId"
             size="small"
-            style="width:200px"
+            style="width:240px"
             placeholder="选择轮次"
             :options="reportOptions"
             :disabled="!detailReports.length"
           />
+          <a-button size="small" type="outline" status="success" :disabled="!currentReport?.report_md" @click="downloadCurrentReport">
+            下载 md
+          </a-button>
         </div>
         <a-spin :loading="reportsLoading" style="width:100%">
           <template v-if="currentReport">

@@ -76,6 +76,13 @@ function reviewHint(verdict?: string | null) {
   return (verdict && REVIEW_VERDICT_HINTS[verdict]) || '待复核：尚未提交复核定性'
 }
 
+function reviewTooltip(record: TableData) {
+  const result = resultOf(record)
+  const hint = reviewHint(result?.review_verdict)
+  const comment = result?.review_comment?.trim()
+  return comment ? `${hint}：${comment}（点击查看执行证据）` : `${hint}（点击查看执行证据）`
+}
+
 const summary = computed(() => {
   const counts: Record<string, number> = { PASS: 0, FAIL: 0, REVIEW: 0, BLOCKED: 0, ERROR: 0, 未执行: 0 }
   for (const c of props.cases) {
@@ -138,7 +145,7 @@ const hasResults = computed(() => (props.results || []).length > 0)
             </a-tooltip>
           </template>
           <template #cell="{ record }">
-            <a-tooltip :content="`${reviewHint(resultOf(record)?.review_verdict)}（点击查看执行证据）`">
+            <a-tooltip :content="reviewTooltip(record)">
               <a-tag
                 :color="resultVerdictMeta(resultOf(record)?.review_verdict ?? undefined).color"
                 :style="{ cursor: resultOf(record) ? 'pointer' : undefined }"
@@ -147,6 +154,11 @@ const hasResults = computed(() => (props.results || []).length > 0)
                 {{ resultVerdictMeta(resultOf(record)?.review_verdict ?? undefined).label }}
               </a-tag>
             </a-tooltip>
+          </template>
+        </a-table-column>
+        <a-table-column title="复核意见" :width="260" ellipsis tooltip>
+          <template #cell="{ record }">
+            {{ resultOf(record)?.review_comment || '--' }}
           </template>
         </a-table-column>
         <a-table-column title="HTTP / 耗时" :width="120">

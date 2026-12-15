@@ -497,7 +497,7 @@ export enum ApiSecScan {
   apiAgentCustomAuditTrigger = '/sechub/scan/api-agent/runs/{run_id}/custom-audit/trigger',
   /** 检查项清单（安全测试项 + 白盒扫描项，按 run 确定性派生） */
   apiAgentChecklist = '/sechub/scan/api-agent/runs/{run_id}/checklist',
-  /** 回补检查项（旧任务按 15 项风险面补齐 risk_profile） */
+  /** 回补检查项（旧任务按 19 项风险面补齐 risk_profile） */
   apiAgentChecklistBackfill = '/sechub/scan/api-agent/runs/{run_id}/checklist/backfill',
   apiAgentAuditOverride = '/sechub/scan/api-agent/runs/{run_id}/audit/override',
   apiAgentConfig = '/sechub/scan/api-agent/config',

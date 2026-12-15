@@ -15,6 +15,7 @@ export const TREE_STRUCTURE_KEYS = [
   'business_area',
   'project_group',
   'app_number',
+  'api_path',
   'handler',
   'rule_code',
 ] as const
@@ -27,6 +28,7 @@ const SCOPE_FIELDS: Array<Exclude<keyof ReleaseTreeScope, 'labels'>> = [
   'business_area',
   'project_group',
   'app_number',
+  'api_path',
   'handler',
   'rule_code',
 ]

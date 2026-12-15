@@ -23,6 +23,8 @@ const props = defineProps<{
   persistKey: string
   /** 基础范围口径（产品领域是否「全部」等），不受结构键剔除影响 */
   baseQuery?: Record<string, string | number | boolean>
+  /** 节点右侧数字默认展示 focus（重点/未完成）；Agent 任务页展示 total（任务总数，与右侧列表一致） */
+  countField?: 'focus' | 'total'
 }>()
 
 const emit = defineEmits<{
@@ -72,6 +74,10 @@ function onSelect(keys: (string | number)[]) {
   emit('select', resolveScope(keys))
 }
 
+function nodeCount(node: ReleaseScopeTreeNode): number {
+  return props.countField === 'total' ? (node.counts?.total ?? 0) : (node.counts?.focus ?? 0)
+}
+
 defineExpose({ reload, selectedNode })
 </script>
 
@@ -114,7 +120,7 @@ defineExpose({ reload, selectedNode })
               <span
                 class="scope-count"
                 :class="{ 'scope-count-danger': (node.counts?.focus ?? 0) > 0 }"
-              >{{ node.counts?.focus ?? 0 }}</span>
+              >{{ nodeCount(node) }}</span>
             </a-tooltip>
           </div>
         </template>

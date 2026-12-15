@@ -322,6 +322,7 @@ export interface ReleaseTreeScope {
   business_area?: string
   project_group?: string
   app_number?: string
+  api_path?: string
   handler?: string
   rule_code?: string
   /** 树点选时附带的显示名（不参与筛选与比较）：项目组 / 应用在选项树里可能查不到名称 */
@@ -338,7 +339,7 @@ export interface ReleaseTreeLabels {
 export interface ReleaseScopeTreeNode {
   key: string
   title: string
-  level: 'root' | 'product_domain' | 'business_area' | 'project_group' | 'app' | 'handler' | 'rule'
+  level: 'root' | 'product_domain' | 'business_area' | 'project_group' | 'app' | 'api' | 'handler' | 'rule'
   counts: ReleaseTreeCounts
   /** 完整覆盖统计（含子树合计）；只有接口覆盖页的树有 */
   coverage?: CoverageCounts | null

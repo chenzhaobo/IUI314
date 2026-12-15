@@ -369,6 +369,8 @@ export interface DefectReport {
   round_label?: string | null
   report_md?: string | null
   status: 'pending' | 'ai' | 'fallback'
+  /** 是否该缺陷当前最终报告（最新轮次） */
+  is_final?: boolean
   ai_task_id?: string | null
   created_at?: string | null
   updated_at?: string | null
@@ -387,6 +389,7 @@ export interface AgentRunDefect {
   raw_json?: Record<string, unknown> | null
   defect_code?: string | null
   defect_title?: string | null
+  defect_status?: string | null
   priority?: string | null
   status?: string | null
   defect_source?: string | null
@@ -462,7 +465,16 @@ export interface AgentChecklistCaseView {
   test_type?: string | null
   verdict?: string | null
   review_verdict?: string | null
+  defect_id?: string | null
   defect_code?: string | null
+  defect_title?: string | null
+}
+
+export interface AgentChecklistDefectView {
+  id: string
+  defect_code?: string | null
+  defect_title?: string | null
+  app_name?: string | null
 }
 
 export interface AgentChecklistAuditView {
@@ -478,11 +490,16 @@ export interface AgentChecklistItem {
   label: string
   status: AgentChecklistStatus
   legacy: boolean
+  /// 是否已有对应用例覆盖 / 静态检查已执行
+  covered?: boolean
+  executed?: boolean
+  case_count?: number
   reasons: string[]
   evidence: {
     risks: AgentChecklistRiskView[]
     missing_risks: string[]
     cases: AgentChecklistCaseView[]
+    defects?: AgentChecklistDefectView[]
     audit: AgentChecklistAuditView | null
   }
 }
@@ -493,6 +510,8 @@ export interface AgentChecklistSummary {
   review: number
   fail: number
   total: number
+  covered?: number
+  uncovered?: number
   legacy_uncovered: number
 }
 

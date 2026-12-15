@@ -276,6 +276,7 @@ async function loadRuns() {
       ...(scope.business_area ? { business_area: scope.business_area } : {}),
       ...(scope.project_group ? { project_group: scope.project_group } : {}),
       ...(scope.app_number ? { app_number: scope.app_number } : {}),
+      ...(scope.api_path ? { api_path: scope.api_path } : {}),
     })
     if (!data)
       return
@@ -606,6 +607,7 @@ onUnmounted(() => {
             :query="taskTreeQuery"
             :selected-scope="treeScope"
             :modes="TASK_TREE_MODES"
+            count-field="total"
             persist-key="api-agent-tasks-tree"
             @select="onTreeSelect"
           />
