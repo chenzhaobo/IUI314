@@ -472,6 +472,8 @@ function rowActions(record: AgentRunListItem): RowAction[] {
     actions.push({ key: 'retry', label: '重试', onClick: () => retry(record) })
   if (record.status === 'stopped' && !strict)
     actions.push({ key: 'retry', label: '重试', onClick: () => retry(record) })
+  if (record.status === 'completed')
+    actions.push({ key: 'retry', label: '重试', onClick: () => retry(record) })
   if (strict && record.case_cnt > 0 && record.reviewer_status !== 'running')
     actions.push({ key: 'review', label: '独立评审', onClick: () => reviewRun(record) })
   if (strict && record.reviewer_status === 'completed' && record.repair_status !== 'running' && (record.repair_round || 0) < 2)
