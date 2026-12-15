@@ -50,7 +50,7 @@ export interface AgentDispatchOptions {
   agentCode?: string
   /** 留空取 Agent 默认模型 */
   model?: string
-  /** 留空由引擎按任务绑定/全局默认解析 */
+  /** 留空按账号匹配规则 / 全局默认解析 */
   accountCode?: string
 }
 
