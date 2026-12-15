@@ -136,7 +136,7 @@ async function triggerAudit() {
       {{ CUSTOM_AUDIT_HINT }}
     </a-alert>
     <a-space wrap class="trigger-bar">
-      <a-select v-model="agentCode" :options="agentOptions" placeholder="Agent（留空=按配置）" allow-clear style="width: 200px" />
+      <a-select v-model="agentCode" :options="agentOptions" placeholder="Agent（留空=跟随派发）" allow-clear style="width: 200px" />
       <a-select v-model="model" :options="modelOptions" placeholder="模型（留空=Agent 默认）" allow-clear style="width: 240px" />
       <a-select v-model="accountCode" :options="accountOptions" placeholder="账号（留空=自动）" allow-clear style="width: 200px" />
       <a-button type="primary" @click="openTriggerDialog">
