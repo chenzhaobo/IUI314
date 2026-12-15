@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { TableRowSelection } from '@arco-design/web-vue'
+import type { TreeModeOption } from './composables/useReleaseScopeTree'
 import type { ColumnFilterState } from '@/hooks'
 import type { AgentRunListItem } from '@/types/api-agent'
+import type { ReleaseScopeTreeResponse, ReleaseTreeScope } from '@/types/sechub-release'
 /**
  * API安全测试 → Agent任务。
  *
@@ -25,6 +27,7 @@ import ApiAgentDailyDrawer from './components/ApiAgentDailyDrawer.vue'
 import ApiAgentDispatchModal from './components/ApiAgentDispatchModal.vue'
 import ApiAgentRunDetailModal from './components/ApiAgentRunDetailModal.vue'
 import { GATE_META, gateMeta, modeMeta, nextActionLabel, PIPELINE_MODE_META, STAGE_LABELS, stageLabel, STATUS_META, statusMeta } from './components/apiAgentShared'
+import ReleaseScopeTree from './components/release/ReleaseScopeTree.vue'
 import { toTaskRuns } from './composables/secNavigation'
 
 // eslint-disable-next-line vue/component-definition-name-casing
@@ -41,6 +44,27 @@ const pageSize = ref(20)
 const keyword = ref('')
 /** 复核结论筛选：''=全部，'true'=有真漏洞，'false'=无真漏洞 */
 const truePositiveFilter = ref<'' | 'true' | 'false'>('')
+
+// ── 左树范围（应用/菜单、项目组、业务领域、产品领域）─────────
+const TASK_TREE_MODES: TreeModeOption[] = [
+  { value: 'app', label: '菜单（应用）' },
+  { value: 'project_group', label: '项目组' },
+  { value: 'business_area', label: '业务领域' },
+  { value: 'product_domain', label: '产品领域' },
+]
+const scopeTreeRef = ref<InstanceType<typeof ReleaseScopeTree>>()
+const treeScope = ref<ReleaseTreeScope>({})
+/** 树的筛选口径（目前仅跟随 mode；列表其他筛选不回写树，避免点节点塌缩） */
+const taskTreeQuery = {}
+
+function fetchTaskTree(query: Record<string, string | number | boolean>): Promise<ReleaseScopeTreeResponse | null> {
+  return getAction<ReleaseScopeTreeResponse>(ApiSecScan.apiAgentScopeTree, { mode: String(query.mode || 'app') })
+}
+
+function onTreeSelect(scope: ReleaseTreeScope) {
+  treeScope.value = scope
+  reloadFromFirstPage()
+}
 
 // ── 列级过滤 / 排序（服务端）─────────────────────────────
 interface EnumOption { text: string, value: string }
@@ -239,6 +263,7 @@ async function loadRuns() {
   runsLoading.value = true
   try {
     const [sortField, sortDir] = sortValue.value.split(':')
+    const scope = treeScope.value
     const data = await getAction<{ list?: AgentRunListItem[], total?: number }>(ApiSecScan.apiAgentRuns, {
       page_num: pageNum.value,
       page_size: pageSize.value,
@@ -247,6 +272,10 @@ async function loadRuns() {
       filters: serverFilters(),
       sort_by: sortField,
       sort_order: sortDir,
+      ...(scope.product_domain ? { product_domain: scope.product_domain } : {}),
+      ...(scope.business_area ? { business_area: scope.business_area } : {}),
+      ...(scope.project_group ? { project_group: scope.project_group } : {}),
+      ...(scope.app_number ? { app_number: scope.app_number } : {}),
     })
     if (!data)
       return
@@ -427,6 +456,61 @@ async function batchRetry() {
   })
 }
 
+// ── 批量静态补审 ─────────────────────────────────────────
+interface CustomAuditTriggerResult {
+  triggered?: Array<{ task_id?: string, api_count?: number }>
+  reused?: unknown[]
+  waiting?: unknown[]
+  skipped?: unknown[]
+}
+
+/** 对选中任务触发静态补审：没有可用结论的候选接口会新建补审任务，已有结论复用、进行中的跳过 */
+async function batchCustomAudit() {
+  const targets = selectedRuns.value
+  if (!targets.length) {
+    Message.warning('请先勾选要补审的任务')
+    return
+  }
+  Modal.confirm({
+    title: '批量静态补审',
+    content: `将对勾选的 ${targets.length} 个任务触发静态补审：没有可用审计结论的候选接口会重新补扫，已有可用结论复用，正在补审的等待其完成。确认继续？`,
+    okText: '开始补审',
+    cancelText: '取消',
+    onOk: async () => {
+      let triggeredTasks = 0
+      let triggeredApis = 0
+      let reused = 0
+      let waiting = 0
+      let skipped = 0
+      let failed = 0
+      for (const record of targets) {
+        const res = await postAction<CustomAuditTriggerResult>(
+          resolveStaticScanApi(ApiSecScan.apiAgentCustomAuditTrigger, { run_id: record.run_id }),
+          {},
+        )
+        if (res === null) {
+          failed += 1
+          continue
+        }
+        const triggered = Array.isArray(res.triggered) ? res.triggered : []
+        triggeredTasks += triggered.length
+        triggeredApis += triggered.reduce((sum, item) => sum + (Number(item.api_count) || 0), 0)
+        reused += Array.isArray(res.reused) ? res.reused.length : 0
+        waiting += Array.isArray(res.waiting) ? res.waiting.length : 0
+        skipped += Array.isArray(res.skipped) ? res.skipped.length : 0
+      }
+      selectedKeys.value = []
+      const detail = `新建 ${triggeredTasks} 个补审任务（覆盖 ${triggeredApis} 个接口），复用 ${reused}，进行中 ${waiting}，跳过 ${skipped}${failed ? `，失败 ${failed} 个任务` : ''}`
+      if (failed)
+        Message.warning(`批量静态补审完成：${detail}`)
+      else
+        Message.success(`批量静态补审已提交：${detail}`)
+      await loadRuns()
+      scopeTreeRef.value?.reload()
+    },
+  })
+}
+
 // ── 删除 ────────────────────────────────────────────────
 async function deleteRun(record: AgentRunListItem) {
   const name = record.task_name || record.task_code || record.run_id
@@ -513,7 +597,21 @@ onUnmounted(() => {
 
 <template>
   <div class="agent-tasks">
-    <ListPage>
+    <ListPage :aside-width="300" aside-resizable :aside-max-width="480">
+      <template #aside>
+        <div class="agent-scope-tree">
+          <ReleaseScopeTree
+            ref="scopeTreeRef"
+            :fetcher="fetchTaskTree"
+            :query="taskTreeQuery"
+            :selected-scope="treeScope"
+            :modes="TASK_TREE_MODES"
+            persist-key="api-agent-tasks-tree"
+            @select="onTreeSelect"
+          />
+        </div>
+      </template>
+
       <template #filter>
         <div class="extra-filters">
           <a-select
@@ -576,6 +674,9 @@ onUnmounted(() => {
         </a-button>
         <a-button :disabled="!retryableSelected.length" @click="batchRetry">
           批量重试{{ retryableSelected.length ? `（${retryableSelected.length}）` : '' }}
+        </a-button>
+        <a-button :disabled="!selectedRuns.length" @click="batchCustomAudit">
+          静态补审{{ selectedRuns.length ? `（${selectedRuns.length}）` : '' }}
         </a-button>
         <a-button @click="router.push('/sechub/api-test/api-agent-feedback')">
           Agent反馈
@@ -829,6 +930,10 @@ onUnmounted(() => {
 }
 .agent-tasks > :deep(.list-page) {
   flex: 1 1 auto;
+  min-height: 0;
+}
+.agent-scope-tree {
+  height: 100%;
   min-height: 0;
 }
 .toolbar-spacer { flex: 1; }

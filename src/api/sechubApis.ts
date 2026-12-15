@@ -469,6 +469,7 @@ export enum ApiSecScan {
   // 正式回归：POST { sec_env_id, dimension, code } 复跑 approved+enabled 用例
   apiAgentRegression = '/sechub/scan/api-agent/regression',
   // Agent 任务列表 / 详情 / 重试 / 每日配置
+  apiAgentScopeTree = '/sechub/scan/api-agent/scope-tree',
   apiAgentRuns = '/sechub/scan/api-agent/runs',
   apiAgentRunDetail = '/sechub/scan/api-agent/runs/{run_id}',
   /** 轻量结果接口：切轮次只拉去重结果，不重跑全量详情 */
