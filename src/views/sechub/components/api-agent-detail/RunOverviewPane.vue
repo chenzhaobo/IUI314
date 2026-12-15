@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AgentAudit, AgentCandidate, AgentDispatch, AgentPipelineView, AgentRunContext } from '@/types/api-agent'
 import { computed } from 'vue'
-import { auditVerdictMeta, modeMeta, nextActionLabel, stageLabel, statusMeta } from '../apiAgentShared'
+import { auditVerdictMeta, modeMeta, nextActionLabel, stageLabel, stageStatusMeta, statusMeta } from '../apiAgentShared'
 
 const props = defineProps<{
   dispatch?: AgentDispatch
@@ -83,7 +83,7 @@ const groupSummary = computed(() => [...new Set((props.candidates || []).map(gro
         <a-tag :color="modeMeta(dispatch?.pipeline_mode).color">
           {{ modeMeta(dispatch?.pipeline_mode).label }}
         </a-tag>
-        <span class="hint">{{ stageLabel(pipeline?.stage) }} / {{ pipeline?.stage_status }}</span>
+        <span class="hint">{{ stageLabel(pipeline?.stage) }} / {{ stageStatusMeta(pipeline?.stage_status).label }}</span>
       </a-descriptions-item>
       <a-descriptions-item label="下一步">
         {{ nextActionLabel(pipeline?.next_action) }}

@@ -2,7 +2,7 @@
 import type { TableData } from '@arco-design/web-vue'
 import type { AgentCase, AgentResult, AgentTrialRun } from '@/types/api-agent'
 import { computed, ref } from 'vue'
-import { resultVerdictMeta, REVIEW_VERDICT_HINTS, TRIAL_VERDICT_HINTS } from '../apiAgentShared'
+import { resultVerdictMeta, REVIEW_VERDICT_HINTS, reviewStatusMeta, runStatusMeta, TRIAL_VERDICT_HINTS } from '../apiAgentShared'
 import ResultEvidenceDrawer from '../ResultEvidenceDrawer.vue'
 
 const props = defineProps<{
@@ -86,7 +86,13 @@ function openEvidence(resultId?: string | null) {
           </template>
         </a-table-column>
         <a-table-column title="运行" data-index="run_name" ellipsis tooltip />
-        <a-table-column title="状态" data-index="status" :width="90" />
+        <a-table-column title="状态" :width="90">
+          <template #cell="{ record }">
+            <a-tag :color="runStatusMeta(record.status).color" size="small">
+              {{ runStatusMeta(record.status).label }}
+            </a-tag>
+          </template>
+        </a-table-column>
         <a-table-column title="用例数" data-index="total" :width="80" />
         <a-table-column :width="80">
           <template #title>
@@ -249,8 +255,8 @@ function openEvidence(resultId?: string | null) {
             <a-table-column title="类型" data-index="test_type" :width="100" />
             <a-table-column title="评审" :width="100">
               <template #cell="{ record }">
-                <a-tag :color="record.review_status === 'approved' ? 'green' : record.review_status === 'rejected' ? 'red' : 'gray'">
-                  {{ record.review_status }}
+                <a-tag :color="reviewStatusMeta(record.review_status).color">
+                  {{ reviewStatusMeta(record.review_status).label }}
                 </a-tag>
               </template>
             </a-table-column>

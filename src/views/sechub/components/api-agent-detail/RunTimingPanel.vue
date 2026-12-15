@@ -2,7 +2,7 @@
 import type { AgentSessionSpan, AgentTimings } from '@/types/api-agent'
 import { computed } from 'vue'
 import { formatTime } from '@/hooks'
-import { durationText, sessionModuleLabel, statusMeta } from '../apiAgentShared'
+import { durationText, runStatusMeta, sessionModuleLabel } from '../apiAgentShared'
 
 /**
  * 工作日志顶部「耗时概览」：先回答 4 小时花在哪，再看逐条日志。
@@ -34,18 +34,8 @@ const cards = computed(() => [
   { label: '最终审计', value: `${durationText(waitOf('api_test_audit'))} / ${durationText(runOf('api_test_audit'))}`, hint: '排队 / 执行' },
 ])
 
-const SESSION_STATUS_COLORS: Record<string, string> = {
-  succeeded: 'green',
-  failed: 'red',
-  timeout: 'orangered',
-  cancelled: 'gray',
-  running: 'blue',
-  pending: 'gray',
-  cleared: 'gray',
-}
-
 function sessionColor(status?: string | null) {
-  return SESSION_STATUS_COLORS[status || ''] || statusMeta(status || '').color
+  return runStatusMeta(status).color
 }
 </script>
 
@@ -81,7 +71,7 @@ function sessionColor(status?: string | null) {
           <a-table-column title="状态" :width="90">
             <template #cell="{ record }">
               <a-tag :color="sessionColor(record.status)" size="small">
-                {{ record.status }}
+                {{ runStatusMeta(record.status).label }}
               </a-tag>
             </template>
           </a-table-column>

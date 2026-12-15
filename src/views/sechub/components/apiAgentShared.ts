@@ -139,6 +139,58 @@ export function gateMeta(s?: string) {
   return GATE_META[s || ''] || { label: s || '--', color: 'gray' }
 }
 
+export const STAGE_STATUS_META: Record<string, { label: string, color: string }> = {
+  none: { label: '未开始', color: 'gray' },
+  running: { label: '执行中', color: 'blue' },
+  paused: { label: '已暂停', color: 'orange' },
+  done: { label: '已完成', color: 'green' },
+  waiting_gate: { label: '等待门禁', color: 'arcoblue' },
+  needs_fix: { label: '待修复', color: 'orange' },
+  failed: { label: '失败', color: 'red' },
+  completed: { label: '已完成', color: 'green' },
+  stopped: { label: '已停止', color: 'gray' },
+}
+export function stageStatusMeta(s?: string | null) {
+  return STAGE_STATUS_META[s || ''] || { label: s || '--', color: 'gray' }
+}
+
+export const RUN_STATUS_META: Record<string, { label: string, color: string }> = {
+  pending: { label: '排队中', color: 'gray' },
+  queued: { label: '排队中', color: 'gray' },
+  running: { label: '执行中', color: 'blue' },
+  succeeded: { label: '已成功', color: 'green' },
+  completed: { label: '已完成', color: 'green' },
+  failed: { label: '失败', color: 'red' },
+  timeout: { label: '超时', color: 'orangered' },
+  cancelled: { label: '已取消', color: 'gray' },
+  stopped: { label: '已停止', color: 'gray' },
+  cleared: { label: '已清理', color: 'gray' },
+}
+export function runStatusMeta(s?: string | null) {
+  return RUN_STATUS_META[s || ''] || { label: s || '--', color: 'gray' }
+}
+
+export const REVIEW_STATUS_META: Record<string, { label: string, color: string }> = {
+  draft: { label: '草稿', color: 'gray' },
+  approved: { label: '已通过', color: 'green' },
+  rejected: { label: '已驳回', color: 'red' },
+  needs_fix: { label: '待修复', color: 'orange' },
+}
+export function reviewStatusMeta(s?: string | null) {
+  return REVIEW_STATUS_META[s || ''] || { label: s || '--', color: 'gray' }
+}
+
+export const CUSTOM_TASK_STATUS_META: Record<string, { label: string, color: string }> = {
+  pending: { label: '待执行', color: 'gray' },
+  running: { label: '执行中', color: 'blue' },
+  succeeded: { label: '已完成', color: 'green' },
+  failed: { label: '失败', color: 'red' },
+  cancelled: { label: '已取消', color: 'gray' },
+}
+export function customTaskStatusMeta(s?: string | null) {
+  return CUSTOM_TASK_STATUS_META[s || ''] || { label: s || '--', color: 'gray' }
+}
+
 export function resultVerdictMeta(s?: string) {
   return RESULT_VERDICT_META[s || ''] || { label: s || '待复核', color: 'gray' }
 }

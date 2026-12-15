@@ -36,6 +36,21 @@ function priorityMeta(s?: string | null) {
 function reportStatusMeta(s?: string) {
   return REPORT_STATUS_META[s || ''] || { label: s || '--', color: 'gray' }
 }
+
+const DEFECT_STATUS_META: Record<string, { label: string, color: string }> = {
+  open: { label: '待处理', color: 'arcoblue' },
+  draft: { label: '草稿', color: 'gray' },
+  submitted: { label: '已提交', color: 'arcoblue' },
+  processing: { label: '处理中', color: 'blue' },
+  fixed: { label: '已修复', color: 'green' },
+  verified: { label: '已验证', color: 'green' },
+  closed: { label: '已关闭', color: 'gray' },
+  rejected: { label: '已驳回', color: 'gray' },
+  deferred: { label: '已延期', color: 'orange' },
+}
+function defectStatusMeta(s?: string | null) {
+  return DEFECT_STATUS_META[s || 'open'] || { label: s || '--', color: 'gray' }
+}
 const emptyDescription = computed(() => {
   const other = props.related?.other_defect_count || 0
   if (other > 0) {
@@ -80,8 +95,8 @@ function downloadReport(defect: AgentRunDefect, report: DefectReport) {
           <a-tag :color="priorityMeta(defect.priority).color">
             {{ priorityMeta(defect.priority).label }}
           </a-tag>
-          <a-tag color="arcoblue">
-            {{ defect.status || 'open' }}
+          <a-tag :color="defectStatusMeta(defect.status).color">
+            {{ defectStatusMeta(defect.status).label }}
           </a-tag>
           <a-button size="mini" type="text" status="success" @click="openDefect(defect.id)">
             缺陷追踪

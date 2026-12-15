@@ -77,8 +77,11 @@ const {
   handleSearch,
   handleReset,
   handleScopeChange,
+  sortBy,
+  sortOrder,
   handlePageChange,
   handlePageSizeChange,
+  handleSortChange,
   toggleApi,
   togglePageSelection,
 } = useReleaseCoverage()
@@ -259,8 +262,11 @@ onMounted(() => {
                 :page-all-selected="pageAllSelected"
                 :pagination="pagination"
                 :selected-keys="selectedKeys"
+                :sort-by="sortBy"
+                :sort-order="sortOrder"
                 @page-change="handlePageChange"
                 @page-size-change="handlePageSizeChange"
+                @sort-change="handleSortChange"
                 @toggle="toggleApi"
                 @toggle-all="togglePageSelection"
               />

@@ -399,6 +399,7 @@ export interface AgentRunDefect {
 export interface AgentRunListItem {
   dispatch_id: string
   run_id: string
+  task_id?: string | null
   task_code?: string | null
   task_name?: string | null
   sec_env_id: string

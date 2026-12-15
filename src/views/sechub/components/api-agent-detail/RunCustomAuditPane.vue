@@ -8,7 +8,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { ApiAiAccount, ApiAiAgent } from '@/api/aiApis'
 import { ApiSecCustomApiTask, ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
 import { formatTime, getAction, postAction } from '@/hooks'
-import { agentCliKind, CUSTOM_AUDIT_HINT, customAuditStatusMeta, parseModels } from '../apiAgentShared'
+import { agentCliKind, CUSTOM_AUDIT_HINT, customAuditStatusMeta, customTaskStatusMeta, parseModels } from '../apiAgentShared'
 import 'md-editor-v3/lib/style.css'
 
 const props = defineProps<{
@@ -245,7 +245,9 @@ async function triggerAudit() {
             {{ reportTask.name }}
           </a-descriptions-item>
           <a-descriptions-item label="状态">
-            {{ reportTask.status }}
+            <a-tag :color="customTaskStatusMeta(reportTask.status).color">
+              {{ customTaskStatusMeta(reportTask.status).label }}
+            </a-tag>
           </a-descriptions-item>
           <a-descriptions-item label="API 数">
             {{ reportTask.api_count }}

@@ -50,6 +50,8 @@ const props = withDefaults(defineProps<{
   productDomain?: string
   /** 业务领域筛选（与右表同口径） */
   businessArea?: string
+  /** 覆盖口径：只统计可访问接口并按路径+方法去重（API 资产与接口覆盖一致） */
+  coverageScope?: boolean
   /** 换数据源：返回结构须与 /metadata/api-inventory/tree 一致（如自定义API测试的任务树）；缺省 = 清单树 */
   endpoint?: string
   /** 附加查询参数（如 { task_id }），变化时重新拉取 */
@@ -61,7 +63,7 @@ const props = withDefaults(defineProps<{
   rootLabel?: string
   /** API 叶子标题附带调用路径（测试结果页要求「名称 + URI」） */
   showApiUri?: boolean
-}>(), { depth: 'app', source: '', envId: '', productLine: '', productDomain: '', businessArea: '', endpoint: '', extraParams: () => ({}), idle: false, emptyText: '暂无数据', rootLabel: '全部接口', showApiUri: false })
+}>(), { depth: 'app', source: '', envId: '', productLine: '', productDomain: '', businessArea: '', coverageScope: false, endpoint: '', extraParams: () => ({}), idle: false, emptyText: '暂无数据', rootLabel: '全部接口', showApiUri: false })
 
 const emit = defineEmits<{
   (e: 'select', scope: TreeScope): void
@@ -237,6 +239,7 @@ async function fetchTree(emitSelect = true) {
       product_line: props.productLine || undefined,
       product_domain: props.productDomain || undefined,
       business_area: props.businessArea || undefined,
+      coverage_scope: props.coverageScope || undefined,
       depth: props.depth,
       source: props.source || undefined,
       ...props.extraParams,
@@ -263,7 +266,7 @@ async function fetchTree(emitSelect = true) {
 defineExpose({ reload: fetchTree, reloadSilent: () => fetchTree(false), envName, totalApis })
 
 watch(
-  () => [props.dimension, props.envId, props.productLine, props.productDomain, props.businessArea, props.depth, props.source, props.endpoint, props.idle, JSON.stringify(props.extraParams)],
+  () => [props.dimension, props.envId, props.productLine, props.productDomain, props.businessArea, props.coverageScope, props.depth, props.source, props.endpoint, props.idle, JSON.stringify(props.extraParams)],
   () => {
     selectedKeys.value = ['all']
     void fetchTree()

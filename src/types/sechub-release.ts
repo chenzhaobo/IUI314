@@ -205,6 +205,10 @@ export interface CoverageQuery {
   updated_from?: string
   /** 源库修改时间上界（YYYY-MM-DD，含当天） */
   updated_to?: string
+  /** 列表排序字段：source_created_at / source_updated_at / last_tested_at */
+  sort_by?: string
+  /** asc / desc */
+  sort_order?: 'asc' | 'desc'
   page_num?: number
   page_size?: number
 }

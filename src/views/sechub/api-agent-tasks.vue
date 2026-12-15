@@ -14,6 +14,7 @@ import type { AgentRunListItem } from '@/types/api-agent'
  * 条件合成同一个 `filters` JSON 数组下发，排序走 `sort_by` / `sort_order`。
  */
 import { Message, Modal } from '@arco-design/web-vue'
+import { IconDown } from '@arco-design/web-vue/es/icon'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
@@ -216,6 +217,20 @@ function onSortChange() {
   reloadFromFirstPage()
 }
 
+const SORTABLE = { sortDirections: ['descend', 'ascend'] as ('ascend' | 'descend')[] }
+
+function onSorterChange(field: string, direction: string) {
+  if (field !== 'created_at')
+    return
+  if (direction === 'ascend')
+    sortValue.value = 'created_at:asc'
+  else if (direction === 'descend')
+    sortValue.value = 'created_at:desc'
+  else
+    return
+  reloadFromFirstPage()
+}
+
 function onTruePositiveFilterChange() {
   reloadFromFirstPage()
 }
@@ -412,6 +427,74 @@ async function batchRetry() {
   })
 }
 
+// ── 删除 ────────────────────────────────────────────────
+async function deleteRun(record: AgentRunListItem) {
+  const name = record.task_name || record.task_code || record.run_id
+  const active = canStop(record)
+  Modal.confirm({
+    title: '删除 Agent 任务',
+    content: active
+      ? `「${name}」正在排队/执行中，删除会先停止任务再将其从列表移除，确认继续？`
+      : `确认删除「${name}」？删除后任务列表不再展示，历史执行/用例数据保留。`,
+    okText: '删除',
+    okButtonProps: { status: 'danger' },
+    onOk: async () => {
+      selectedKeys.value = selectedKeys.value.filter(key => key !== record.dispatch_id)
+      const res = await postAction<{ message?: string }>(resolveStaticScanApi(ApiSecScan.apiAgentDelete, { run_id: record.run_id }))
+      if (res === null)
+        return
+      Message.success(res.message || '已删除')
+      await loadRuns()
+    },
+  })
+}
+
+interface RowAction {
+  key: string
+  label: string
+  danger?: boolean
+  onClick: () => void
+}
+
+/** 行操作按优先级排序：外露最多 3 个，其余收进「更多」下拉 */
+function rowActions(record: AgentRunListItem): RowAction[] {
+  const strict = record.pipeline?.mode === 'strict'
+  const actions: RowAction[] = [
+    { key: 'detail', label: '详情', onClick: () => openDetail(record.run_id) },
+  ]
+  if (canStop(record))
+    actions.push({ key: 'stop', label: '停止', danger: true, onClick: () => stopRun(record) })
+  if ((record.status === 'failed' || record.status === 'timeout' || record.pipeline?.stage_status === 'paused') && !strict)
+    actions.push({ key: 'resume', label: '继续', onClick: () => resumeRun(record) })
+  if ((record.status === 'failed' || record.status === 'timeout') && !strict)
+    actions.push({ key: 'retry-stage', label: '阶段重试', onClick: () => retryStage(record) })
+  if ((record.status === 'failed' || record.status === 'timeout' || record.status === 'stopped') && strict)
+    actions.push({ key: 'retry', label: '重试', onClick: () => retry(record) })
+  if (record.status === 'stopped' && !strict)
+    actions.push({ key: 'retry', label: '重试', onClick: () => retry(record) })
+  if (strict && record.case_cnt > 0 && record.reviewer_status !== 'running')
+    actions.push({ key: 'review', label: '独立评审', onClick: () => reviewRun(record) })
+  if (strict && record.reviewer_status === 'completed' && record.repair_status !== 'running' && (record.repair_round || 0) < 2)
+    actions.push({ key: 'repair', label: '修复', onClick: () => repairRun(record) })
+  if (!strict && record.status !== 'completed' && record.pipeline?.final_audit_status !== 'running' && record.pipeline?.final_audit_status !== 'passed')
+    actions.push({ key: 'audit', label: '最终审计', onClick: () => auditRun(record) })
+  if (record.trial_total > 0 && record.result_review_status !== 'running')
+    actions.push({ key: 'result-review', label: '结果复核', onClick: () => resultReviewRun(record) })
+  if (record.task_id)
+    actions.push({ key: 'task-runs', label: '执行批次', onClick: () => void router.push(toTaskRuns(record.task_id)) })
+  actions.push({ key: 'regression', label: '回归', onClick: () => regression(record) })
+  actions.push({ key: 'delete', label: '删除', danger: true, onClick: () => deleteRun(record) })
+  return actions
+}
+
+function primaryRowActions(record: AgentRunListItem): RowAction[] {
+  return rowActions(record).slice(0, 3)
+}
+
+function moreRowActions(record: AgentRunListItem): RowAction[] {
+  return rowActions(record).slice(3)
+}
+
 let timer: ReturnType<typeof setInterval> | null = null
 onMounted(async () => {
   await loadRuns()
@@ -525,9 +608,10 @@ onUnmounted(() => {
           @page-change="changePage"
           @page-size-change="changePageSize"
           @filter-change="onTableFilterChange"
+          @sorter-change="onSorterChange"
         >
           <template #columns>
-            <a-table-column title="创建时间" :width="160" :filterable="filterableOf('created_at')">
+            <a-table-column title="创建时间" :width="160" :sortable="SORTABLE" :filterable="filterableOf('created_at')">
               <template #cell="{ record }">
                 {{ formatTime(record.created_at) }}
               </template>
@@ -653,7 +737,7 @@ onUnmounted(() => {
                 </a-tag>
                 <br>
                 <a-tag :color="gateMeta(record.result_review_status).color" size="small">
-                  {{ record.result_review_status }}
+                  {{ gateMeta(record.result_review_status).label }}
                 </a-tag>
               </template>
             </a-table-column>
@@ -662,63 +746,34 @@ onUnmounted(() => {
                 {{ record.failed_reason || '--' }}
               </template>
             </a-table-column>
-            <a-table-column title="操作" :width="340" fixed="right">
+            <a-table-column title="操作" :width="220" fixed="right">
               <template #cell="{ record }">
-                <a-space>
-                  <a-link @click="openDetail(record.run_id)">
-                    详情
-                  </a-link>
-                  <a-link v-if="canStop(record)" style="color: rgb(var(--danger-6))" @click="stopRun(record)">
-                    停止
-                  </a-link>
-                  <a-link
-                    v-if="(record.status === 'failed' || record.status === 'timeout' || record.pipeline?.stage_status === 'paused') && record.pipeline?.mode !== 'strict'"
-                    @click="resumeRun(record)"
-                  >
-                    继续
-                  </a-link>
-                  <a-link
-                    v-if="(record.status === 'failed' || record.status === 'timeout') && record.pipeline?.mode !== 'strict'"
-                    @click="retryStage(record)"
-                  >
-                    阶段重试
-                  </a-link>
-                  <a-link
-                    v-if="(record.status === 'failed' || record.status === 'timeout' || record.status === 'stopped') && record.pipeline?.mode === 'strict'"
-                    @click="retry(record)"
-                  >
-                    重试
-                  </a-link>
-                  <a-link v-if="record.status === 'stopped' && record.pipeline?.mode !== 'strict'" @click="retry(record)">
-                    重试
-                  </a-link>
-                  <a-link
-                    v-if="record.pipeline?.mode === 'strict' && record.case_cnt > 0 && record.reviewer_status !== 'running'"
-                    @click="reviewRun(record)"
-                  >
-                    独立评审
-                  </a-link>
-                  <a-link
-                    v-if="record.pipeline?.mode === 'strict' && record.reviewer_status === 'completed' && record.repair_status !== 'running' && (record.repair_round || 0) < 2"
-                    @click="repairRun(record)"
-                  >
-                    修复
-                  </a-link>
-                  <a-link
-                    v-if="record.pipeline?.mode !== 'strict' && record.status !== 'completed' && record.pipeline?.final_audit_status !== 'running' && record.pipeline?.final_audit_status !== 'passed'"
-                    @click="auditRun(record)"
-                  >
-                    最终审计
-                  </a-link>
-                  <a-link v-if="record.trial_total > 0 && record.result_review_status !== 'running'" @click="resultReviewRun(record)">
-                    结果复核
-                  </a-link>
-                  <a-link v-if="record.task_id" @click="router.push(toTaskRuns(record.task_id))">
-                    执行批次
-                  </a-link>
-                  <a-link @click="regression(record)">
-                    回归
-                  </a-link>
+                <a-space :size="2">
+                  <template v-for="action in primaryRowActions(record)" :key="action.key">
+                    <a-button
+                      size="small"
+                      type="text"
+                      :status="action.danger ? 'danger' : undefined"
+                      @click="action.onClick()"
+                    >
+                      {{ action.label }}
+                    </a-button>
+                  </template>
+                  <a-dropdown v-if="moreRowActions(record).length" trigger="click">
+                    <a-button size="small" type="text">
+                      更多<IconDown />
+                    </a-button>
+                    <template #content>
+                      <a-doption
+                        v-for="action in moreRowActions(record)"
+                        :key="action.key"
+                        :status="action.danger ? 'danger' : undefined"
+                        @click="action.onClick()"
+                      >
+                        {{ action.label }}
+                      </a-doption>
+                    </template>
+                  </a-dropdown>
                 </a-space>
               </template>
             </a-table-column>

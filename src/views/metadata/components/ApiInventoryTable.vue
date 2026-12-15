@@ -127,39 +127,17 @@ const SORTABLE = { sortDirections: ['ascend', 'descend'] as ('ascend' | 'descend
             已录入
           </a-tag>
         </template>
-        <template #filter-number>
-          <ColumnFilterPanel v-model="columnFilters.number" @change="onFilterChanged" />
-        </template>
       </a-table-column>
-      <a-table-column title="名称" data-index="name" :width="190" ellipsis tooltip :sortable="SORTABLE" :filterable="filterableOf('name')">
-        <template #filter-name>
-          <ColumnFilterPanel v-model="columnFilters.name" @change="onFilterChanged" />
-        </template>
-      </a-table-column>
-      <a-table-column title="版本" data-index="api_version" :width="80" :sortable="SORTABLE" :filterable="filterableOf('api_version')">
-        <template #filter-api_version>
-          <ColumnFilterPanel v-model="columnFilters.api_version" @change="onFilterChanged" />
-        </template>
-      </a-table-column>
-      <a-table-column title="方法" data-index="http_method" :width="80" :sortable="SORTABLE" :filterable="filterableOf('http_method')">
-        <template #filter-http_method>
-          <ColumnFilterPanel v-model="columnFilters.http_method" @change="onFilterChanged" />
-        </template>
-      </a-table-column>
-      <a-table-column title="调用路径" data-index="call_path" :width="260" ellipsis tooltip :sortable="SORTABLE" :filterable="filterableOf('call_path')">
-        <template #filter-call_path>
-          <ColumnFilterPanel v-model="columnFilters.call_path" @change="onFilterChanged" />
-        </template>
-      </a-table-column>
+      <a-table-column title="名称" data-index="name" :width="190" ellipsis tooltip :sortable="SORTABLE" :filterable="filterableOf('name')" />
+      <a-table-column title="版本" data-index="api_version" :width="80" :sortable="SORTABLE" :filterable="filterableOf('api_version')" />
+      <a-table-column title="方法" data-index="http_method" :width="80" :sortable="SORTABLE" :filterable="filterableOf('http_method')" />
+      <a-table-column title="调用路径" data-index="call_path" :width="260" ellipsis tooltip :sortable="SORTABLE" :filterable="filterableOf('call_path')" />
       <a-table-column title="开发模式" data-index="dev_mode" :width="100" ellipsis tooltip :sortable="SORTABLE" :filterable="filterableOf('dev_mode')">
         <template #cell="{ record }">
           <a-tooltip v-if="record.dev_mode" :content="`原始值：${record.dev_mode}`" mini>
             <span>{{ record.dev_mode_label || record.dev_mode }}</span>
           </a-tooltip>
           <span v-else>--</span>
-        </template>
-        <template #filter-dev_mode>
-          <ColumnFilterPanel v-model="columnFilters.dev_mode" @change="onFilterChanged" />
         </template>
       </a-table-column>
       <a-table-column title="状态" data-index="status" :width="76" :sortable="SORTABLE" :filterable="filterableOf('status')">
@@ -170,9 +148,6 @@ const SORTABLE = { sortDirections: ['ascend', 'descend'] as ('ascend' | 'descend
             </a-tag>
           </a-tooltip>
           <span v-else>--</span>
-        </template>
-        <template #filter-status>
-          <ColumnFilterPanel v-model="columnFilters.status" @change="onFilterChanged" />
         </template>
       </a-table-column>
       <a-table-column title="第三方应用授权" :width="120">
@@ -186,9 +161,6 @@ const SORTABLE = { sortDirections: ['ascend', 'descend'] as ('ascend' | 'descend
         <template #cell="{ record }">
           {{ record.biz_object || '--' }}
         </template>
-        <template #filter-biz_object>
-          <ColumnFilterPanel v-model="columnFilters.biz_object" @change="onFilterChanged" />
-        </template>
       </a-table-column>
       <a-table-column title="数据源" :width="150" ellipsis tooltip>
         <template #cell="{ record }">
@@ -199,32 +171,20 @@ const SORTABLE = { sortDirections: ['ascend', 'descend'] as ('ascend' | 'descend
         <template #cell="{ record }">
           {{ record.app_number ? `${record.app_number} ${record.app_name || ''}` : '未归属' }}
         </template>
-        <template #filter-app_number>
-          <ColumnFilterPanel v-model="columnFilters.app_number" @change="onFilterChanged" />
-        </template>
       </a-table-column>
       <a-table-column title="云" data-index="cloud_number" :width="100" ellipsis tooltip :sortable="SORTABLE" :filterable="filterableOf('cloud_number')">
         <template #cell="{ record }">
           {{ record.cloud_name || '--' }}
-        </template>
-        <template #filter-cloud_number>
-          <ColumnFilterPanel v-model="columnFilters.cloud_number" @change="onFilterChanged" />
         </template>
       </a-table-column>
       <a-table-column title="创建时间" data-index="source_created_at" :width="156" :sortable="SORTABLE" :filterable="filterableOf('source_created_at')">
         <template #cell="{ record }">
           {{ formatTime(record.source_created_at) }}
         </template>
-        <template #filter-source_created_at>
-          <ColumnFilterPanel v-model="columnFilters.source_created_at" @change="onFilterChanged" />
-        </template>
       </a-table-column>
       <a-table-column title="更新时间" data-index="source_updated_at" :width="156" :sortable="SORTABLE" :filterable="filterableOf('source_updated_at')">
         <template #cell="{ record }">
           {{ formatTime(record.source_updated_at) }}
-        </template>
-        <template #filter-source_updated_at>
-          <ColumnFilterPanel v-model="columnFilters.source_updated_at" @change="onFilterChanged" />
         </template>
       </a-table-column>
       <!-- 概览模式（API测试 → API概览）追加的列 -->
@@ -283,6 +243,42 @@ const SORTABLE = { sortDirections: ['ascend', 'descend'] as ('ascend' | 'descend
           </a-link>
         </template>
       </a-table-column>
+    </template>
+    <template #filter-number>
+      <ColumnFilterPanel v-model="columnFilters.number" @change="onFilterChanged" />
+    </template>
+    <template #filter-name>
+      <ColumnFilterPanel v-model="columnFilters.name" @change="onFilterChanged" />
+    </template>
+    <template #filter-api_version>
+      <ColumnFilterPanel v-model="columnFilters.api_version" @change="onFilterChanged" />
+    </template>
+    <template #filter-http_method>
+      <ColumnFilterPanel v-model="columnFilters.http_method" @change="onFilterChanged" />
+    </template>
+    <template #filter-call_path>
+      <ColumnFilterPanel v-model="columnFilters.call_path" @change="onFilterChanged" />
+    </template>
+    <template #filter-dev_mode>
+      <ColumnFilterPanel v-model="columnFilters.dev_mode" @change="onFilterChanged" />
+    </template>
+    <template #filter-status>
+      <ColumnFilterPanel v-model="columnFilters.status" @change="onFilterChanged" />
+    </template>
+    <template #filter-biz_object>
+      <ColumnFilterPanel v-model="columnFilters.biz_object" @change="onFilterChanged" />
+    </template>
+    <template #filter-app_number>
+      <ColumnFilterPanel v-model="columnFilters.app_number" @change="onFilterChanged" />
+    </template>
+    <template #filter-cloud_number>
+      <ColumnFilterPanel v-model="columnFilters.cloud_number" @change="onFilterChanged" />
+    </template>
+    <template #filter-source_created_at>
+      <ColumnFilterPanel v-model="columnFilters.source_created_at" @change="onFilterChanged" />
+    </template>
+    <template #filter-source_updated_at>
+      <ColumnFilterPanel v-model="columnFilters.source_updated_at" @change="onFilterChanged" />
     </template>
     <template #empty>
       <a-empty description="暂无数据：点右上角「同步」从测试环境拉取接口定义" />

@@ -56,6 +56,7 @@ async function loadDimensionOptions() {
   const common = {
     env_id: activeEnvId.value || undefined,
     product_line: productLine.value || undefined,
+    coverage_scope: isOverview.value || undefined,
   }
   const [pd, ba] = await Promise.all([
     getAction<any>(ApiMetadataInventory.tree, { ...common, dimension: 'product_domain' }),
@@ -166,6 +167,8 @@ const queryParams = computed(() => ({
   sort_order: tableSortOrder.value,
   // 资产清单模式不需要用例统计（省全量聚合），概览模式才要
   include_stats: isOverview.value,
+  // API 资产与接口覆盖同口径：仅可访问状态 + (path, method) 去重
+  coverage_scope: isOverview.value || undefined,
 }))
 
 const { isFetching: loading, data: rawData, execute: fetchList } = useGet<any>(
@@ -431,6 +434,7 @@ watch([productLine, activeEnvId], () => {
           :product-line="productLine"
           :product-domain="productDomain"
           :business-area="businessArea"
+          :coverage-scope="isOverview"
           @select="handleTreeSelect"
         />
       </template>

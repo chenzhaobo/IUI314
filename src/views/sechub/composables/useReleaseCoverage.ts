@@ -60,6 +60,8 @@ export function useReleaseCoverage() {
   const applied = reactive<ReleaseFilters>(emptyFilters())
   const pageNum = ref(1)
   const pageSize = ref(20)
+  const sortBy = ref('')
+  const sortOrder = ref<'asc' | 'desc' | ''>('')
   const data = ref<CoverageResponse | null>(null)
   /**
    * 左树选中范围：只过滤右栏，不写回顶部范围下拉、也不写 URL。
@@ -149,6 +151,10 @@ export function useReleaseCoverage() {
       query.updated_from = applied.updatedFrom
     if (applied.updatedTo)
       query.updated_to = applied.updatedTo
+    if (sortBy.value && sortOrder.value) {
+      query.sort_by = sortBy.value
+      query.sort_order = sortOrder.value
+    }
     return query
   }
 
@@ -236,6 +242,15 @@ export function useReleaseCoverage() {
     void loadCoverage()
   }
 
+  /** 表头时间列排序：升/降切换回到第 1 页并重新取数 */
+  function handleSortChange(field: string, order: 'asc' | 'desc' | '') {
+    sortBy.value = order ? field : ''
+    sortOrder.value = order
+    pageNum.value = 1
+    selection.clearSelection()
+    void loadCoverage()
+  }
+
   function handlePageSizeChange(size: number) {
     pageSize.value = size
     pageNum.value = 1
@@ -291,8 +306,11 @@ export function useReleaseCoverage() {
     handleReset,
     handleScopeChange,
     setRound,
+    sortBy,
+    sortOrder,
     handlePageChange,
     handlePageSizeChange,
+    handleSortChange,
     toggleApi: selection.toggleApi,
     togglePageSelection,
   }
