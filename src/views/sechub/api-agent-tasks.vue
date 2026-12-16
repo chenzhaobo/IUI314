@@ -313,11 +313,34 @@ async function onStarted(runId: string) {
     openDetail(runId)
 }
 
+interface AgentRetryResult {
+  old_run_id?: string
+  new?: {
+    run_id?: string | null
+    run_ids?: string[]
+    batch_id?: string | null
+    task_code?: string | null
+    task_name?: string | null
+    message?: string
+  }
+}
+
+function retryCreatedNewRun(res: AgentRetryResult | null): boolean {
+  if (!res)
+    return false
+  return Boolean(res.new?.run_id || (res.new?.run_ids && res.new.run_ids.length > 0))
+}
+
 async function retry(record: AgentRunListItem) {
-  const res = await postAction<{ message?: string }>(resolveStaticScanApi(ApiSecScan.apiAgentRetry, { run_id: record.run_id }))
+  const res = await postAction<AgentRetryResult>(resolveStaticScanApi(ApiSecScan.apiAgentRetry, { run_id: record.run_id }))
   if (res === null)
     return
-  Message.success('已重新派发')
+  if (!retryCreatedNewRun(res)) {
+    Message.warning(res.new?.message || '重试未创建新任务')
+    return
+  }
+  const tag = res.new?.task_code || res.new?.run_id || res.new?.batch_id || ''
+  Message.success(tag ? `已重新派发（${tag}）` : '已重新派发')
   await loadRuns()
 }
 
@@ -439,17 +462,20 @@ async function batchRetry() {
     onOk: async () => {
       let ok = 0
       let failed = 0
+      let firstFailure = ''
       for (const record of targets) {
-        const res = await postAction<{ message?: string }>(resolveStaticScanApi(ApiSecScan.apiAgentRetry, { run_id: record.run_id }))
-        if (res === null) {
+        const res = await postAction<AgentRetryResult>(resolveStaticScanApi(ApiSecScan.apiAgentRetry, { run_id: record.run_id }))
+        if (!retryCreatedNewRun(res)) {
           failed += 1
+          if (!firstFailure && res?.new?.message)
+            firstFailure = res.new.message
           continue
         }
         ok += 1
       }
       selectedKeys.value = []
       if (failed)
-        Message.warning(`批量重试：成功 ${ok} 个，失败 ${failed} 个`)
+        Message.warning(`批量重试：成功 ${ok} 个，失败 ${failed} 个${firstFailure ? `；${firstFailure}` : ''}`)
       else
         Message.success(`已重新派发 ${ok} 个任务`)
       await loadRuns()
