@@ -154,6 +154,9 @@ async function triggerAudit() {
       <a-tag color="blue">
         补审中 {{ overview?.counts.pending ?? 0 }}
       </a-tag>
+      <a-tag color="orange">
+        未定位到代码/无操作插件 {{ overview?.counts.not_found ?? 0 }}
+      </a-tag>
       <a-tag color="gray">
         未补审 {{ overview?.counts.none ?? 0 }}
       </a-tag>
@@ -201,7 +204,7 @@ async function triggerAudit() {
         <a-table-column title="dev_mode" data-index="dev_mode" :width="90" />
         <a-table-column title="thirdapp" data-index="thirdapp_auth" :width="90" />
         <a-table-column title="应用" data-index="app_number" :width="100" />
-        <a-table-column :width="110">
+        <a-table-column :width="190">
           <template #title>
             <a-tooltip :content="CUSTOM_AUDIT_HINT">
               <span>静态补审</span>

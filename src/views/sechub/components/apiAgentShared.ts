@@ -72,10 +72,11 @@ export const RESULT_VERDICT_META: Record<string, { label: string, color: string 
 export const CUSTOM_AUDIT_STATUS_META: Record<string, { label: string, color: string }> = {
   usable: { label: '可用', color: 'green' },
   pending: { label: '补审中', color: 'blue' },
+  not_found: { label: '未定位到代码/无操作插件', color: 'orange' },
   none: { label: '未补审', color: 'gray' },
 }
 
-export const CUSTOM_AUDIT_HINT = '平台为无可用静态审计结论的候选 API 自动创建 [Agent补审] 任务；结论 usable（confirmed/excluded 且证据齐全）才允许该 API 判 passed。'
+export const CUSTOM_AUDIT_HINT = '平台为无可用静态审计结论的候选 API 自动创建 [Agent补审] 任务；结论 usable（confirmed/excluded 且证据齐全）才允许该 API 判 passed；“未定位到代码/无操作插件”表示已补审但未定位到实现代码，不等同于“未补审”。'
 
 export const TRIAL_VERDICT_HINTS: Record<string, string> = {
   PASS: '断言通过。是否真实安全仍以复核结论为准。',

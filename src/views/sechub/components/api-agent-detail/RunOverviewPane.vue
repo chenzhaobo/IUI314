@@ -14,6 +14,7 @@ const props = defineProps<{
 const AUDIT_LABELS: Record<string, { label: string, color: string }> = {
   usable: { label: '已完成', color: 'green' },
   pending: { label: '进行中', color: 'orange' },
+  not_found: { label: '未定位到代码/无操作插件', color: 'orange' },
   none: { label: '未触发', color: 'gray' },
 }
 function auditMeta(s?: string) {
@@ -122,7 +123,7 @@ const groupSummary = computed(() => [...new Set((props.candidates || []).map(gro
           <a-table-column title="应用" data-index="app_label" :width="180" ellipsis tooltip />
           <a-table-column title="项目组" data-index="group_label" :width="200" ellipsis tooltip />
           <a-table-column title="需求评审" data-index="review" :width="90" />
-          <a-table-column title="静态补审" :width="100">
+          <a-table-column title="静态补审" :width="190">
             <template #cell="{ record }">
               <a-tag :color="auditMeta(record.audit).color" size="small">
                 {{ auditMeta(record.audit).label }}

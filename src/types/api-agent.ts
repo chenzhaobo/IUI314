@@ -113,7 +113,7 @@ export interface AgentCandidate {
   project_group_code?: string | null
   project_group_name?: string | null
   product_domain?: string | null
-  custom_audit_status?: 'usable' | 'pending' | 'none'
+  custom_audit_status?: 'usable' | 'pending' | 'not_found' | 'none'
   custom_audit?: AgentCandidateAudit | null
   custom_audit_task_id?: string
 }
@@ -129,7 +129,7 @@ export interface AgentCustomAuditTask {
 }
 
 export interface AgentCustomAuditOverview {
-  counts: { usable: number, pending: number, none: number }
+  counts: { usable: number, pending: number, not_found: number, none: number }
   tasks: AgentCustomAuditTask[]
 }
 
