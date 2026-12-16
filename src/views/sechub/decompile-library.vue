@@ -170,6 +170,9 @@
       </div>
     </a-card>
 
+    <!-- 模块 ↔ ZIP 包映射（可直接查包 ↔ 应用/项目组/领域） -->
+    <DecompileModulePackageMap :sources="sources" />
+
     <!-- className 反查 -->
     <a-card :bordered="false" title="按 className 反查源码" style="margin-top: 16px">
       <a-space style="width: 100%">
@@ -256,6 +259,7 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { Message, Modal } from '@arco-design/web-vue'
 import { ApiSecDecompile } from '@/api/sechubApis'
 import { postAction, useGet, usePost, useTableAutoHeight, useToken } from '@/hooks'
+import DecompileModulePackageMap from './components/DecompileModulePackageMap.vue'
 import DecompilePackageSelectModal from './components/DecompilePackageSelectModal.vue'
 
 defineOptions({ name: 'decompile-library' })

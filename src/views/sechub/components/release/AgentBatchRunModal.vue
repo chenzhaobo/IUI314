@@ -29,6 +29,8 @@ const {
   modelOptions,
   accountCode,
   accountOptions,
+  autoSyncSource,
+  sourceSyncForce,
   open,
   close,
   dispatch,
@@ -112,6 +114,27 @@ defineExpose({ open })
           <template v-if="!accountOptions.length" #extra>
             {{ agentCode ? '该 Agent 没有可绑定的账号' : '先选 Agent 才会列出它能绑定的账号' }}
           </template>
+        </a-form-item>
+        <a-form-item label="启动前自动同步源码">
+          <a-select v-model="autoSyncSource">
+            <a-option value="">
+              跟随平台配置
+            </a-option>
+            <a-option value="true">
+              开启（按候选应用同步 ZIP 包并反编译）
+            </a-option>
+            <a-option value="false">
+              关闭
+            </a-option>
+          </a-select>
+          <template #extra>
+            按候选 API 关联的应用/模块↔ZIP包映射拉取并反编译，完成后才拉起 Agent；失败/超时降级继续。
+          </template>
+        </a-form-item>
+        <a-form-item>
+          <a-checkbox v-model="sourceSyncForce" :disabled="autoSyncSource === 'false'">
+            强制重新下载并反编译（忽略源包未变化判断）
+          </a-checkbox>
         </a-form-item>
       </a-form>
     </div>

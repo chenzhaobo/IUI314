@@ -64,6 +64,9 @@ const requirementText = ref('')
 const includeInternal = ref(false)
 /** 平台 AI 网关端点（/kapi/ai/）默认排除，部分业务应用（如 som 共享机器人）需要显式纳入 */
 const includePlatformInternal = ref(false)
+/** 启动前自动同步源码：''=跟随平台配置，'true'=开启，'false'=关闭 */
+const autoSyncSource = ref<'' | 'true' | 'false'>('')
+const sourceSyncForce = ref(false)
 const previewing = ref(false)
 const preview = ref<PreviewData | null>(null)
 const running = ref(false)
@@ -204,6 +207,8 @@ async function startAgent() {
       pipeline_mode: pipelineMode.value,
       include_internal: includeInternal.value,
       include_platform_internal: includePlatformInternal.value,
+      auto_sync_source: autoSyncSource.value === '' ? undefined : autoSyncSource.value === 'true',
+      source_sync_force: autoSyncSource.value === 'false' ? undefined : (sourceSyncForce.value || undefined),
       requirement_text: requirementText.value.trim() || undefined,
     })
     if (res === null)
@@ -222,6 +227,8 @@ function open() {
   requirementText.value = ''
   selectedPaths.value = []
   includePlatformInternal.value = false
+  autoSyncSource.value = ''
+  sourceSyncForce.value = false
   userSelected.value = false
   scope.value = { dimension: dimension.value, kind: 'all', code: '', label: '全部接口', appNumber: '' }
   visible.value = true
@@ -311,6 +318,31 @@ defineExpose({ open })
                   包含平台 AI 网关接口（/kapi/ai/）
                 </a-checkbox>
                 <span class="tip">默认只取已发布 C/enabled 且排除 /kapi/ai/ 网关；业务应用确需测试时勾选后纳入。</span>
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item label="启动前自动同步源码">
+                <a-select v-model="autoSyncSource">
+                  <a-option value="">
+                    跟随平台配置
+                  </a-option>
+                  <a-option value="true">
+                    开启（按候选应用同步 ZIP 包并反编译）
+                  </a-option>
+                  <a-option value="false">
+                    关闭
+                  </a-option>
+                </a-select>
+                <template #extra>
+                  按候选 API 关联的应用/模块↔ZIP包映射拉取并反编译，完成后才拉起 Agent；失败/超时降级继续。
+                </template>
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item label="源码同步选项">
+                <a-checkbox v-model="sourceSyncForce" :disabled="autoSyncSource === 'false'">
+                  强制重新下载并反编译（忽略源包未变化判断）
+                </a-checkbox>
               </a-form-item>
             </a-col>
             <a-col :span="24">

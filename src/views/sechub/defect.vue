@@ -2,7 +2,7 @@
 import type { DefectExportRow, LingjiDefaults } from './composables/lingjiExport'
 import type { ColumnFilterState } from '@/hooks'
 import type { DefectReport } from '@/types/api-agent'
-import { Message } from '@arco-design/web-vue'
+import { Message, Modal } from '@arco-design/web-vue'
 import { MdPreview } from 'md-editor-v3'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
@@ -268,6 +268,28 @@ async function loadReports(defectId: string) {
   }
 }
 
+// ── 缺陷验证（复测）：强制刷新源码反编译与静态补审后重跑 ──
+function canVerifyDefect(record: any): boolean {
+  const source = String(record?.defect_source || '').trim()
+  return ['api_agent_trial', 'custom_api_scan'].includes(source) && Boolean(record?.module_path || record?.raw_json?.api_path)
+}
+
+async function verifyDefect(record: any) {
+  Modal.confirm({
+    title: '验证缺陷',
+    content: `将强制刷新该接口关联应用的源码反编译与静态补审，复用现有用例重新执行，并在仍复现时生成新一轮缺陷报告。接口：${record.module_path || record.raw_json?.api_path || ''}。确认继续？`,
+    okText: '开始验证',
+    cancelText: '取消',
+    onOk: async () => {
+      const res = await postAction<{ defect_code?: string, api_path?: string, verification?: { run_id?: string, message?: string } }>(ApiSecDefect.verify, { defect_id: record.id })
+      if (!res)
+        return
+      const runId = res?.verification?.run_id
+      Message.success(runId ? `已创建缺陷验证任务（run_id=${runId}），可在「Agent 任务」查看进度` : (res?.verification?.message || '已创建缺陷验证任务'))
+    },
+  })
+}
+
 async function handleDetail(record: any) {
   detailVisible.value = true
   detailLoading.value = true
@@ -372,7 +394,7 @@ const columns = computed(() => withTableDefaults([
   { title: '迭代', dataIndex: 'iteration_id', width: 120 },
   { title: '轮次', dataIndex: 'round_id', width: 120 },
   { title: '安全缺陷', dataIndex: 'is_security', width: 80 },
-  { title: '操作', slotName: 'operations', width: 240, fixed: 'right' as const },
+  { title: '操作', slotName: 'operations', width: 300, fixed: 'right' as const },
 ]))
 </script>
 
@@ -435,6 +457,9 @@ const columns = computed(() => withTableDefaults([
             <a-space>
               <a-button type="text" size="small" @click="handleDetail(record)">
                 详情
+              </a-button>
+              <a-button v-if="canVerifyDefect(record)" type="text" size="small" status="success" @click="verifyDefect(record)">
+                验证
               </a-button>
               <a-button v-if="!record.assignee_names" type="text" size="small" status="success" @click="handleClaim(record)">
                 认领
@@ -572,6 +597,9 @@ const columns = computed(() => withTableDefaults([
           />
           <a-button size="small" type="outline" status="success" :disabled="!currentReport?.report_md" @click="downloadCurrentReport">
             下载 md
+          </a-button>
+          <a-button v-if="canVerifyDefect(detailData)" size="small" type="primary" @click="verifyDefect(detailData)">
+            验证缺陷
           </a-button>
         </div>
         <a-spin :loading="reportsLoading" style="width:100%">

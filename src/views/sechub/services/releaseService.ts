@@ -52,6 +52,10 @@ export interface AgentDispatchOptions {
   model?: string
   /** 留空按账号匹配规则 / 全局默认解析 */
   accountCode?: string
+  /** 启动前自动同步源码（留空跟随平台配置） */
+  autoSyncSource?: boolean
+  /** 自动同步时强制重新下载并反编译 */
+  sourceSyncForce?: boolean
 }
 
 /**
@@ -69,5 +73,7 @@ export function startAgentRun(options: AgentDispatchOptions): Promise<AgentRunRe
     agent_code: options.agentCode || undefined,
     model: options.model || undefined,
     account_code: options.accountCode || undefined,
+    auto_sync_source: options.autoSyncSource,
+    source_sync_force: options.sourceSyncForce,
   })
 }

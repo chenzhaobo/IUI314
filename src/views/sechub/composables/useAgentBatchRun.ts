@@ -45,6 +45,9 @@ export function useAgentBatchRun() {
   const agentCode = ref('')
   const model = ref('')
   const accountCode = ref('')
+  /** 启动前自动同步源码：''=跟随平台配置 */
+  const autoSyncSource = ref<'' | 'true' | 'false'>('')
+  const sourceSyncForce = ref(false)
 
   const envOptions = computed<EnvOption[]>(() => envs.value.map(env => ({
     value: env.id,
@@ -111,6 +114,8 @@ export function useAgentBatchRun() {
     agentCode.value = ''
     model.value = ''
     accountCode.value = ''
+    autoSyncSource.value = ''
+    sourceSyncForce.value = false
     results.value = []
     visible.value = true
     void loadOptions()
@@ -137,6 +142,8 @@ export function useAgentBatchRun() {
         agentCode: agentCode.value || undefined,
         model: model.value || undefined,
         accountCode: accountCode.value || undefined,
+        autoSyncSource: autoSyncSource.value === '' ? undefined : autoSyncSource.value === 'true',
+        sourceSyncForce: autoSyncSource.value === 'false' ? undefined : (sourceSyncForce.value || undefined),
       })
       const runIds = res?.run_ids ?? []
       const runId = res?.run_id ?? null
@@ -174,6 +181,8 @@ export function useAgentBatchRun() {
     modelOptions,
     accountCode,
     accountOptions,
+    autoSyncSource,
+    sourceSyncForce,
     open,
     close,
     dispatch,

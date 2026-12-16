@@ -296,6 +296,9 @@ const agentSelectedPaths = ref<string[]>([])
 const agentRequirementText = ref('')
 /** 是否纳入内测（status=A）接口 */
 const agentIncludeInternal = ref(false)
+/** 启动前自动同步源码：''=跟随平台配置 */
+const agentAutoSyncSource = ref<'' | 'true' | 'false'>('')
+const agentSourceSyncForce = ref(false)
 
 // 安全测试环境列表（sec_test_env.id 作为后端 sec_env_id）；打开弹窗时才拉取
 const envRes = ref<any>(null)
@@ -350,6 +353,8 @@ function openAgent(mode: 'run' | 'regression', apiPaths: string[] = []) {
   agentMaxApis.value = apiPaths.length || 10
   agentRequirementText.value = ''
   agentIncludeInternal.value = false
+  agentAutoSyncSource.value = ''
+  agentSourceSyncForce.value = false
   resetAgentChoices()
   void fetchEnvs()
   void loadAgentOptions()
@@ -371,6 +376,8 @@ async function handleAgentSubmit() {
         code,
         max_apis: agentSelectedPaths.value.length || agentMaxApis.value,
         include_internal: agentIncludeInternal.value,
+        auto_sync_source: agentAutoSyncSource.value === '' ? undefined : agentAutoSyncSource.value === 'true',
+        source_sync_force: agentAutoSyncSource.value === 'false' ? undefined : (agentSourceSyncForce.value || undefined),
         ...(agentSelectedPaths.value.length ? { api_paths: agentSelectedPaths.value } : {}),
         ...(agentRequirementText.value.trim() ? { requirement_text: agentRequirementText.value.trim() } : {}),
         agent_code: agentCode.value || undefined,
@@ -630,6 +637,25 @@ watch([productLine, activeEnvId], () => {
             包含内测接口（status=A）
           </a-checkbox>
           <span class="agent-tip">勾选后可纳入尚未发布的 A 档接口；默认只取 C/enabled。</span>
+        </a-form-item>
+        <a-form-item v-if="agentMode === 'run'" label="启动前自动同步源码">
+          <a-select v-model="agentAutoSyncSource" style="width: 100%">
+            <a-option value="">
+              跟随平台配置
+            </a-option>
+            <a-option value="true">
+              开启（按候选应用同步 ZIP 包并反编译）
+            </a-option>
+            <a-option value="false">
+              关闭
+            </a-option>
+          </a-select>
+          <a-checkbox v-model="agentSourceSyncForce" :disabled="agentAutoSyncSource === 'false'" style="margin-top: 6px">
+            强制重新下载并反编译（忽略源包未变化判断）
+          </a-checkbox>
+          <div class="agent-tip">
+            按候选 API 关联的应用/模块↔ZIP包映射拉取并反编译，完成后才拉起 Agent；失败/超时降级继续。
+          </div>
         </a-form-item>
         <a-form-item v-if="agentMode === 'run'" label="单轮配额（最多处理多少个待测 API）">
           <a-input-number v-model="agentMaxApis" :min="1" :max="50" :step="1" style="width: 160px" :disabled="agentSelectedPaths.length > 0" />

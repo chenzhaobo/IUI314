@@ -73,6 +73,8 @@ export enum ApiSecDefect {
   exportRows = '/sechub/defect/export-rows',
   /** 管理操作：幂等补建历史缺陷草稿与每轮报告（仅超管/admin） */
   backfillAuto = '/sechub/defect/backfill-auto',
+  /** 验证缺陷：强制刷新源码反编译与静态补审后重跑该接口 */
+  verify = '/sechub/defect/verify',
 }
 
 // ── 项目组 ────────────────────────────────────────
@@ -388,6 +390,9 @@ export enum ApiSecDecompile {
   lookup = '/sechub/decompile/lookup',
   registerRepositories = '/sechub/decompile/register-repositories',
   reassociate = '/sechub/decompile/reassociate',
+  modulePackageList = '/sechub/decompile/module-package/list',
+  modulePackageSave = '/sechub/decompile/module-package/save',
+  modulePackageDelete = '/sechub/decompile/module-package/delete',
   importExisting = '/sechub/decompile/import-existing',
   rebuildIndex = '/sechub/decompile/rebuild-index',
   // multipart 上传，走裸 fetch（useRequest 只封装 JSON）

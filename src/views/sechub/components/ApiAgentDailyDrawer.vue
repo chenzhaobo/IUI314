@@ -16,16 +16,22 @@ interface SecEnv {
 }
 
 interface DailyConfig {
-  api_agent_daily_enabled?: boolean
-  api_agent_daily_discover?: boolean
+  api_agent_daily_enabled?: boolean | string
+  api_agent_daily_discover?: boolean | string
   api_agent_daily_sec_env_id?: string
   api_agent_daily_max_apis?: number
   api_agent_pipeline_mode?: string
+  api_agent_auto_source_sync?: boolean | string
+  api_agent_source_sync_wait_secs?: number
 }
 
 const emit = defineEmits<{
   (e: 'saved'): void
 }>()
+
+function asBool(value: unknown): boolean {
+  return value === true || String(value).toLowerCase() === 'true'
+}
 
 const visible = ref(false)
 const loading = ref(false)
@@ -43,8 +49,16 @@ async function loadConfig() {
   loading.value = true
   try {
     const data = await getAction<DailyConfig>(ApiSecScan.apiAgentConfig)
-    if (data)
-      cfg.value = data
+    if (data) {
+      cfg.value = {
+        ...data,
+        api_agent_daily_enabled: asBool(data.api_agent_daily_enabled),
+        api_agent_daily_discover: asBool(data.api_agent_daily_discover),
+        api_agent_auto_source_sync: asBool(data.api_agent_auto_source_sync),
+        api_agent_daily_max_apis: Number(data.api_agent_daily_max_apis || 10),
+        api_agent_source_sync_wait_secs: Number(data.api_agent_source_sync_wait_secs || 1800),
+      }
+    }
   }
   finally {
     loading.value = false
@@ -60,6 +74,8 @@ async function save() {
       daily_sec_env_id: cfg.value.api_agent_daily_sec_env_id || '',
       daily_max_apis: Number(cfg.value.api_agent_daily_max_apis || 10),
       pipeline_mode: cfg.value.api_agent_pipeline_mode || 'hybrid',
+      auto_source_sync: !!cfg.value.api_agent_auto_source_sync,
+      source_sync_wait_secs: Number(cfg.value.api_agent_source_sync_wait_secs || 1800),
     })
     if (res === null)
       return
@@ -122,6 +138,18 @@ defineExpose({ open })
         </a-form-item>
         <a-form-item label="单轮 API 上限">
           <a-input-number v-model="cfg.api_agent_daily_max_apis" :min="1" :max="50" style="width: 160px" />
+        </a-form-item>
+        <a-form-item label="启动前自动同步源码">
+          <a-switch v-model="cfg.api_agent_auto_source_sync" />
+          <template #extra>
+            各启动入口默认按候选应用/模块↔ZIP包映射拉取并反编译源码；入口弹窗可单独覆盖。
+          </template>
+        </a-form-item>
+        <a-form-item label="源码同步等待超时（秒）">
+          <a-input-number v-model="cfg.api_agent_source_sync_wait_secs" :min="30" :max="7200" :step="30" style="width: 160px" />
+          <template #extra>
+            等待反编译完成的最长时间（30~7200，默认 1800）；超时降级使用现有源码并写工作日志。
+          </template>
         </a-form-item>
       </a-form>
     </a-spin>
