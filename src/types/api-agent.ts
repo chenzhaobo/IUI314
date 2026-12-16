@@ -183,6 +183,7 @@ export interface CaseDetailRow {
   http_method?: string | null
   entity_name?: string | null
   app_name?: string | null
+  product_line?: string | null
   case_type?: string | null
   case_source?: string | null
   exec_mode?: string | null
@@ -414,6 +415,8 @@ export interface AgentRunListItem {
   batch_total?: number
   /** 单 API 任务对应的调用路径（批次拆分/单候选时填） */
   api_path?: string | null
+  /** 环境产品线（perf_env.product_line） */
+  product_line?: string | null
   status: string
   /** 阶段加权进度，0-100 整数；Arco a-progress 需 /100 */
   progress: number

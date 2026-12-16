@@ -98,6 +98,8 @@ export interface ReleaseApi {
   name: string | null
   app_number: string
   app_name: string | null
+  /** 产品线（环境/项目组所属产品线） */
+  product_line?: string | null
   /** 处理人 */
   handler?: string | null
   project_group_code: string

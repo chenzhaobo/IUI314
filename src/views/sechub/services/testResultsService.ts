@@ -31,7 +31,7 @@ export function fetchResultsTree(query: { dimension?: string, env_id?: string, p
 }
 
 /** V2：API 下各用例当前版本最新结果；失败返回 null */
-export function fetchApiCases(query: { env_id?: string, api_path?: string, http_method?: string, app_number?: string, project_group_code?: string, business_area?: string, product_domain?: string, keyword?: string, test_type?: string, verdict?: string, only_executed?: boolean }): Promise<ApiCasesResponse | null> {
+export function fetchApiCases(query: { env_id?: string, api_path?: string, http_method?: string, app_number?: string, product_line?: string, project_group_code?: string, business_area?: string, product_domain?: string, keyword?: string, test_type?: string, verdict?: string, only_executed?: boolean }): Promise<ApiCasesResponse | null> {
   return getAction<ApiCasesResponse>(ApiSecTestResults.apiCases, query)
 }
 

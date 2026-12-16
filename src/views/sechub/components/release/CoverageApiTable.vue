@@ -177,6 +177,11 @@ function isChecked(record: { api_path: string, http_method: string | null }): bo
             </div>
           </template>
         </a-table-column>
+        <a-table-column title="产品线" :width="90" ellipsis tooltip>
+          <template #cell="{ record }">
+            {{ record.product_line || '--' }}
+          </template>
+        </a-table-column>
         <a-table-column title="覆盖状态" :width="120">
           <template #cell="{ record }">
             <a-tooltip v-if="record.coverage === 'not_run' && record.last_tested_at_any" :content="outOfWindowTip(record)">

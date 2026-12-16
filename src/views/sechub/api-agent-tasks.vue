@@ -749,6 +749,11 @@ onUnmounted(() => {
                 {{ record.api_path || '--' }}
               </template>
             </a-table-column>
+            <a-table-column title="产品线" :width="100" ellipsis tooltip>
+              <template #cell="{ record }">
+                {{ record.product_line || '--' }}
+              </template>
+            </a-table-column>
             <a-table-column title="范围" :width="200" ellipsis tooltip :filterable="filterableOf('code')">
               <template #cell="{ record }">
                 {{ record.dimension }} / {{ record.code || 'all' }}

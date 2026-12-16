@@ -29,6 +29,7 @@ export interface ApiResultRow {
   app_name: string | null
   project_group_code: string | null
   project_group_name: string | null
+  product_line?: string | null
   business_area: string | null
   product_domain: string | null
   test_status: string
@@ -279,6 +280,7 @@ export interface ApiCaseResultRow {
   title: string | null
   api_path: string
   http_method: string
+  product_line?: string | null
   test_type: string
   test_role: string
   needs_revalidation: boolean

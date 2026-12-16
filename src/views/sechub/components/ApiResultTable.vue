@@ -36,6 +36,7 @@ const columns: TableColumnData[] = [
   { title: '接口', slotName: 'api', minWidth: 280 },
   { title: '应用', slotName: 'app', width: 170 },
   { title: '项目组', slotName: 'projectGroup', width: 140 },
+  { title: '产品线', slotName: 'productLine', width: 90 },
   { title: '测试状态', slotName: 'status', width: 100 },
   { title: '各测试类型判定', slotName: 'byType', minWidth: 280 },
   { title: '用例数', slotName: 'cases', width: 140 },
@@ -76,6 +77,9 @@ function groupText(row: ApiResultRow): string {
     </template>
     <template #projectGroup="{ record }">
       {{ groupText(record) }}
+    </template>
+    <template #productLine="{ record }">
+      {{ record.product_line || '--' }}
     </template>
     <template #status="{ record }">
       <a-tag :color="testStatusMeta(record.test_status).color" size="small">

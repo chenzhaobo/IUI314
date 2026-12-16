@@ -588,6 +588,11 @@ onMounted(() => {
                 </div>
               </template>
             </a-table-column>
+            <a-table-column title="产品线" :width="90" ellipsis tooltip>
+              <template #cell="{ record }">
+                {{ record.product_line || '--' }}
+              </template>
+            </a-table-column>
             <a-table-column title="测试类型" :width="96">
               <template #cell="{ record }">
                 {{ TEST_TYPE_LABELS[record.test_type] || record.test_type }}

@@ -93,6 +93,11 @@ function runnable(record: any): boolean {
         </template>
       </a-table-column>
       <a-table-column title="接口" data-index="api_path" :width="240" ellipsis tooltip />
+      <a-table-column title="产品线" data-index="product_line" :width="90" ellipsis tooltip>
+        <template #cell="{ record }">
+          {{ record.product_line || '--' }}
+        </template>
+      </a-table-column>
       <a-table-column title="测试类型" :width="100">
         <template #cell="{ record }">
           {{ record.test_type ? TEST_TYPE_LABELS[record.test_type] || record.test_type : '--' }}
