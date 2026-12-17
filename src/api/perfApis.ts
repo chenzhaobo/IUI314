@@ -274,6 +274,7 @@ export enum ApiPerfCompliance {
   logSpanTree = '/perf/compliance/slow-log-span/tree',
   logSpanList = '/perf/compliance/slow-log-span/list',
   logSpanStats = '/perf/compliance/slow-log-span/stats',
+  logSpanForms = '/perf/compliance/slow-log-span/forms',
   logSpanBackfill = '/perf/compliance/slow-log-span/backfill',
 }
 

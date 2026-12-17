@@ -22,6 +22,15 @@ export function fetchSpanStats(params: Record<string, unknown>) {
   return getAction<SpanStats>(ApiPerfCompliance.logSpanStats, params)
 }
 
+export interface FormOption {
+  code: string
+  name: string
+}
+
+export function fetchSpanForms(params: Record<string, unknown>) {
+  return getAction<FormOption[]>(ApiPerfCompliance.logSpanForms, params)
+}
+
 export function triggerBackfill(productLine?: string) {
   return postAction<BackfillResult>(ApiPerfCompliance.logSpanBackfill, { product_line: productLine || '星瀚' })
 }

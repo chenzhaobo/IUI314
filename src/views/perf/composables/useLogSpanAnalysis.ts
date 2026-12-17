@@ -1,5 +1,5 @@
-import { ref, reactive, computed } from 'vue'
-import { fetchSpanTree, fetchSpanList, fetchSpanStats, triggerBackfill } from '../compliance/logSpanService'
+import { ref, reactive, computed, onUnmounted } from 'vue'
+import { fetchSpanTree, fetchSpanList, fetchSpanStats, fetchSpanForms, triggerBackfill, type FormOption } from '../compliance/logSpanService'
 import { useComplianceFilters } from './useComplianceFilters'
 import { Message } from '@arco-design/web-vue'
 
@@ -72,7 +72,7 @@ export function useLogSpanAnalysis() {
     control_name: string
     min_diff_s: number | undefined
     max_diff_s: number | undefined
-    truncated: boolean
+    truncated: string | undefined
   }>({
     date_start: '',
     date_end: '',
@@ -80,7 +80,32 @@ export function useLogSpanAnalysis() {
     control_name: '',
     min_diff_s: undefined,
     max_diff_s: undefined,
-    truncated: false,
+    truncated: undefined,
+  })
+
+  const formOptions = ref<FormOption[]>([])
+  const formLoading = ref(false)
+  let formSearchTimer: ReturnType<typeof setTimeout> | null = null
+
+  async function loadFormOptions(keyword = '') {
+    formLoading.value = true
+    try {
+      const res = await fetchSpanForms({ product_line: productLine.value, keyword: keyword.trim(), limit: 200 })
+      formOptions.value = res || []
+    } finally {
+      formLoading.value = false
+    }
+  }
+
+  function searchFormOptions(keyword: string) {
+    if (formSearchTimer)
+      clearTimeout(formSearchTimer)
+    formSearchTimer = setTimeout(() => loadFormOptions(keyword), 300)
+  }
+
+  onUnmounted(() => {
+    if (formSearchTimer)
+      clearTimeout(formSearchTimer)
   })
 
   /** 看板同款维度下拉：产品领域→业务领域→项目组级联 + 客户/产品版本/苍穹版本远程搜索 */
@@ -161,7 +186,7 @@ export function useLogSpanAnalysis() {
     if (filters.control_name) p.control_name = filters.control_name
     if (filters.min_diff_s != null) p.min_diff_ms = Math.round(filters.min_diff_s * 1000)
     if (filters.max_diff_s != null) p.max_diff_ms = Math.round(filters.max_diff_s * 1000)
-    if (filters.truncated) p.truncated = true
+    if (filters.truncated) p.truncated = filters.truncated
     return p
   }
 
@@ -279,6 +304,7 @@ export function useLogSpanAnalysis() {
     dimension, treeData, treeLoading, treeFieldKeys, selectedKeys,
     filters, dateRange, list, total, pageNum, pageSize, listLoading, sortBy, sortOrder,
     stats, backfillLoading,
+    formOptions, formLoading, loadFormOptions, searchFormOptions,
     productDomain, businessArea, projectGroupCode, customer, productVersion, cosmicVersion,
     productDomainOptions, businessAreaOptions, projectGroupOptions,
     customerOptions, productVersionOptions, cosmicVersionOptions,

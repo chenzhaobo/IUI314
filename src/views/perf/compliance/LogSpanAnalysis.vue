@@ -9,6 +9,7 @@ const {
   dimension, treeLoading, treeFieldKeys, selectedKeys,
   filters, dateRange, list, total, pageNum, pageSize, listLoading, sortBy,
   stats, backfillLoading,
+  formOptions, formLoading, loadFormOptions, searchFormOptions,
   productDomain, businessArea, projectGroupCode, customer, productVersion, cosmicVersion,
   productDomainOptions, businessAreaOptions, projectGroupOptions,
   customerOptions, productVersionOptions, cosmicVersionOptions, customerLoading, versionLoading,
@@ -27,7 +28,7 @@ function fmtMs(v: number | null | undefined): string {
   return v == null ? '—' : (v / 1000).toFixed(3)
 }
 
-onMounted(() => { loadTree(); loadList(); loadStats() })
+onMounted(() => { loadFormOptions(); loadTree(); loadList(); loadStats() })
 </script>
 
 <template>
@@ -86,11 +87,27 @@ onMounted(() => { loadTree(); loadList(); loadStats() })
         >
           <a-option v-for="o in cosmicVersionOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
         </a-select>
-        <a-input v-model="filters.form_id" placeholder="表单编码" allow-clear style="width: 130px" />
+        <a-select
+          v-model="filters.form_id"
+          placeholder="表单"
+          allow-clear
+          allow-search
+          :loading="formLoading"
+          style="width: 220px"
+          @search="searchFormOptions"
+          @change="handleSearch"
+        >
+          <a-option v-for="o in formOptions" :key="o.code" :value="o.code">
+            {{ o.name === o.code ? o.code : `${o.name} (${o.code})` }}
+          </a-option>
+        </a-select>
         <a-input v-model="filters.control_name" placeholder="操作名称" allow-clear style="width: 130px" />
         <a-input-number v-model="filters.min_diff_s" placeholder="diff 最小(s)" hide-button style="width: 120px" />
         <a-input-number v-model="filters.max_diff_s" placeholder="diff 最大(s)" hide-button style="width: 120px" />
-        <a-checkbox v-model="filters.truncated">仅疑似截断</a-checkbox>
+        <a-select v-model="filters.truncated" placeholder="截断状态" allow-clear style="width: 130px" @change="handleSearch">
+          <a-option value="true">疑似截断</a-option>
+          <a-option value="false">非疑似截断</a-option>
+        </a-select>
         <a-button type="primary" @click="handleSearch">查询</a-button>
         <a-button :loading="backfillLoading" @click="handleBackfill">回扫历史</a-button>
       </a-space>
