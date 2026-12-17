@@ -170,17 +170,6 @@ onMounted(() => { loadTree(); loadList(); loadStats() })
           <a-table-column title="操作" :width="120" ellipsis tooltip>
             <template #cell="{ record }">{{ record.control_name || record.event_name || '—' }}</template>
           </a-table-column>
-          <a-table-column title="客户" data-index="customer_name" :width="160" ellipsis tooltip />
-          <a-table-column title="云" :width="120" ellipsis tooltip>
-            <template #cell="{ record }">{{ record.cloud_name || '—' }}</template>
-          </a-table-column>
-          <a-table-column title="应用" :width="140" ellipsis tooltip>
-            <template #cell="{ record }">{{ record.app_name || record.app_number || '—' }}</template>
-          </a-table-column>
-          <a-table-column title="项目组" :width="130" ellipsis tooltip>
-            <template #cell="{ record }">{{ record.project_group_name || '—' }}</template>
-          </a-table-column>
-          <a-table-column title="版本" data-index="product_version" :width="110" ellipsis tooltip />
           <a-table-column title="cost(s)" :width="90" align="right" :sortable="{ sortDirections: ['descend', 'ascend'] }" data-index="cost_ms">
             <template #cell="{ record }">{{ fmtMs(record.cost_ms) }}</template>
           </a-table-column>
@@ -201,6 +190,17 @@ onMounted(() => { loadTree(); loadList(); loadStats() })
               <a-tag v-if="record.suspected_truncated" color="red" size="small">是</a-tag>
             </template>
           </a-table-column>
+          <a-table-column title="客户" data-index="customer_name" :width="160" ellipsis tooltip />
+          <a-table-column title="云" :width="120" ellipsis tooltip>
+            <template #cell="{ record }">{{ record.cloud_name || '—' }}</template>
+          </a-table-column>
+          <a-table-column title="应用" :width="140" ellipsis tooltip>
+            <template #cell="{ record }">{{ record.app_name || record.app_number || '—' }}</template>
+          </a-table-column>
+          <a-table-column title="项目组" :width="130" ellipsis tooltip>
+            <template #cell="{ record }">{{ record.project_group_name || '—' }}</template>
+          </a-table-column>
+          <a-table-column title="版本" data-index="product_version" :width="110" ellipsis tooltip />
           <a-table-column title="Trace ID" data-index="trace_id" :width="180" ellipsis tooltip />
         </template>
       </a-table>
