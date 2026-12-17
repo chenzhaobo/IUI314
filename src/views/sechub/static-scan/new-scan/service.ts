@@ -5,9 +5,9 @@ import type { AiConfirmBody, FullTriggerRequest, RepoOption, RuleSetTree, Unifie
  * 约定：统一用 `@/hooks` 的 `getAction/postAction`（失败返回 null，拦截器已弹错误提示），
  * 页面与组合式函数不直接碰 `@/api` 常量。返回类型显式标注，禁用 any。
  */
-import type { AiAgentOption, AiSkillOption } from '@/api/aiApis'
+import type { AiAgentOption, AiCliAccountOption, AiSkillOption } from '@/api/aiApis'
 import type { AgentRunProgress, AiConfirmResponse, BranchesControlResponse, ModuleWithRepository, PageResult, PrescanTriggerResponse, RepositoryCommitListResponse, RuleSet, ScanPointSummaryRow } from '@/types/static-scan'
-import { ApiAiAgent, ApiAiSkill } from '@/api/aiApis'
+import { ApiAiAccount, ApiAiAgent, ApiAiSkill } from '@/api/aiApis'
 import { ApiSecModuleRepository, ApiSecPrescan, ApiSecRuleSet } from '@/api/sechubApis'
 import { getAction, postAction } from '@/hooks'
 
@@ -106,6 +106,12 @@ export async function fetchAgents(): Promise<AiAgentOption[] | null> {
 /** 启用状态的技能列表；失败返回 null */
 export async function fetchSkills(): Promise<AiSkillOption[] | null> {
   const res = await getAction<AiSkillOption[]>(ApiAiSkill.options)
+  return Array.isArray(res) ? res : null
+}
+
+/** 启用状态的 CLI 账号列表；失败返回 null（调用方保留旧列表） */
+export async function fetchAccounts(): Promise<AiCliAccountOption[] | null> {
+  const res = await getAction<AiCliAccountOption[]>(ApiAiAccount.options)
   return Array.isArray(res) ? res : null
 }
 

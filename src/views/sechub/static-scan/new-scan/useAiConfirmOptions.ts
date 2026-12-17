@@ -5,9 +5,9 @@ import type { AiConfirmBody } from './types'
  * 行级确认（useAiConfirm：提交后跟踪 Agent 进度）与批量确认（useBatchAiConfirm：
  * 逐个提交、只看成功/失败）表单一致，抽出来共用，避免两处选项逻辑漂移。
  */
-import type { AiAgentOption, AiSkillOption } from '@/api/aiApis'
-import { computed, ref } from 'vue'
-import { fetchAgents, fetchSkills } from './service'
+import type { AiAgentOption, AiCliAccountOption, AiSkillOption } from '@/api/aiApis'
+import { computed, ref, watch } from 'vue'
+import { fetchAccounts, fetchAgents, fetchSkills } from './service'
 import { AI_CONFIRM_SCOPE_ALL } from './useRunScanPoints'
 
 /** 批量确认的默认模型（任务约定：弹窗默认 DeepSeek-Flash，'' = Agent 默认模型） */
@@ -28,6 +28,7 @@ export function useAiConfirmOptions() {
   const mode = ref<'batch' | 'agent'>('batch')
   const model = ref('')
   const agentCode = ref('')
+  const accountCode = ref('')
   const skillCode = ref('')
   /** 确认范围：'all' 或某个 scan_point_id（选项见 ./useRunScanPoints） */
   const scope = ref<string>(AI_CONFIRM_SCOPE_ALL)
@@ -36,6 +37,25 @@ export function useAiConfirmOptions() {
   const agentLoading = ref(false)
   const skillList = ref<AiSkillOption[]>([])
   const skillLoading = ref(false)
+  const accountList = ref<AiCliAccountOption[]>([])
+  const accountLoading = ref(false)
+
+  const accountOptions = computed(() => {
+    const agent = agentList.value.find(item => item.agent_code === agentCode.value)
+    const kind = agent?.agent_type?.trim().toLowerCase()
+    return accountList.value
+      .filter(account => account.status === 'active')
+      .filter(account => !kind || account.cli_kind.trim().toLowerCase() === kind)
+      .map(account => ({
+        value: account.account_code,
+        label: `${account.account_name || account.account_code}（${account.account_code} · ${account.cli_kind}）`,
+      }))
+  })
+
+  watch(agentCode, () => {
+    if (accountCode.value && !accountOptions.value.some(option => option.value === accountCode.value))
+      accountCode.value = ''
+  })
 
   /** 根据选中 agent 的 supported_models_json 动态生成模型选项 */
   const modelOptions = computed(() => {
@@ -78,12 +98,26 @@ export function useAiConfirmOptions() {
     }
   }
 
-  /** 懒加载 Agent / 技能列表；失败保留旧列表，不阻断弹窗 */
+  async function loadAccountList() {
+    accountLoading.value = true
+    try {
+      const list = await fetchAccounts()
+      if (list)
+        accountList.value = list
+    }
+    finally {
+      accountLoading.value = false
+    }
+  }
+
+  /** 懒加载 Agent / 技能 / 账号列表；失败保留旧列表，不阻断弹窗 */
   function ensureLookups() {
     if (agentList.value.length === 0)
       void loadAgentList()
     if (skillList.value.length === 0)
       void loadSkillList()
+    if (accountList.value.length === 0)
+      void loadAccountList()
   }
 
   /** 组装确认请求体（空值不发送，由后端按默认处理） */
@@ -93,6 +127,8 @@ export function useAiConfirmOptions() {
       body.model = model.value
     if (agentCode.value)
       body.agent_code = agentCode.value
+    if (accountCode.value)
+      body.account_code = accountCode.value
     if (skillCode.value)
       body.skill_code = skillCode.value
     return body
@@ -102,10 +138,14 @@ export function useAiConfirmOptions() {
     mode,
     model,
     agentCode,
+    accountCode,
     skillCode,
     scope,
     agentList,
     agentLoading,
+    accountList,
+    accountLoading,
+    accountOptions,
     skillList,
     skillLoading,
     modelOptions,

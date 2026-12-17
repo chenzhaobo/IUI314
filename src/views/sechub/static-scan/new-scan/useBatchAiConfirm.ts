@@ -65,6 +65,7 @@ export function useBatchAiConfirm(options: UseBatchAiConfirmOptions = {}) {
     form.mode.value = 'batch'
     form.model.value = DEFAULT_BATCH_MODEL
     form.agentCode.value = ''
+    form.accountCode.value = ''
     form.skillCode.value = ''
     form.scope.value = AI_CONFIRM_SCOPE_ALL
     form.ensureLookups()

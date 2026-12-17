@@ -1,15 +1,18 @@
 <script setup lang="ts">
+import type { AiCliAccountOption } from '@/api/aiApis'
 import type { ColumnFilterState } from '@/hooks'
 import type { ModuleWithRepository, MutationReceipt, RepositoryEditRequest, RepositorySyncResponse } from '@/types/static-scan'
 import { Message } from '@arco-design/web-vue'
 import { useDebounceFn } from '@vueuse/core'
 import { computed, reactive, ref, watch } from 'vue'
+import { ApiAiAccount } from '@/api/aiApis'
 import { ApiPerfModule } from '@/api/perfApis'
 import { ApiSecModuleRepository } from '@/api/sechubApis'
 import ColumnFilterPanel from '@/components/common/ColumnFilterPanel.vue'
 import {
   applyColumnFilters,
   emptyFilter,
+  getAction,
   isFilterActive,
   newIdempotencyKey,
   postAction,
@@ -184,7 +187,19 @@ const editForm = reactive({
   default_branch: '',
   root_path: '',
   scan_enabled: true,
+  ai_account_code: '',
 })
+const accountOptions = ref<AiCliAccountOption[]>([])
+
+async function loadAccountOptions() {
+  try {
+    const res = await getAction<AiCliAccountOption[]>(ApiAiAccount.options)
+    accountOptions.value = Array.isArray(res) ? res.filter(item => item.status === 'active') : []
+  }
+  catch {
+    accountOptions.value = []
+  }
+}
 
 function openEditDialog(record: ModuleWithRepository) {
   editRecord.value = record
@@ -194,7 +209,9 @@ function openEditDialog(record: ModuleWithRepository) {
   editForm.default_branch = record.default_branch
   editForm.root_path = record.root_path ?? ''
   editForm.scan_enabled = record.scan_enabled
+  editForm.ai_account_code = record.ai_account_code ?? ''
   editVisible.value = true
+  void loadAccountOptions()
 }
 
 function buildEditPayload(record: ModuleWithRepository): RepositoryEditRequest | null {
@@ -239,6 +256,14 @@ function buildEditPayload(record: ModuleWithRepository): RepositoryEditRequest |
   }
   if (editForm.scan_enabled !== record.scan_enabled) {
     payload.scan_enabled = editForm.scan_enabled
+    changed = true
+  }
+  const accountCode = editForm.ai_account_code.trim()
+  if (accountCode !== (record.ai_account_code ?? '').trim()) {
+    if (accountCode)
+      payload.ai_account_code = accountCode
+    else
+      payload.clear_ai_account = true
     changed = true
   }
   return changed ? payload : null
@@ -1006,6 +1031,16 @@ async function syncRepo(record: ModuleWithRepository) {
         </a-form-item>
         <a-form-item label="启用扫描">
           <a-switch v-model="editForm.scan_enabled" />
+        </a-form-item>
+        <a-form-item label="默认 AI 账号">
+          <a-select v-model="editForm.ai_account_code" placeholder="留空：按规则 / Agent 默认解析" allow-clear allow-search>
+            <a-option v-for="acc in accountOptions" :key="acc.account_code" :value="acc.account_code">
+              {{ acc.account_name || acc.account_code }}（{{ acc.account_code }} · {{ acc.cli_kind }}）
+            </a-option>
+          </a-select>
+          <template #extra>
+            用于该仓库的缺陷 AI 复核；留空时按仓库维度规则匹配，再回退 Agent/全局默认。
+          </template>
         </a-form-item>
         <a-alert type="warning">
           修改 Git URL 或默认分支后，仓库状态会退回「待验证」，需要重新执行验证。

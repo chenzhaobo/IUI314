@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AiAgentOption } from '@/api/aiApis'
+import type { AiAgentOption, AiCliAccountOption } from '@/api/aiApis'
 import type { ColumnFilterState } from '@/hooks'
 
 import type {
@@ -15,7 +15,7 @@ import { Message } from '@arco-design/web-vue'
 import { MdPreview } from 'md-editor-v3'
 import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ApiAiAgent } from '@/api/aiApis'
+import { ApiAiAccount, ApiAiAgent } from '@/api/aiApis'
 import { ErrorFlag } from '@/api/apis'
 import { ApiSecModuleRepository, ApiSecPrescan, ApiSecProjectGroup } from '@/api/sechubApis'
 import ColumnFilterPanel from '@/components/common/ColumnFilterPanel.vue'
@@ -574,14 +574,27 @@ const AUTONOMOUS_AGENT_CODES = ['qoder-cli-scan']
 const retryAgentCode = ref('')
 /** 空串 = 用该 Agent 的默认模型（agent.default_model / auto） */
 const retryModel = ref('')
+const retryAccountCode = ref('')
 const agents = ref<AiAgentOption[]>([])
 const agentsLoading = ref(false)
 let agentsRequested = false
+const retryAccounts = ref<AiCliAccountOption[]>([])
+let retryAccountsRequested = false
 const retryBusy = ref(false)
 
 const selectedRetryAgent = computed<AiAgentOption | null>(() => agents.value.find(a => a.agent_code === retryAgentCode.value) ?? null)
 /** 所选 Agent 是否走自主审计协议（决定重扫范围是整轮还是仅勾选） */
 const retryAutonomous = computed(() => AUTONOMOUS_AGENT_CODES.includes(retryAgentCode.value))
+const retryAccountOptions = computed(() => {
+  const kind = selectedRetryAgent.value?.agent_type?.trim().toLowerCase()
+  return retryAccounts.value
+    .filter(account => account.status === 'active')
+    .filter(account => !kind || account.cli_kind.trim().toLowerCase() === kind)
+    .map(account => ({
+      value: account.account_code,
+      label: `${account.account_name || account.account_code}（${account.account_code} · ${account.cli_kind}）`,
+    }))
+})
 /** 模型候选来自所选 Agent 的模型清单（auto 是"Agent 默认模型"的占位，不单列） */
 const retryModelOptions = computed(() => {
   const raw = selectedRetryAgent.value?.supported_models_json
@@ -615,7 +628,24 @@ async function ensureAgents() {
   finally {
     agentsLoading.value = false
   }
+  if (!retryAccountsRequested && retryAccounts.value.length === 0) {
+    retryAccountsRequested = true
+    try {
+      const res = await getAction<AiCliAccountOption[]>(ApiAiAccount.options)
+      retryAccounts.value = Array.isArray(res) ? res : []
+    }
+    catch {
+      retryAccounts.value = []
+    }
+  }
 }
+
+watch(retryAgentCode, () => {
+  if (retryAccountCode.value && !retryAccountOptions.value.some(option => option.value === retryAccountCode.value))
+    retryAccountCode.value = ''
+  if (retryModel.value && !retryModelOptions.value.includes(retryModel.value))
+    retryModel.value = ''
+})
 
 function defaultRetryAgentCode(): string {
   const autonomous = agents.value.find(a => AUTONOMOUS_AGENT_CODES.includes(a.agent_code))
@@ -630,6 +660,7 @@ function openRetryModal(ids: string[]) {
   retryTargetIds.value = [...ids]
   retryAgentCode.value = ''
   retryModel.value = ''
+  retryAccountCode.value = ''
   void ensureAgents().then(() => {
     if (!retryAgentCode.value)
       retryAgentCode.value = defaultRetryAgentCode()
@@ -671,6 +702,8 @@ async function submitRetry() {
       const body: Record<string, unknown> = { run_id: runId, scope: 'all', mode: 'agent', agent_code: agentCode }
       if (model)
         body.model = model
+      if (retryAccountCode.value.trim())
+        body.account_code = retryAccountCode.value.trim()
       const res = await postAction<{ message?: string }>(ApiSecPrescan.aiConfirm, body)
       if (res)
         Message.success(`已重置 ${reset} 条并触发自主审计（整轮）：${res.message ?? ''}`)
@@ -686,6 +719,8 @@ async function submitRetry() {
       }
       if (model)
         body.model = model
+      if (retryAccountCode.value.trim())
+        body.account_code = retryAccountCode.value.trim()
       const res = await postAction<{ message?: string }>(ApiSecPrescan.aiConfirm, body)
       if (res) {
         const modelNote = model ? `（${agentCode} · ${model}）` : `（${agentCode}）`
@@ -1655,6 +1690,13 @@ watch(() => route.query, (newQ, oldQ) => {
               ? '该 Agent 为自主审计专用：在代码库里自行分析，范围是该运行的整轮待确认候选。'
               : '该 Agent 走平台编排：平台按候选精确派发，只重扫勾选的候选。' }}
           </template>
+        </a-form-item>
+        <a-form-item label="CLI 账号">
+          <a-select v-model="retryAccountCode" placeholder="留空：按 run 账号 / 规则 / 默认解析" allow-clear allow-search>
+            <a-option v-for="acc in retryAccountOptions" :key="acc.value" :value="acc.value">
+              {{ acc.label }}
+            </a-option>
+          </a-select>
         </a-form-item>
         <a-form-item label="使用模型">
           <a-select v-model="retryModel" :placeholder="retryModelPlaceholder" allow-clear>

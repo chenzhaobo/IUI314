@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import type { AiAgentOption } from '@/api/aiApis'
+import type { AiAgentOption, AiCliAccountOption } from '@/api/aiApis'
 import type { ColumnFilterState } from '@/hooks'
 import type { BranchesControlResponse, IssueImportSummary, IssueTransitionSummary, ModuleWithRepository, RepositoryBranch, RepositoryCommit, RepositoryCommitListResponse, ScanIssueEventRow, ScanIssuePage, ScanIssueRow } from '@/types/static-scan'
 import { Message, Modal } from '@arco-design/web-vue'
 import { MdPreview } from 'md-editor-v3'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ApiAiAgent } from '@/api/aiApis'
+import { ApiAiAccount, ApiAiAgent } from '@/api/aiApis'
 import { ErrorFlag } from '@/api/apis'
 import { ApiSecApproval, ApiSecGovernance, ApiSecModuleRepository, ApiSecPrescan, ApiSecProjectGroup } from '@/api/sechubApis'
 import { ApiSysUser } from '@/api/sysApis'
@@ -1352,7 +1352,7 @@ const batchVerifyLoading = ref(false)
 const verifyVisible = ref(false)
 const verifyTargets = ref<ScanIssueRow[]>([])
 const verifyBatch = ref(true)
-const verifyForm = ref({ branch: '', commit_sha: '', agent_code: '', model: '' })
+const verifyForm = ref({ branch: '', commit_sha: '', agent_code: '', account_code: '', model: '' })
 
 // 分支/commit 下拉（复用扫描看板同一组接口）
 const verifyBranches = ref<RepositoryBranch[]>([])
@@ -1365,7 +1365,19 @@ let verifyCommitSeq = 0
 const verifyAgents = ref<AiAgentOption[]>([])
 const verifyAgentsLoading = ref(false)
 let verifyAgentsRequested = false
+const verifyAccounts = ref<AiCliAccountOption[]>([])
+let verifyAccountsRequested = false
 const verifySelectedAgent = computed<AiAgentOption | null>(() => verifyAgents.value.find(a => a.agent_code === verifyForm.value.agent_code) ?? null)
+const verifyAccountOptions = computed(() => {
+  const kind = verifySelectedAgent.value?.agent_type?.trim().toLowerCase()
+  return verifyAccounts.value
+    .filter(account => account.status === 'active')
+    .filter(account => !kind || account.cli_kind.trim().toLowerCase() === kind)
+    .map(account => ({
+      value: account.account_code,
+      label: `${account.account_name || account.account_code}（${account.account_code} · ${account.cli_kind}）`,
+    }))
+})
 const verifyModelOptions = computed(() => {
   const raw = verifySelectedAgent.value?.supported_models_json
   if (!raw)
@@ -1405,6 +1417,16 @@ async function ensureVerifyAgents() {
   }
   finally {
     verifyAgentsLoading.value = false
+  }
+  if (!verifyAccountsRequested && verifyAccounts.value.length === 0) {
+    verifyAccountsRequested = true
+    try {
+      const res = await getAction<AiCliAccountOption[]>(ApiAiAccount.options)
+      verifyAccounts.value = Array.isArray(res) ? res : []
+    }
+    catch {
+      verifyAccounts.value = []
+    }
   }
 }
 
@@ -1485,8 +1507,10 @@ function onVerifyBranchChange(value: unknown) {
 }
 
 function onVerifyAgentChange() {
-  // 换 Agent 后模型候选变了，清掉旧模型回到默认
+  // 换 Agent 后模型/账号候选变了，清掉旧值回到默认
   verifyForm.value.model = ''
+  if (verifyForm.value.account_code && !verifyAccountOptions.value.some(option => option.value === verifyForm.value.account_code))
+    verifyForm.value.account_code = ''
 }
 
 function openVerifyDialog(rows?: ScanIssueRow[]) {
@@ -1508,6 +1532,7 @@ function openVerifyDialog(rows?: ScanIssueRow[]) {
     branch: branches.length === 1 ? branches[0] : '',
     commit_sha: '',
     agent_code: '',
+    account_code: '',
     model: '',
   }
   verifyCommits.value = []
@@ -1545,6 +1570,8 @@ async function batchVerify() {
         payload.commit_sha = commit
       if (verifyForm.value.agent_code)
         payload.agent_code = verifyForm.value.agent_code
+      if (verifyForm.value.account_code)
+        payload.account_code = verifyForm.value.account_code
       if (verifyForm.value.model)
         payload.model = verifyForm.value.model
       const result = await postAction<{ accepted?: boolean }>(ApiSecPrescan.issueVerify, payload)
@@ -3270,6 +3297,13 @@ function shortSha(sha: string | null | undefined): string {
           <a-select v-model="verifyForm.agent_code" :loading="verifyAgentsLoading" placeholder="选择执行复核的 Agent" @change="onVerifyAgentChange">
             <a-option v-for="agent in verifyAgents" :key="agent.agent_code" :value="agent.agent_code">
               {{ agent.agent_name || agent.agent_code }}
+            </a-option>
+          </a-select>
+        </a-form-item>
+        <a-form-item label="CLI 账号">
+          <a-select v-model="verifyForm.account_code" placeholder="留空：仓库默认 / 规则匹配 / Agent 默认" allow-clear allow-search>
+            <a-option v-for="acc in verifyAccountOptions" :key="acc.value" :value="acc.value">
+              {{ acc.label }}
             </a-option>
           </a-select>
         </a-form-item>

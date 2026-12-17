@@ -66,6 +66,13 @@ defineExpose({ open: batch.open })
           </a-option>
         </a-select>
       </a-form-item>
+      <a-form-item label="CLI 账号">
+        <a-select v-model="batch.accountCode" placeholder="留空：按 run 账号 / 规则 / 默认解析" allow-clear :loading="batch.accountLoading" :disabled="batch.submitting">
+          <a-option v-for="acc in batch.accountOptions" :key="acc.value" :value="acc.value">
+            {{ acc.label }}
+          </a-option>
+        </a-select>
+      </a-form-item>
       <a-form-item label="扫描技能">
         <a-select v-model="batch.skillCode" placeholder="默认（按领域自动选择）" allow-clear :loading="batch.skillLoading" :disabled="batch.submitting">
           <a-option v-for="sk in batch.skillList" :key="sk.skill_code" :value="sk.skill_code">

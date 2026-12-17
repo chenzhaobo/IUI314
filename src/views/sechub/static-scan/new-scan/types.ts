@@ -141,6 +141,7 @@ export interface AiConfirmBody {
   mode: 'batch' | 'agent'
   model?: string
   agent_code?: string
+  account_code?: string
   skill_code?: string
 }
 

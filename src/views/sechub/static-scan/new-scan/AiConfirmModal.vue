@@ -58,6 +58,13 @@ defineExpose({ open: ai.open })
           </a-option>
         </a-select>
       </a-form-item>
+      <a-form-item label="CLI 账号">
+        <a-select v-model="ai.accountCode" placeholder="留空：按 run 账号 / 规则 / 默认解析" allow-clear :loading="ai.accountLoading">
+          <a-option v-for="acc in ai.accountOptions" :key="acc.value" :value="acc.value">
+            {{ acc.label }}
+          </a-option>
+        </a-select>
+      </a-form-item>
       <a-form-item label="扫描技能">
         <a-select v-model="ai.skillCode" placeholder="默认（按领域自动选择）" allow-clear :loading="ai.skillLoading">
           <a-option v-for="sk in ai.skillList" :key="sk.skill_code" :value="sk.skill_code">

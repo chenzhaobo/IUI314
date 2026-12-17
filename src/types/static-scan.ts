@@ -124,6 +124,8 @@ export interface RepositoryEditRequest {
   git_url?: string
   credential_ref?: string | null
   clear_credential?: boolean
+  ai_account_code?: string
+  clear_ai_account?: boolean
   default_branch?: string
   root_path?: string
   // root_path 不接受空串，清空根路径必须用这个开关
@@ -606,6 +608,7 @@ export interface ModuleWithRepository {
   project_group_name: string
   business_area: string
   product_domain: string
+  ai_account_code?: string | null
 }
 
 export interface ScanPointTreeNode {
