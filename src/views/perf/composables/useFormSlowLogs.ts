@@ -17,6 +17,8 @@ export interface SlowLogFilters {
   customer: string[]
   productVersion: string[]
   cosmicVersion: string[]
+  /** 需要处理（同看板）：''=全部，'1'=需要处理，'0'=不需要处理 */
+  needsProcessing: string
   /** trace id 过滤（支持报告里的缩写形态，见 traceIdMatches） */
   trace: string
 }
@@ -118,7 +120,7 @@ export function useFormSlowLogs() {
   const zipping = ref(false)
   const result = ref<SlowLogList | null>(null)
   const query = ref<SlowLogQuery | null>(null)
-  const filters = reactive<SlowLogFilters>({ date: '', control: '', customer: [], productVersion: [], cosmicVersion: [], trace: '' })
+  const filters = reactive<SlowLogFilters>({ date: '', control: '', customer: [], productVersion: [], cosmicVersion: [], needsProcessing: '', trace: '' })
   const { downloadWithTip } = useDownload()
 
   const files = computed<SlowLogFile[]>(() => result.value?.files ?? [])
@@ -129,6 +131,7 @@ export function useFormSlowLogs() {
     && (!filters.customer.length || filters.customer.includes(f.customer_name || f.tenant_key))
     && versionsMatch(f.product_version, filters.productVersion)
     && versionsMatch(f.cosmic_version, filters.cosmicVersion)
+    && (!filters.needsProcessing || f.needs_processing === (filters.needsProcessing === '1'))
     && (!filters.trace.trim() || traceIdMatches(filters.trace, f.trace_id)),
   ))
 
@@ -149,7 +152,7 @@ export function useFormSlowLogs() {
 
   async function load(next: SlowLogQuery, initialFilters: Partial<SlowLogFilters> = {}) {
     query.value = next
-    Object.assign(filters, { date: '', control: '', customer: [], productVersion: [], cosmicVersion: [], trace: '' })
+    Object.assign(filters, { date: '', control: '', customer: [], productVersion: [], cosmicVersion: [], needsProcessing: '', trace: '' })
     loading.value = true
     try {
       result.value = await fetchSlowLogs(next)
@@ -175,6 +178,7 @@ export function useFormSlowLogs() {
       customer_name: filters.customer.join(','),
       product_version: filters.productVersion.join(','),
       cosmic_version: filters.cosmicVersion.join(','),
+      needs_processing: filters.needsProcessing,
       trace_id: filters.trace.trim(),
     }
     const suffix = filters.date || `${result.value?.period_start ?? ''}~${result.value?.period_end ?? ''}`

@@ -74,6 +74,7 @@ function resetQuery() {
   filters.customer = []
   filters.productVersion = []
   filters.cosmicVersion = []
+  filters.needsProcessing = ''
   filters.trace = ''
 }
 
@@ -241,15 +242,25 @@ watch(() => route.query, () => {
         </a-col>
       </a-row>
 
-      <a-row v-if="productVersionOptions.length || cosmicVersionOptions.length" :gutter="12" align="center" style="margin-bottom: 12px">
+      <a-row :gutter="12" align="center" style="margin-bottom: 12px">
         <a-col :span="4">
+          <a-select v-model="filters.needsProcessing" placeholder="需要处理" allow-clear>
+            <a-option value="1">
+              需要处理
+            </a-option>
+            <a-option value="0">
+              不需要处理
+            </a-option>
+          </a-select>
+        </a-col>
+        <a-col v-if="productVersionOptions.length" :span="4">
           <a-select v-model="filters.productVersion" placeholder="产品版本（可多选）" multiple :max-tag-count="2" allow-clear allow-search>
             <a-option v-for="o in productVersionOptions" :key="o.value" :value="o.value">
               {{ o.label }}
             </a-option>
           </a-select>
         </a-col>
-        <a-col :span="4">
+        <a-col v-if="cosmicVersionOptions.length" :span="4">
           <a-select v-model="filters.cosmicVersion" placeholder="苍穹版本（可多选）" multiple :max-tag-count="2" allow-clear allow-search>
             <a-option v-for="o in cosmicVersionOptions" :key="o.value" :value="o.value">
               {{ o.label }}
@@ -277,6 +288,17 @@ watch(() => route.query, () => {
             <a-table-column title="客户" :width="200" ellipsis tooltip>
               <template #cell="{ record }">
                 {{ record.customer_name || record.tenant_key || '—' }}
+              </template>
+            </a-table-column>
+            <a-table-column title="需要处理" :width="90" align="center">
+              <template #cell="{ record }">
+                <a-tag v-if="record.needs_processing === true" color="green" size="small">
+                  是
+                </a-tag>
+                <a-tag v-else-if="record.needs_processing === false" size="small">
+                  否
+                </a-tag>
+                <span v-else>—</span>
               </template>
             </a-table-column>
             <a-table-column title="Trace ID" data-index="trace_id" :width="220" ellipsis tooltip />

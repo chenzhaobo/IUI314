@@ -19,6 +19,8 @@ export interface SlowLogQuery {
   cosmic_version?: string
   /** trace id 过滤：项目组从缺陷报告里抄 id 来找日志，支持 `3eab…6028` 缩写形态 */
   trace_id?: string
+  /** 需要处理过滤（同达标率看板）：1/true/yes=仅需要处理，0/false/no=仅不需要处理 */
+  needs_processing?: string
 }
 
 /** 单个已下载的天梯日志文件；`task_id + path` 是下载凭据 */
@@ -38,6 +40,8 @@ export interface SlowLogFile {
   /** 客户清单里该客户的产品/苍穹版本（按客户名关联，未匹配为空） */
   product_version: string | null
   cosmic_version: string | null
+  /** 客户清单里该客户的「需要处理」标记（同达标率看板口径；客户未匹配为 null） */
+  needs_processing: boolean | null
   trace_id: string
   /** 请求耗时（毫秒）；缺 manifest 时为空 */
   cost: number | null
