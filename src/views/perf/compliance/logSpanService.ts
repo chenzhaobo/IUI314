@@ -7,6 +7,7 @@ interface BackfillResult {
   computed: number
   skipped: number
   failed: number
+  enriched: number
 }
 
 export function fetchSpanTree(params: Record<string, unknown>) {

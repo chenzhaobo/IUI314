@@ -1,5 +1,6 @@
 import { ref, reactive, computed } from 'vue'
 import { fetchSpanTree, fetchSpanList, fetchSpanStats, triggerBackfill } from '../compliance/logSpanService'
+import { useComplianceFilters } from './useComplianceFilters'
 import { Message } from '@arco-design/web-vue'
 
 export interface SpanTreeNode {
@@ -57,19 +58,59 @@ interface MappedTreeNode {
 }
 
 export function useLogSpanAnalysis() {
+  const productLine = ref('星瀚')
   const dimension = ref<'cloud' | 'project_group'>('cloud')
   const treeData = ref<SpanTreeNode[]>([])
   const treeLoading = ref(false)
   const selectedKeys = ref<string[]>([])
   const scope = reactive<{ cloud_name?: string; app_number?: string; form_id?: string; project_group_name?: string }>({})
 
-  const filters = reactive({
+  const filters = reactive<{
+    date_start: string
+    date_end: string
+    form_id: string
+    control_name: string
+    min_diff_s: number | undefined
+    max_diff_s: number | undefined
+    truncated: boolean
+  }>({
     date_start: '',
     date_end: '',
-    customer_name: '',
-    product_version: '',
+    form_id: '',
+    control_name: '',
+    min_diff_s: undefined,
+    max_diff_s: undefined,
     truncated: false,
   })
+
+  /** 看板同款维度下拉：产品领域→业务领域→项目组级联 + 客户/产品版本/苍穹版本远程搜索 */
+  const complianceFilters = useComplianceFilters(productLine, {
+    onChange: () => handleSearch(),
+  })
+  const {
+    productDomain,
+    businessArea,
+    projectGroupCode,
+    customer,
+    productVersion,
+    cosmicVersion,
+    productDomainOptions,
+    businessAreaOptions,
+    projectGroupOptions,
+    customerOptions,
+    productVersionOptions,
+    cosmicVersionOptions,
+    customerLoading,
+    versionLoading,
+    onProductDomainFilterChange,
+    onBusinessAreaFilterChange,
+    onCustomerFilterChange,
+    onVersionFilterChange,
+    searchCustomerOptions,
+    searchProductVersionOptions,
+    searchCosmicVersionOptions,
+    dimFilterParams,
+  } = complianceFilters
 
   const list = ref<SpanRow[]>([])
   const total = ref(0)
@@ -111,24 +152,32 @@ export function useLogSpanAnalysis() {
     }
   }
 
+  /** 仅筛选条件（不含左树选中范围）：左树与右表/统计同口径 */
+  function buildFilterParams() {
+    const p: Record<string, unknown> = { product_line: productLine.value, ...dimFilterParams() }
+    if (filters.date_start) p.date_start = filters.date_start
+    if (filters.date_end) p.date_end = filters.date_end
+    if (filters.form_id) p.form_id = filters.form_id
+    if (filters.control_name) p.control_name = filters.control_name
+    if (filters.min_diff_s != null) p.min_diff_ms = Math.round(filters.min_diff_s * 1000)
+    if (filters.max_diff_s != null) p.max_diff_ms = Math.round(filters.max_diff_s * 1000)
+    if (filters.truncated) p.truncated = true
+    return p
+  }
+
   function buildParams() {
-    const p: Record<string, unknown> = { product_line: '星瀚' }
+    const p = buildFilterParams()
     if (scope.cloud_name) p.cloud_name = scope.cloud_name
     if (scope.app_number) p.app_number = scope.app_number
     if (scope.form_id) p.form_id = scope.form_id
     if (scope.project_group_name) p.project_group_name = scope.project_group_name
-    if (filters.date_start) p.date_start = filters.date_start
-    if (filters.date_end) p.date_end = filters.date_end
-    if (filters.customer_name) p.customer_name = filters.customer_name
-    if (filters.product_version) p.product_version = filters.product_version
-    if (filters.truncated) p.truncated = true
     return p
   }
 
   async function loadTree() {
     treeLoading.value = true
     try {
-      const res = await fetchSpanTree({ product_line: '星瀚', dimension: dimension.value, date_start: filters.date_start || undefined, date_end: filters.date_end || undefined })
+      const res = await fetchSpanTree({ ...buildFilterParams(), dimension: dimension.value })
       treeData.value = res?.groups || []
     } finally {
       treeLoading.value = false
@@ -178,6 +227,7 @@ export function useLogSpanAnalysis() {
       }
     }
     pageNum.value = 1
+    // 汇总 + 表格随左树选择一起刷新
     loadList()
     loadStats()
   }
@@ -204,8 +254,8 @@ export function useLogSpanAnalysis() {
   async function handleBackfill() {
     backfillLoading.value = true
     try {
-      const res = await triggerBackfill('星瀚')
-      Message.success(`回扫完成：扫描 ${res?.scanned ?? 0}，计算 ${res?.computed ?? 0}，跳过 ${res?.skipped ?? 0}，失败 ${res?.failed ?? 0}`)
+      const res = await triggerBackfill(productLine.value)
+      Message.success(`回扫完成：扫描 ${res?.scanned ?? 0}，计算 ${res?.computed ?? 0}，跳过 ${res?.skipped ?? 0}，失败 ${res?.failed ?? 0}，补齐分类 ${res?.enriched ?? 0}`)
       handleSearch()
     } catch {
       Message.error('回扫失败')
@@ -229,6 +279,12 @@ export function useLogSpanAnalysis() {
     dimension, treeData, treeLoading, treeFieldKeys, selectedKeys,
     filters, dateRange, list, total, pageNum, pageSize, listLoading, sortBy, sortOrder,
     stats, backfillLoading,
+    productDomain, businessArea, projectGroupCode, customer, productVersion, cosmicVersion,
+    productDomainOptions, businessAreaOptions, projectGroupOptions,
+    customerOptions, productVersionOptions, cosmicVersionOptions,
+    customerLoading, versionLoading,
+    onProductDomainFilterChange, onBusinessAreaFilterChange, onCustomerFilterChange, onVersionFilterChange,
+    searchCustomerOptions, searchProductVersionOptions, searchCosmicVersionOptions,
     loadTree, loadList, loadStats, handleTreeSelect, handleSearch,
     handlePageChange, handleSorterChange, handleBackfill, handleDimensionChange,
   }
