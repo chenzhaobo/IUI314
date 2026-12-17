@@ -16,19 +16,22 @@
           </a-select>
         </a-col>
         <a-col :span="3">
+          <a-input v-model="searchForm.product_name" placeholder="产品名称（包含）" allow-clear @press-enter="handleSearch" />
+        </a-col>
+        <a-col :span="3">
           <a-input v-model="searchForm.product_version" placeholder="产品版本（精确）" allow-clear @press-enter="handleSearch" />
         </a-col>
         <a-col :span="3">
           <a-input v-model="searchForm.cosmic_version" placeholder="苍穹版本（精确）" allow-clear @press-enter="handleSearch" />
         </a-col>
-        <a-col :span="3">
+        <a-col :span="2">
           <a-select v-model="searchForm.needs_processing" placeholder="需要处理" allow-clear>
             <a-option value="">全部</a-option>
             <a-option value="1">需要处理</a-option>
             <a-option value="0">不需要处理</a-option>
           </a-select>
         </a-col>
-        <a-col :span="7">
+        <a-col :span="5">
           <a-space>
             <a-button type="primary" @click="handleSearch">查询</a-button>
             <a-button @click="handleReset">重置</a-button>
@@ -37,11 +40,33 @@
         </a-col>
       </a-row>
 
+      <!-- 批量操作 -->
+      <a-row v-if="selectedIds.length" style="margin-bottom: 12px">
+        <a-col :span="24">
+          <a-space>
+            <span class="selected-count">已选 {{ selectedIds.length }} 个客户</span>
+            <a-button type="primary" status="warning" :loading="batchLoading" @click="handleBatchSet(true)">批量设为需要处理</a-button>
+            <a-button :loading="batchLoading" @click="handleBatchSet(false)">批量设为不需要处理</a-button>
+            <a-button @click="selectedIds = []">取消选择</a-button>
+          </a-space>
+        </a-col>
+      </a-row>
+
       <!-- 表格 -->
       <!-- 原生 div 挂 ref：组件 ref 拿到的是实例、没有 getBoundingClientRect -->
       <div ref="tableWrap">
-      <a-table :data="tableData" :loading="loading" :pagination="pagination" @page-change="handlePageChange"
- @page-size-change="handlePageSizeChange" :scroll="{ y: tableHeight, x: 2300 }">
+      <a-table
+        :data="tableData"
+        :loading="loading"
+        :pagination="pagination"
+        :row-selection="{ type: 'checkbox', showCheckedAll: true }"
+        :selected-keys="selectedIds"
+        row-key="id"
+        @selection-change="onSelectionChange"
+        @page-change="handlePageChange"
+        @page-size-change="handlePageSizeChange"
+        :scroll="{ y: tableHeight, x: 2300 }"
+      >
         <template #columns>
           <a-table-column title="客户名称" data-index="customer_name" :width="200" fixed="left" />
           <a-table-column title="需要处理" data-index="needs_processing" :width="90">
@@ -166,7 +191,13 @@ function getDictLabel(options: { label: string, value: string }[], value: string
 
 const pageNum = ref(1)
 const pageSize = ref(20)
-const searchForm = reactive({ keyword: '', cloud_type: '', product_version: '', cosmic_version: '', status: '', needs_processing: '' })
+const searchForm = reactive({ keyword: '', cloud_type: '', product_name: '', product_version: '', cosmic_version: '', status: '', needs_processing: '' })
+
+const selectedIds = ref<string[]>([])
+const batchLoading = ref(false)
+function onSelectionChange(keys: (string | number)[]) {
+  selectedIds.value = keys.map(String)
+}
 
 const modalVisible = ref(false)
 const modalTitle = ref('新增客户')
@@ -190,20 +221,22 @@ const { isFetching: loading, data: rawData, execute: fetchData } = useGet<any>(A
 const tableData = computed(() => rawData.value?.list || [])
 const pagination = computed(() => ({ current: pageNum.value, pageSize: pageSize.value, total: rawData.value?.total || 0, showTotal: true, showPageSize: true }))
 
-const handleSearch = () => { pageNum.value = 1; fetchData() }
+const handleSearch = () => { pageNum.value = 1; selectedIds.value = []; fetchData() }
 const handleReset = () => {
   searchForm.keyword = ''
   searchForm.cloud_type = ''
+  searchForm.product_name = ''
   searchForm.product_version = ''
   searchForm.cosmic_version = ''
   searchForm.status = ''
   searchForm.needs_processing = ''
+  selectedIds.value = []
   handleSearch()
 }
-const handlePageChange = (page: number) => { pageNum.value = page; fetchData() }
+const handlePageChange = (page: number) => { pageNum.value = page; selectedIds.value = []; fetchData() }
 // 改每页条数必须同时回到第 1 页：原本停在第 5 页、条数改大后该页往往已超出总页数，
 // 后端返回空列表，看起来像"数据没了"。
-const handlePageSizeChange = (size: number) => { pageSize.value = size; pageNum.value = 1; fetchData() }
+const handlePageSizeChange = (size: number) => { pageSize.value = size; pageNum.value = 1; selectedIds.value = []; fetchData() }
 
 const handleAdd = () => {
   isEdit.value = false
@@ -243,6 +276,26 @@ const handleSubmit = async () => {
   }
   modalVisible.value = false
   fetchData()
+}
+
+// 批量设置需要处理
+const batchPayload = ref<any>({})
+const { execute: doBatchSet } = usePost<any>(ApiPerfCustomer.batchNeedsProcessing, batchPayload, { immediate: false })
+const handleBatchSet = async (flag: boolean) => {
+  if (!selectedIds.value.length) {
+    Message.warning('请先勾选客户')
+    return
+  }
+  batchLoading.value = true
+  try {
+    batchPayload.value = { ids: selectedIds.value, needs_processing: flag }
+    await doBatchSet()
+    Message.success(`已将 ${selectedIds.value.length} 个客户设为${flag ? '需要处理' : '不需要处理'}`)
+    selectedIds.value = []
+    fetchData()
+  } finally {
+    batchLoading.value = false
+  }
 }
 
 // 删除

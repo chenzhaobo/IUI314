@@ -245,6 +245,7 @@ export enum ApiPerfCustomer {
   add = '/perf/customer/add',
   edit = '/perf/customer/edit',
   delete = '/perf/customer/delete',
+  batchNeedsProcessing = '/perf/customer/batch-needs-processing',
 }
 
 // ── 达标率管理 ──────────────────────────────────────
