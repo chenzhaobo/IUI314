@@ -13,14 +13,22 @@
           <a-select v-model="periodType" @change="onPeriodTypeChange">
             <a-option value="monthly">按月</a-option>
             <a-option value="weekly">按周</a-option>
+            <a-option value="daily">按日</a-option>
           </a-select>
         </a-col>
-        <a-col :span="5">
+        <a-col :span="4">
           <a-select v-model="selectedPeriod" placeholder="选择周期" @change="onPeriodChange">
             <a-option v-for="p in periodOptions" :key="p.period" :value="p.period">{{ p.label }}</a-option>
           </a-select>
         </a-col>
-        <a-col :span="4">
+        <a-col :span="3">
+          <a-select v-model="metricScope" placeholder="统计口径">
+            <a-option value="all">全部</a-option>
+            <a-option value="exclude_custom">除二开</a-option>
+            <a-option value="exclude_cosmic">除苍穹</a-option>
+          </a-select>
+        </a-col>
+        <a-col :span="3">
           <a-select v-model="customFilter" placeholder="二开过滤">
             <a-option value="">全部</a-option>
             <a-option value="standard_only">仅标品</a-option>
@@ -36,7 +44,7 @@
             </a-select>
           </a-tooltip>
         </a-col>
-        <a-col :span="8" style="text-align: right">
+        <a-col :span="7" style="text-align: right">
           <a-button size="small" @click="handleExport">导出CSV</a-button>
         </a-col>
       </a-row>
@@ -207,6 +215,8 @@ const productLine = ref('星瀚')
 const dimension = ref('menu')
 // 二开过滤：''=全部 | standard_only=仅标品 | custom_only=仅二开
 const customFilter = ref('')
+// 统计口径：all | exclude_custom | exclude_cosmic
+const metricScope = ref('all')
 const periodType = ref('monthly')
 const selectedPeriod = ref('')
 const periodOptions = ref<any[]>([])
@@ -307,6 +317,7 @@ const {
   selectedPeriod,
   dimension,
   customFilter,
+  metricScope,
   dimFilterParams,
 })
 
@@ -382,7 +393,7 @@ const fetchChildTrends = async () => {
     // 无子级时显示自身单线（叶子或空节点）
     if (!children.length) children = node.level === 'root' ? [] : [node]
     const top = [...children].sort((a, b) => (b.total_count || 0) - (a.total_count || 0)).slice(0, MAX_TREND_SERIES)
-    const base: Record<string, string> = { period_type: periodType.value, product_line: productLine.value, ...dimFilterParams() }
+    const base: Record<string, string> = { period_type: periodType.value, product_line: productLine.value, ...dimFilterParams(), metric_scope: metricScope.value }
     if (customFilter.value) base.custom_filter = customFilter.value
     const results = await Promise.all(top.map(async (c) => {
       const url = getQueryUrl(ApiPerfCompliance.trend, { ...base, ...childFilter(c) }).value
@@ -397,7 +408,7 @@ const fetchChildTrends = async () => {
 
 // 构建树节点选中后的趋势过滤参数（图表与导出共用同一套映射）
 const buildTrendParams = (): Record<string, string> => {
-  const params: Record<string, string> = { period_type: periodType.value, product_line: productLine.value, ...dimFilterParams() }
+  const params: Record<string, string> = { period_type: periodType.value, product_line: productLine.value, ...dimFilterParams(), metric_scope: metricScope.value }
   if (customFilter.value) params.custom_filter = customFilter.value
   if (selectedNode.value) Object.assign(params, childFilter(selectedNode.value))
   return params
@@ -405,6 +416,9 @@ const buildTrendParams = (): Record<string, string> => {
 
 // 二开过滤变化 → 重载左树（树加载完成后自动重选「全部」并重拉趋势）
 watch(customFilter, () => {
+  if (selectedPeriod.value) reloadTree()
+})
+watch(metricScope, () => {
   if (selectedPeriod.value) reloadTree()
 })
 

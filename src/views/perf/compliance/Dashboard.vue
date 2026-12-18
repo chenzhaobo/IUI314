@@ -19,6 +19,7 @@
           <a-select v-model="periodType" @change="onPeriodTypeChange">
             <a-option value="monthly">按月</a-option>
             <a-option value="weekly">按周</a-option>
+            <a-option value="daily">按日</a-option>
           </a-select>
         </a-col>
         <a-col :span="3">
@@ -26,7 +27,16 @@
             <a-option v-for="p in periodOptions" :key="p.period" :value="p.period">{{ p.label }}</a-option>
           </a-select>
         </a-col>
-        <a-col :span="3">
+        <a-col :span="2">
+          <a-tooltip content="对齐 DMP：全部=排除指定原始表单；除二开=剔除表单/应用/云编码为空；除苍穹=剔除苍穹云编码" mini>
+            <a-select v-model="metricScope" placeholder="统计口径">
+              <a-option value="all">全部</a-option>
+              <a-option value="exclude_custom">除二开</a-option>
+              <a-option value="exclude_cosmic">除苍穹</a-option>
+            </a-select>
+          </a-tooltip>
+        </a-col>
+        <a-col :span="2">
           <a-select v-model="complianceFilter" placeholder="达标状态">
             <a-option value="">全部状态</a-option>
             <a-option value="pass">达标(≥99%)</a-option>
@@ -67,7 +77,7 @@
             <a-option v-for="o in appOptions" :key="o.code" :value="o.code">{{ optionLabelWithCode(o) }}</a-option>
           </a-select>
         </a-col>
-        <a-col :span="4">
+        <a-col :span="3">
           <a-select
             v-model="formId"
             placeholder="表单"
@@ -217,14 +227,20 @@
 
         <!-- 右侧 -->
         <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0">
-          <!-- 总览统计 -->
+          <!-- 总览统计：DMP 三口径达标率 + 当前口径请求量 -->
           <a-row :gutter="16" style="margin-bottom: 16px">
-            <a-col :span="6"><a-statistic title="总请求数" :value="overview.total_count" /></a-col>
-            <a-col :span="6"><a-statistic title="超3秒数" :value="overview.over_3s_count" :value-style="{ color: '#f53f3f' }" /></a-col>
-            <a-col :span="6">
+            <a-col :span="4"><a-statistic title="总请求数" :value="overview.total_count" /></a-col>
+            <a-col :span="4"><a-statistic title="超3秒数" :value="overview.over_3s_count" :value-style="{ color: '#f53f3f' }" /></a-col>
+            <a-col :span="4">
               <a-statistic title="3秒达标率" :value="overview.compliance_rate" :precision="2" suffix="%" :value-style="{ color: rateColor(overview.compliance_rate) }" />
             </a-col>
-            <a-col :span="6">
+            <a-col :span="4">
+              <a-statistic title="除二开达标率" :value="overview.custom_rate" :precision="2" suffix="%" :value-style="{ color: rateColor(overview.custom_rate) }" />
+            </a-col>
+            <a-col :span="4">
+              <a-statistic title="除苍穹达标率" :value="overview.cosmic_rate" :precision="2" suffix="%" :value-style="{ color: rateColor(overview.cosmic_rate) }" />
+            </a-col>
+            <a-col :span="4">
               <div class="arco-statistic">
                 <div class="arco-statistic-title">统计周期</div>
                 <div class="arco-statistic-content"><span class="arco-statistic-value" style="font-size: 14px">{{ periodText }}</span></div>
@@ -404,6 +420,8 @@ const filtersCollapsed = ref(false)
 const complianceFilter = ref('')
 // 二开过滤：''=全部 | standard_only=仅标品 | custom_only=仅二开
 const customFilter = ref('')
+// 统计口径：all=全部(排除配置原始表单) | exclude_custom=除二开 | exclude_cosmic=除苍穹
+const metricScope = ref('all')
 
 const {
   productDomain,
@@ -501,6 +519,7 @@ const {
   dimension,
   complianceFilter,
   customFilter,
+  metricScope,
   dimFilterParams: () => ({ ...dimFilterParams(), ...entityFilters.params() }),
 })
 
@@ -529,6 +548,9 @@ const filterSummaryText = computed(() => {
   }
   if (customFilter.value) {
     parts.push(`二开：${customFilter.value === 'standard_only' ? '仅标品' : '仅二开'}`)
+  }
+  if (metricScope.value && metricScope.value !== 'all') {
+    parts.push(`统计口径：${metricScope.value === 'exclude_custom' ? '除二开' : '除苍穹'}`)
   }
   if (needsProcessing.value) {
     parts.push(`需要处理：${needsProcessing.value === '1' ? '是' : '否'}`)
@@ -589,10 +611,19 @@ const overview = computed(() => {
   const root = wrappedTree.value[0]
   const total = node?.total_count ?? root?.total_count ?? 0
   const over = node?.over_3s_count ?? root?.over_3s_count ?? 0
+  const fallbackRate = total > 0 ? ((total - over) / total) * 100 : 100
+  const metrics = node?.metrics ?? root?.metrics
+  const scopeKey = metricScope.value === 'exclude_custom'
+    ? 'exclude_custom'
+    : metricScope.value === 'exclude_cosmic' ? 'exclude_cosmic' : 'all'
+  const selectedRate = metrics?.[scopeKey]?.compliance_rate ?? fallbackRate
   return {
     total_count: total,
     over_3s_count: over,
-    compliance_rate: total > 0 ? ((total - over) / total) * 100 : 100,
+    compliance_rate: selectedRate,
+    all_rate: metrics?.all?.compliance_rate ?? fallbackRate,
+    custom_rate: metrics?.exclude_custom?.compliance_rate ?? fallbackRate,
+    cosmic_rate: metrics?.exclude_cosmic?.compliance_rate ?? fallbackRate,
   }
 })
 const periodText = computed(() => {
@@ -606,6 +637,9 @@ const periodText = computed(() => {
     const monday = new Date(jan4.getTime() - mondayOffset * 86400000 + (week - 1) * 7 * 86400000)
     const sunday = new Date(monday.getTime() + 6 * 86400000)
     return `${formatDate(monday)} ~ ${formatDate(sunday)}`
+  }
+  if (/^\d{8}$/.test(period)) {
+    return `${period.slice(0, 4)}-${period.slice(4, 6)}-${period.slice(6, 8)}`
   }
   if (/^\d{6}$/.test(period)) {
     const year = Number(period.slice(0, 4))
@@ -643,6 +677,10 @@ watch(selectedKeys, () => {
 // 达标状态/二开过滤变化 → 重载左树 + 明细表
 watch(complianceFilter, debouncedReloadFiltered)
 watch(customFilter, debouncedReloadFiltered)
+watch(metricScope, () => {
+  clearSelectionForReload()
+  debouncedReloadFiltered()
+})
 
 // ── 辅助 ──────────────────────────────────
 // 达标率配色与问题台账/问题列表左树共用一份（见 @/hooks 的 rateColor），

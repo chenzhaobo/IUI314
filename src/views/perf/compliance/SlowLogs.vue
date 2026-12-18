@@ -173,6 +173,9 @@ watch(() => route.query, () => {
             <a-radio value="weekly">
               按周
             </a-radio>
+            <a-radio value="daily">
+              按日
+            </a-radio>
           </a-radio-group>
         </a-col>
         <a-col :span="6">
@@ -276,7 +279,7 @@ watch(() => route.query, () => {
           :pagination="{ showTotal: true, showPageSize: true, defaultPageSize: 50 }"
           size="small"
           row-key="path"
-          :scroll="{ y: tableHeight }"
+          :scroll="{ y: tableHeight, x: 1680 }"
         >
           <template #columns>
             <a-table-column title="日期" data-index="date" :width="110" />
@@ -288,6 +291,16 @@ watch(() => route.query, () => {
             <a-table-column title="客户" :width="200" ellipsis tooltip>
               <template #cell="{ record }">
                 {{ record.customer_name || record.tenant_key || '—' }}
+              </template>
+            </a-table-column>
+            <a-table-column title="产品版本" :width="120" ellipsis tooltip>
+              <template #cell="{ record }">
+                {{ record.product_version || '—' }}
+              </template>
+            </a-table-column>
+            <a-table-column title="苍穹版本" :width="120" ellipsis tooltip>
+              <template #cell="{ record }">
+                {{ record.cosmic_version || '—' }}
               </template>
             </a-table-column>
             <a-table-column title="需要处理" :width="90" align="center">
@@ -320,7 +333,7 @@ watch(() => route.query, () => {
                 <span v-else>—</span>
               </template>
             </a-table-column>
-            <a-table-column title="文件" data-index="file_name" ellipsis tooltip />
+            <a-table-column title="文件" data-index="file_name" :width="220" ellipsis tooltip />
             <a-table-column title="大小" :width="90" align="right">
               <template #cell="{ record }">
                 {{ formatSize(record.size) }}

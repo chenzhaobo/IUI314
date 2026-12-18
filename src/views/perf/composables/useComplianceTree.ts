@@ -6,7 +6,7 @@
  * 把这层上下文一起带上，避免不同客户分支的数据串在一起。
  */
 import { computed, ref, watch, type Ref } from 'vue'
-import { ApiPerfCompliance, type ComplianceDrillItem, type ComplianceTreeNode } from '@/api/perfApis'
+import { ApiPerfCompliance, type ComplianceDrillItem, type ComplianceTreeNode, type MetricRates } from '@/api/perfApis'
 import { useGet } from '@/hooks'
 
 /** 维度层级 → 请求参数名 */
@@ -57,11 +57,12 @@ export interface ComplianceTreeOptions {
   dimension: Ref<string>
   complianceFilter?: Ref<string>
   customFilter: Ref<string>
+  metricScope?: Ref<string>
   dimFilterParams: () => Record<string, string>
 }
 
 export function useComplianceTree(options: ComplianceTreeOptions) {
-  const { productLine, periodType, selectedPeriod, dimension, complianceFilter, customFilter, dimFilterParams } = options
+  const { productLine, periodType, selectedPeriod, dimension, complianceFilter, customFilter, metricScope, dimFilterParams } = options
 
   const treeData = ref<ComplianceTreeNode[]>([])
   const treeLoading = ref(false)
@@ -90,6 +91,7 @@ export function useComplianceTree(options: ComplianceTreeOptions) {
     }
     if (complianceFilter?.value) params.compliance_filter = complianceFilter.value
     if (customFilter.value) params.custom_filter = customFilter.value
+    if (metricScope?.value) params.metric_scope = metricScope.value
     return params
   }
 
@@ -107,6 +109,24 @@ export function useComplianceTree(options: ComplianceTreeOptions) {
     })
   }
 
+  const sumMetrics = (nodes: ComplianceTreeNode[]): MetricRates | undefined => {
+    const withMetrics = nodes.filter(n => n.metrics)
+    if (!withMetrics.length) return undefined
+    const mk = () => ({ total_count: 0, over_3s_count: 0, compliance_rate: 100 })
+    const totals: MetricRates = { all: mk(), exclude_custom: mk(), exclude_cosmic: mk() }
+    for (const node of withMetrics) {
+      for (const key of ['all', 'exclude_custom', 'exclude_cosmic'] as const) {
+        totals[key].total_count += node.metrics![key].total_count || 0
+        totals[key].over_3s_count += node.metrics![key].over_3s_count || 0
+      }
+    }
+    for (const key of ['all', 'exclude_custom', 'exclude_cosmic'] as const) {
+      const item = totals[key]
+      item.compliance_rate = item.total_count > 0 ? ((item.total_count - item.over_3s_count) / item.total_count) * 100 : 100
+    }
+    return totals
+  }
+
   /** 包装「全部」根节点（聚合顶层节点统计量），便于总览全局并逐层穿透 */
   const wrappedTree = computed<ComplianceTreeNode[]>(() => {
     if (!treeData.value.length) return []
@@ -121,6 +141,7 @@ export function useComplianceTree(options: ComplianceTreeOptions) {
       over_3s_count: over3sCount,
       compliance_rate: totalCount > 0 ? ((totalCount - over3sCount) / totalCount) * 100 : 100,
       is_leaf: false,
+      metrics: sumMetrics(treeData.value),
       children: treeData.value,
     }]
   })
@@ -179,6 +200,7 @@ export function useComplianceTree(options: ComplianceTreeOptions) {
         total_count: item.total_count,
         over_3s_count: item.over_3s_count,
         compliance_rate: item.compliance_rate,
+        ...(item.metrics ? { metrics: item.metrics } : {}),
         is_leaf: item.level === 'button',
         ...inheritedContext,
         ...(appNumber ? { app_number: appNumber } : {}),

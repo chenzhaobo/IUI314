@@ -285,6 +285,18 @@ export interface DimensionOption {
   name: string
 }
 
+export interface MetricRate {
+  total_count: number
+  over_3s_count: number
+  compliance_rate: number
+}
+
+export interface MetricRates {
+  all: MetricRate
+  exclude_custom: MetricRate
+  exclude_cosmic: MetricRate
+}
+
 /**
  * 达标率树节点。
  *
@@ -307,6 +319,8 @@ export interface ComplianceTreeNode {
   context_value?: string
   /** 表单节点所属应用：同一表单编码可能被多个应用复用，展开按钮时必须带上 */
   app_number?: string
+  /** 三口径汇总（全部/除二开/除苍穹） */
+  metrics?: MetricRates
   children?: ComplianceTreeNode[]
 }
 
@@ -332,6 +346,8 @@ export interface ComplianceDrillItem {
   cosmic_version?: string | null
   /** 名称 tooltip：客户维度显示产品/苍穹版本；产品版本维度显示 Top20 客户名称 */
   subtitle?: string | null
+  /** 三口径汇总（全部/除二开/除苍穹） */
+  metrics?: MetricRates
 }
 
 /** 分页请求参数 */

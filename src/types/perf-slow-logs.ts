@@ -1,7 +1,7 @@
 /** 达标率看板「查看慢日志」：后端 `form_slow_logs` 的响应形状。 */
 
 /** 统计周期口径，与达标率看板一致 */
-export type SlowLogPeriodType = 'monthly' | 'weekly'
+export type SlowLogPeriodType = 'monthly' | 'weekly' | 'daily'
 
 /** 列表 / 打包的查询条件（date / control_name / tenant_key / trace_id 仅打包时作为二次筛选下发） */
 export interface SlowLogQuery {
