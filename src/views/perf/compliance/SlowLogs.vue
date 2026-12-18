@@ -104,7 +104,8 @@ function costSorter(a: TableData, b: TableData, extra: { direction: 'ascend' | '
 
 async function reload() {
   form.formId = queryText('form_id')
-  form.periodType = queryText('period_type') === 'weekly' ? 'weekly' : 'monthly'
+  const pt = queryText('period_type')
+  form.periodType = pt === 'daily' ? 'daily' : pt === 'weekly' ? 'weekly' : 'monthly'
   await loadPeriodOptions(queryText('period'))
   controlHint.value = ''
   if (!form.formId || !form.period) {
