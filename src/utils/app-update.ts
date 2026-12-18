@@ -27,6 +27,7 @@ let checking = false
 let applying = false
 let reloading = false
 let lastCheckedAt = 0
+let ownBuildIdPromise: Promise<string | undefined> | undefined
 
 export function setupAppUpdate() {
   if (!('serviceWorker' in navigator)) {
@@ -149,11 +150,40 @@ async function checkServiceWorkerUpdate() {
 }
 
 function startVersionPolling() {
-  if (import.meta.env.VITE_APP_BUILD_ID)
-    startChecks(checkVersionUpdate)
+  if (import.meta.env.DEV)
+    return
+  startChecks(checkVersionUpdate)
+}
+
+function embeddedBuildId(): string | undefined {
+  const value = import.meta.env.VITE_APP_BUILD_ID
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined
+}
+
+/** 读取当前页面自身构建号：优先构建期注入（兼容旧环境），否则读 release 阶段生成的 build-info.json。 */
+async function loadOwnBuildId(): Promise<string | undefined> {
+  const embedded = embeddedBuildId()
+  if (embedded)
+    return embedded
+  if (!ownBuildIdPromise) {
+    ownBuildIdPromise = fetch(`${new URL('build-info.json', document.baseURI).toString()}?t=${Date.now()}`, {
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    })
+      .then(async response => response.ok ? await response.json() as VersionInfo : undefined)
+      .then(info => info ? getBuildId(info) : undefined)
+      .catch(() => {
+        ownBuildIdPromise = undefined
+        return undefined
+      })
+  }
+  return ownBuildIdPromise
 }
 
 async function checkVersionUpdate() {
+  const ownBuildId = await loadOwnBuildId()
+  if (!ownBuildId)
+    return
   const controller = new AbortController()
   const timeout = window.setTimeout(() => controller.abort(), VERSION_REQUEST_TIMEOUT_MS)
   try {
@@ -170,7 +200,7 @@ async function checkVersionUpdate() {
     if (payload.code !== 200 || !payload.data)
       return
     const serverBuildId = getBuildId(payload.data)
-    if (serverBuildId && serverBuildId !== import.meta.env.VITE_APP_BUILD_ID)
+    if (serverBuildId && serverBuildId !== ownBuildId)
       showUpdatePrompt()
   }
   finally {
