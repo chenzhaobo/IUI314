@@ -132,9 +132,12 @@ async function triggerAudit() {
 
 <template>
   <div>
-    <a-alert type="info" class="hint-alert">
-      {{ CUSTOM_AUDIT_HINT }}
-    </a-alert>
+    <div class="pane-hint">
+      <icon-info-circle />
+      <a-tooltip :content="CUSTOM_AUDIT_HINT" mini>
+        <span>无可用静态审计结论的候选 API 会自动补审；结论 usable 才允许该 API 判 passed。手动触发只针对本批「尚无可用审计、也没在补审中」的候选。</span>
+      </a-tooltip>
+    </div>
     <a-space wrap class="trigger-bar">
       <a-select v-model="agentCode" :options="agentOptions" placeholder="Agent（留空=跟随派发）" allow-clear style="width: 200px" />
       <a-select v-model="model" :options="modelOptions" placeholder="模型（留空=Agent 默认）" allow-clear style="width: 240px" />
@@ -143,10 +146,6 @@ async function triggerAudit() {
         触发补审
       </a-button>
     </a-space>
-    <a-alert type="normal" class="trigger-hint">
-      手动触发只针对本批「尚无可用审计、也没在补审中」的候选；已有结论的会复用，正在跑的会跳过，单次最多 20 个 API。
-      触发时会弹出提示词，可让主会话拿到指令后自主补充用例、试跑与分析。
-    </a-alert>
     <a-space wrap class="counts">
       <a-tag color="green">
         可用审计 {{ overview?.counts.usable ?? 0 }}
@@ -281,9 +280,15 @@ async function triggerAudit() {
 </template>
 
 <style scoped>
-.hint-alert { margin-bottom: 12px; }
+.pane-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  color: var(--color-text-3);
+  font-size: 12px;
+}
 .trigger-bar { margin-bottom: 8px; }
-.trigger-hint { margin-bottom: 12px; }
 .dialog-label { color: var(--color-text-2); font-size: 12px; }
 .counts { margin-bottom: 4px; }
 .report-head { margin-bottom: 12px; }

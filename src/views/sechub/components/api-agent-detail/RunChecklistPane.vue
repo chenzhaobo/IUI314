@@ -1,289 +1,328 @@
 <script setup lang="ts">
-import type { AgentChecklist, AgentChecklistDefectView, AgentChecklistItem, DefectReport } from '@/types/api-agent'
-import { Message } from '@arco-design/web-vue'
-import { MdPreview } from 'md-editor-v3'
-import { computed, onMounted, ref, watch } from 'vue'
-import { ApiSecDefect, ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
-import { downloadText, getAction, postAction } from '@/hooks'
-import { defectReportFileName } from '../../composables/defectReportFile'
-import 'md-editor-v3/lib/style.css'
+import type { TableData } from '@arco-design/web-vue'
+import type {
+  AgentCandidate,
+  AgentChecklist,
+  AgentChecklistApi,
+  AgentChecklistDefectView,
+  AgentChecklistItem,
+  AgentChecklistStatus,
+} from '@/types/api-agent'
+import { computed, ref } from 'vue'
+import { buildChecklistGroups, CHECKLIST_STATUS_META, checklistStatusMeta } from '@/views/sechub/composables/agentRunResultRules'
+import RunChecklistBackfillModal from './RunChecklistBackfillModal.vue'
+import RunChecklistDefectReportModal from './RunChecklistDefectReportModal.vue'
+import RunChecklistItemDrawer from './RunChecklistItemDrawer.vue'
+import RunChecklistMatrix from './RunChecklistMatrix.vue'
 
-const props = defineProps<{ runId: string }>()
+const props = defineProps<{
+  runId: string
+  checklist: AgentChecklist | null
+  loading: boolean
+  candidates?: AgentCandidate[]
+}>()
 
-const loading = ref(false)
-const data = ref<AgentChecklist | null>(null)
+const emit = defineEmits<{
+  refresh: []
+}>()
 
-const STATUS_META: Record<string, { label: string, color: string }> = {
-  pass: { label: '通过', color: 'green' },
-  na: { label: '不涉及（通过）', color: 'gray' },
-  review: { label: '待确认', color: 'orange' },
-  fail: { label: '未通过', color: 'red' },
-}
-function statusMeta(status?: string) {
-  return STATUS_META[status || ''] || { label: status || '--', color: 'gray' }
-}
+const CHECKLIST_HINT = '检查项结论由风险自检 risk_profile + 最新一轮试跑结果与复核 + 静态补审确定性派生：不涉及 = 通过（已给反证），待确认不算通过。点矩阵单元格查看依据、用例与缺陷；按状态筛选 API。'
 
-async function load() {
-  if (!props.runId)
-    return
-  loading.value = true
-  try {
-    data.value = await getAction<AgentChecklist>(resolveStaticScanApi(ApiSecScan.apiAgentChecklist, { run_id: props.runId }))
-  }
-  finally {
-    loading.value = false
-  }
-}
+const statusFilter = ref<'all' | AgentChecklistStatus | 'uncovered'>('all')
+const viewMode = ref<'matrix' | 'list'>('matrix')
 
-onMounted(() => void load())
-watch(() => props.runId, () => void load())
+const summary = computed(() => props.checklist?.summary)
+const groupsData = computed(() => buildChecklistGroups(props.checklist?.apis || []))
 
-const BACKFILL_DEFAULT = `本任务运行时还没有完整的检查项清单。请按当前 19 项风险面补齐该 API 的 risk_profile 缺失项（含 hardcoded_secret / crypto / file_upload / file_download / xxe / reflection_injection / command_injection / race_condition / business_logic 等）：
-1. 已存在的风险面保持原结论，不要改动；
-2. 缺失项结合源码（source/*）与静态补审结论判定 applicable / not_applicable / needs_review，并给出 evidence（文件+行号或反证）；
-3. 判定为适用的新风险，按需补充用例或触发静态补审 / 试跑，并在用例 test_point 写明对应检查项；
-4. 把检查项逐条覆盖结论补进报告；结束前调用 complete（幂等）。`
-const backfillVisible = ref(false)
-const backfillInstruction = ref(BACKFILL_DEFAULT)
-const backfillSubmitting = ref(false)
+const filterOptions = computed(() => {
+  const s = summary.value
+  return [
+    { value: 'all' as const, label: '全部', count: s?.total ?? 0 },
+    { value: 'fail' as const, label: '未通过', count: s?.fail ?? 0 },
+    { value: 'review' as const, label: '待确认', count: s?.review ?? 0 },
+    { value: 'pass' as const, label: '通过', count: s?.pass ?? 0 },
+    { value: 'na' as const, label: '不涉及', count: s?.na ?? 0 },
+    { value: 'uncovered' as const, label: '未覆盖', count: s?.uncovered ?? 0 },
+  ]
+})
 
-function openBackfill() {
-  backfillInstruction.value = BACKFILL_DEFAULT
-  backfillVisible.value = true
-}
-
-async function submitBackfill() {
-  backfillSubmitting.value = true
-  const res = await postAction<{ spawned?: boolean, reason?: string }>(
-    resolveStaticScanApi(ApiSecScan.apiAgentChecklistBackfill, { run_id: props.runId }),
-    { instruction: backfillInstruction.value.trim() || undefined },
-  )
-  backfillSubmitting.value = false
-  if (res === null)
-    return
-  backfillVisible.value = false
-  if (res.spawned)
-    Message.success('已启动主会话回补检查项，进度看「工作日志」；完成后刷新本页')
-  else
-    Message.warning(`未启动主会话：${res.reason || '未知原因'}`)
-}
-
-// ── 检查项关联缺陷报告 ───────────────────────────────────
-const defectReportVisible = ref(false)
-const defectReportLoading = ref(false)
-const defectReportDefect = ref<AgentChecklistDefectView | null>(null)
-const defectReports = ref<DefectReport[]>([])
-const selectedDefectReportId = ref('')
-const orderedDefectReports = computed(() => [...defectReports.value].sort((a, b) =>
-  Number(Boolean(b.is_final)) - Number(Boolean(a.is_final))
-  || String(b.created_at || '').localeCompare(String(a.created_at || ''))))
-const currentDefectReport = computed(() =>
-  orderedDefectReports.value.find(r => r.id === selectedDefectReportId.value) || orderedDefectReports.value[0] || null)
-const defectReportOptions = computed(() => orderedDefectReports.value.map(r => ({
-  label: `${r.is_final ? '最终报告' : '历史轮次'} · ${r.round_label || r.round_key}`,
-  value: r.id,
+const legend = computed(() => (Object.keys(CHECKLIST_STATUS_META) as AgentChecklistStatus[]).map(status => ({
+  status,
+  label: CHECKLIST_STATUS_META[status].label,
+  short: CHECKLIST_STATUS_META[status].short,
 })))
 
-async function openDefectReport(defect: AgentChecklistDefectView) {
+function matchesFilter(api: AgentChecklistApi, filter: typeof statusFilter.value): boolean {
+  const items = api.items || []
+  if (filter === 'all')
+    return true
+  if (filter === 'uncovered')
+    return items.some(item => !item.covered)
+  return items.some(item => item.status === filter)
+}
+
+const filteredApis = computed(() =>
+  (props.checklist?.apis || []).filter(api => matchesFilter(api, statusFilter.value)),
+)
+
+interface FlatItemRow {
+  key: string
+  api_path: string
+  group: string
+  label: string
+  status: AgentChecklistStatus
+  covered: boolean
+  reasons: string
+  item: AgentChecklistItem
+  api: AgentChecklistApi
+}
+
+const flatRows = computed<FlatItemRow[]>(() => {
+  const out: FlatItemRow[] = []
+  for (const api of filteredApis.value) {
+    for (const item of api.items || []) {
+      if (statusFilter.value === 'uncovered') {
+        if (item.covered)
+          continue
+      }
+      else if (statusFilter.value !== 'all' && item.status !== statusFilter.value) {
+        continue
+      }
+      out.push({
+        key: `${api.api_path}|${item.key}`,
+        api_path: api.api_path,
+        group: item.group,
+        label: item.label,
+        status: item.status,
+        covered: Boolean(item.covered),
+        reasons: (item.reasons || []).join('；'),
+        item,
+        api,
+      })
+    }
+  }
+  return out
+})
+
+// ── 检查项详情抽屉 / 关联缺陷报告 / 回补弹窗 ─────────────────
+const detailVisible = ref(false)
+const detailApiPath = ref('')
+const detailItem = ref<AgentChecklistItem | null>(null)
+const defectReportVisible = ref(false)
+const defectReportDefect = ref<AgentChecklistDefectView | null>(null)
+const backfillVisible = ref(false)
+
+function openDetail(api: AgentChecklistApi, item: AgentChecklistItem) {
+  detailApiPath.value = api.api_path
+  detailItem.value = item
+  detailVisible.value = true
+}
+
+function onListRowClick(record: TableData) {
+  const row = record as unknown as FlatItemRow
+  openDetail(row.api, row.item)
+}
+
+function openDefectReport(defect: AgentChecklistDefectView) {
   defectReportDefect.value = defect
   defectReportVisible.value = true
-  defectReportLoading.value = true
-  defectReports.value = []
-  selectedDefectReportId.value = ''
-  try {
-    const data = await getAction<{ reports?: DefectReport[] }>(ApiSecDefect.reports, { defect_id: defect.id })
-    defectReports.value = data?.reports ?? []
-    selectedDefectReportId.value = orderedDefectReports.value.find(r => r.is_final)?.id
-      || orderedDefectReports.value[0]?.id
-      || ''
-  }
-  finally {
-    defectReportLoading.value = false
-  }
 }
 
-function downloadDefectReport() {
-  const report = currentDefectReport.value
-  const defect = defectReportDefect.value
-  if (!report?.report_md || !defect)
-    return
-  downloadText(report.report_md, defectReportFileName({
-    defect_code: defect.defect_code,
-    app_name: defect.app_name,
-    defect_title: defect.defect_title,
-    round_label: report.round_label,
-    round_key: report.round_key,
-  }))
-}
-
-function evidenceText(item: AgentChecklistItem) {
-  const parts: string[] = []
-  for (const c of item.evidence?.cases || []) {
-    const v = [c.verdict, c.review_verdict].filter(Boolean).join('/')
-    parts.push(`${c.case_code || '用例'}(${v || '未执行'})`)
-  }
-  for (const r of item.evidence?.risks || []) {
-    if (r.status === 'not_applicable' && r.evidence)
-      parts.push(`风险面 ${r.risk} 不适用：${r.evidence}`)
-  }
-  if (item.evidence?.audit)
-    parts.push(`补审 ${item.evidence.audit.verdict || item.evidence.audit.locate_status || '未判定'}`)
-  return parts.join('；')
+function openDefectFromDrawer(defect: AgentChecklistDefectView) {
+  detailVisible.value = false
+  openDefectReport(defect)
 }
 </script>
 
 <template>
   <div class="checklist-pane">
-    <a-alert type="info" class="hint-alert">
-      检查项结论由「风险自检 risk_profile + 最新一轮试跑结果与复核 + 静态补审」确定性派生：<b>不涉及 = 通过（已给反证）</b>，<b>待确认不算通过</b>。
-    </a-alert>
+    <div class="pane-head">
+      <div class="head-left">
+        <span class="pane-title">检查项矩阵</span>
+        <a-tooltip :content="CHECKLIST_HINT" mini>
+          <icon-info-circle class="info-icon" />
+        </a-tooltip>
+        <span class="legend">
+          <span v-for="item in legend" :key="item.status" class="legend-item">
+            <span class="legend-dot" :class="`status-${item.status}`">{{ item.short }}</span>
+            {{ item.label }}
+          </span>
+        </span>
+      </div>
+      <div class="head-right">
+        <a-radio-group v-model="viewMode" type="button" size="small">
+          <a-radio value="matrix">
+            矩阵
+          </a-radio>
+          <a-radio value="list">
+            列表
+          </a-radio>
+        </a-radio-group>
+        <a-button size="small" type="primary" @click="backfillVisible = true">
+          回补检查项
+        </a-button>
+      </div>
+    </div>
+
+    <div class="summary-bar">
+      <a-radio-group v-model="statusFilter" type="button" size="small">
+        <a-radio v-for="opt in filterOptions" :key="opt.value" :value="opt.value">
+          {{ opt.label }} {{ opt.count }}
+        </a-radio>
+      </a-radio-group>
+      <div class="spacer" />
+      <span v-if="summary" class="coverage-text">
+        已覆盖 {{ summary.covered ?? 0 }} / 未覆盖 {{ summary.uncovered ?? 0 }}
+      </span>
+      <a-tooltip
+        v-if="summary && summary.legacy_uncovered > 0"
+        :content="`有 ${summary.legacy_uncovered} 项为历史任务未覆盖（当时 risk_profile 还没有白盒检查项），可点「回补检查项」让主会话补齐`"
+        mini
+      >
+        <a-tag color="orange" size="small">
+          历史未覆盖 {{ summary.legacy_uncovered }}
+        </a-tag>
+      </a-tooltip>
+    </div>
+
     <a-spin :loading="loading" style="display: block">
-      <template v-if="data">
-        <div class="summary-bar">
-          <a-tag color="green">
-            通过 {{ data.summary.pass }}
-          </a-tag>
-          <a-tag color="gray">
-            不涉及（通过） {{ data.summary.na }}
-          </a-tag>
-          <a-tag color="orange">
-            待确认 {{ data.summary.review }}
-          </a-tag>
-          <a-tag color="red">
-            未通过 {{ data.summary.fail }}
-          </a-tag>
-          <span class="muted">共 {{ data.summary.total }} 项</span>
-          <a-tag color="arcoblue">
-            已覆盖 {{ data.summary.covered ?? 0 }} / 未覆盖 {{ data.summary.uncovered ?? 0 }}
-          </a-tag>
-          <div class="spacer" />
-          <a-button size="small" type="primary" @click="openBackfill">
-            回补检查项
-          </a-button>
-        </div>
-        <a-alert v-if="data.summary.legacy_uncovered > 0" type="warning" class="hint-alert">
-          有 {{ data.summary.legacy_uncovered }} 项为「历史任务未覆盖」（当时 risk_profile 还没有白盒检查项）。点「回补检查项」让主会话按新清单补齐后再刷新。
-        </a-alert>
-        <template v-for="api in data.apis" :key="api.api_path">
-          <a-divider orientation="left">
-            {{ api.api_path }}（通过 {{ api.summary.pass }} / 不涉及 {{ api.summary.na }} / 待确认 {{ api.summary.review }} / 未通过 {{ api.summary.fail }}）
-          </a-divider>
-          <a-table :data="api.items" :pagination="false" row-key="key" size="small">
-            <template #columns>
-              <a-table-column title="分组" :width="110">
-                <template #cell="{ record }">
-                  <a-tag size="small">
-                    {{ record.group }}
-                  </a-tag>
-                </template>
-              </a-table-column>
-              <a-table-column title="检查项" :width="260" ellipsis tooltip>
-                <template #cell="{ record }">
-                  {{ record.label }}
-                </template>
-              </a-table-column>
-              <a-table-column title="覆盖" :width="120">
-                <template #cell="{ record }">
-                  <a-tag :color="record.covered ? 'green' : 'gray'" size="small">
-                    {{ record.covered ? (record.case_count ? `已覆盖 ${record.case_count}` : '已覆盖') : '未覆盖' }}
-                  </a-tag>
-                </template>
-              </a-table-column>
-              <a-table-column title="结论" :width="130">
-                <template #cell="{ record }">
-                  <a-tag :color="statusMeta(record.status).color">
-                    {{ statusMeta(record.status).label }}
-                  </a-tag>
-                </template>
-              </a-table-column>
-              <a-table-column title="依据" :min-width="360">
-                <template #cell="{ record }">
-                  <div v-for="(r, i) in record.reasons" :key="i" class="reason-line">
-                    {{ r }}
-                  </div>
-                  <div v-if="evidenceText(record)" class="muted">
-                    {{ evidenceText(record) }}
-                  </div>
-                  <div v-if="record.evidence?.defects?.length" class="defect-links">
-                    <a-button
-                      v-for="d in record.evidence.defects"
-                      :key="d.id"
-                      size="mini"
-                      type="text"
-                      status="success"
-                      @click="openDefectReport(d)"
-                    >
-                      打开缺陷报告 {{ d.defect_code || d.id.slice(-8) }}
-                    </a-button>
-                  </div>
-                </template>
-              </a-table-column>
-            </template>
-          </a-table>
-        </template>
-        <a-empty v-if="!data.apis.length" description="本派发没有候选 API" />
+      <template v-if="checklist">
+        <RunChecklistMatrix
+          v-if="viewMode === 'matrix'"
+          :apis="filteredApis"
+          :items="groupsData.items"
+          :groups="groupsData.groups"
+          :candidates="candidates"
+          @select="openDetail"
+        />
+        <a-table
+          v-else
+          :data="flatRows"
+          :pagination="false"
+          row-key="key"
+          size="small"
+          :scroll="{ y: 420 }"
+          class="list-table"
+          @row-click="onListRowClick"
+        >
+          <template #columns>
+            <a-table-column title="API" data-index="api_path" :width="240" ellipsis tooltip />
+            <a-table-column title="分组" data-index="group" :width="110" />
+            <a-table-column title="检查项" data-index="label" :width="240" ellipsis tooltip />
+            <a-table-column title="结论" data-index="status" :width="110">
+              <template #cell="{ record }">
+                <a-tag :color="checklistStatusMeta(record.status).color" size="small">
+                  {{ checklistStatusMeta(record.status).label }}
+                </a-tag>
+              </template>
+            </a-table-column>
+            <a-table-column title="覆盖" data-index="covered" :width="90">
+              <template #cell="{ record }">
+                <a-tag :color="record.covered ? 'green' : 'gray'" size="small">
+                  {{ record.covered ? '已覆盖' : '未覆盖' }}
+                </a-tag>
+              </template>
+            </a-table-column>
+            <a-table-column title="依据" data-index="reasons" ellipsis tooltip />
+          </template>
+          <template #empty>
+            <a-empty description="当前筛选条件下没有检查项" />
+          </template>
+        </a-table>
       </template>
+      <a-empty v-else-if="!loading" description="暂无检查项" />
     </a-spin>
 
-    <a-modal v-model:visible="backfillVisible" :width="720" title="回补检查项" unmount-on-close>
-      <a-space direction="vertical" :size="10" style="width: 100%">
-        <a-alert type="info">
-          旧任务运行时的 risk_profile 只有 10 项风险面；回补会让主会话按当前 19 项补齐缺失项（只补缺的，不改已有结论），并按需补审/补用例、更新报告。
-        </a-alert>
-        <a-textarea v-model="backfillInstruction" :auto-size="{ minRows: 8, maxRows: 14 }" />
-      </a-space>
-      <template #footer>
-        <a-button @click="backfillVisible = false">
-          取消
-        </a-button>
-        <a-button type="primary" :loading="backfillSubmitting" @click="submitBackfill">
-          启动回补
-        </a-button>
-      </template>
-    </a-modal>
-
-    <a-modal
+    <RunChecklistItemDrawer
+      v-model:visible="detailVisible"
+      :api-path="detailApiPath"
+      :item="detailItem"
+      @open-defect="openDefectFromDrawer"
+    />
+    <RunChecklistDefectReportModal
       v-model:visible="defectReportVisible"
-      :width="900"
-      :footer="false"
-      :title="`缺陷报告 · ${defectReportDefect?.defect_code || ''} ${defectReportDefect?.defect_title || ''}`"
-      unmount-on-close
-    >
-      <a-spin :loading="defectReportLoading" style="display: block">
-        <template v-if="orderedDefectReports.length">
-          <div class="defect-report-toolbar">
-            <a-select v-model="selectedDefectReportId" size="small" style="width: 260px" :options="defectReportOptions" />
-            <a-tag v-if="currentDefectReport?.is_final" color="green">
-              最终报告
-            </a-tag>
-            <a-tag v-else color="gray">
-              历史轮次
-            </a-tag>
-            <div class="spacer" />
-            <a-button size="small" type="outline" status="success" :disabled="!currentDefectReport?.report_md" @click="downloadDefectReport">
-              下载 md
-            </a-button>
-          </div>
-          <MdPreview
-            v-if="currentDefectReport?.report_md"
-            :editor-id="`checklist-defect-${currentDefectReport.id}`"
-            :model-value="currentDefectReport.report_md"
-          />
-          <a-empty v-else description="报告生成中或暂无内容" />
-        </template>
-        <a-empty v-else description="该缺陷暂无报告" />
-      </a-spin>
-    </a-modal>
+      :defect="defectReportDefect"
+    />
+    <RunChecklistBackfillModal
+      v-model:visible="backfillVisible"
+      :run-id="runId"
+      @submitted="emit('refresh')"
+    />
   </div>
 </template>
 
 <style scoped>
-.hint-alert { margin-bottom: 10px; }
-.summary-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-.spacer { flex: 1; }
-.muted { color: var(--color-text-3); font-size: 12px; }
-.reason-line { line-height: 1.5; }
-.defect-links { margin-top: 4px; }
-.defect-report-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.defect-report-toolbar .spacer { flex: 1; }
+.pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.head-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pane-title {
+  color: var(--color-text-1);
+  font-size: 14px;
+  font-weight: 600;
+}
+.info-icon {
+  color: var(--color-text-3);
+  cursor: help;
+}
+.legend {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--color-text-3);
+  font-size: 12px;
+}
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.legend-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 4px;
+}
+.legend-dot.status-pass { color: rgb(var(--green-6)); background: var(--color-success-light-1); }
+.legend-dot.status-na { color: var(--color-text-3); background: var(--color-fill-2); }
+.legend-dot.status-review { color: rgb(var(--orange-6)); background: var(--color-warning-light-1); }
+.legend-dot.status-fail { color: rgb(var(--red-6)); background: var(--color-danger-light-1); }
+.head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.summary-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.spacer {
+  flex: 1;
+  min-width: 4px;
+}
+.coverage-text {
+  color: var(--color-text-3);
+  font-size: 12px;
+}
+.list-table {
+  cursor: pointer;
+}
 </style>

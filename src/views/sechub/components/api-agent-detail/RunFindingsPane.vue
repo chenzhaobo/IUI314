@@ -56,9 +56,12 @@ async function submitHandle() {
 
 <template>
   <div>
-    <a-alert type="info" class="hint-alert">
-      {{ FINDING_REVIEW_HINT }}
-    </a-alert>
+    <div class="pane-hint">
+      <icon-info-circle />
+      <a-tooltip :content="FINDING_REVIEW_HINT" mini>
+        <span>AI 用例评审 / 最终审计提出的整改项与覆盖缺口；待处理项会阻塞门禁，可人工标记已处理或误报。</span>
+      </a-tooltip>
+    </div>
 
     <a-divider orientation="left">
       评审 Findings
@@ -199,7 +202,14 @@ async function submitHandle() {
 </template>
 
 <style scoped>
-.hint-alert { margin-bottom: 12px; }
+.pane-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  color: var(--color-text-3);
+  font-size: 12px;
+}
 .finding-detail { display: flex; flex-direction: column; gap: 8px; padding: 4px 8px; }
 .detail-block { display: flex; gap: 8px; }
 .detail-label { flex: 0 0 64px; font-size: 12px; color: var(--color-text-2); }

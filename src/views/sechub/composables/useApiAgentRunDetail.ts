@@ -1,5 +1,5 @@
 import type { Ref } from 'vue'
-import type { AgentAudit, AgentPipelineGate, AgentPipelineStep, AgentResult, AgentRunDefect, AgentRunDefectRelated, AgentRunDetail } from '@/types/api-agent'
+import type { AgentAudit, AgentChecklist, AgentPipelineGate, AgentPipelineStep, AgentResult, AgentRunDefect, AgentRunDefectRelated, AgentRunDetail } from '@/types/api-agent'
 import { Message } from '@arco-design/web-vue'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { ApiSecDefect, ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
@@ -25,8 +25,10 @@ interface ResultsPayload {
 /** Agent 任务详情弹窗的数据与动作：加载/轮询/页签/试跑轮次/报告下载。 */
 export function useApiAgentRunDetail(visible: Ref<boolean>, runId: Ref<string>) {
   const detail = ref<AgentRunDetail | null>(null)
+  const checklist = ref<AgentChecklist | null>(null)
   const loading = ref(false)
   const resultsLoading = ref(false)
+  const checklistLoading = ref(false)
   const activeTab = ref('overview')
   const selectedTrialRunId = ref<string | undefined>(undefined)
   const defectReports = ref<AgentRunDefect[]>([])
@@ -98,6 +100,22 @@ export function useApiAgentRunDetail(visible: Ref<boolean>, runId: Ref<string>) 
     }
     finally {
       loading.value = false
+    }
+  }
+
+  /** 检查项摘要由详情页顶部结论卡与检查项矩阵共用；独立于详情轮询，按需刷新。 */
+  async function loadChecklist() {
+    if (!runId.value)
+      return
+    checklistLoading.value = true
+    try {
+      const url = resolveStaticScanApi(ApiSecScan.apiAgentChecklist, { run_id: runId.value })
+      const data = await getAction<AgentChecklist>(url)
+      if (data)
+        checklist.value = data
+    }
+    finally {
+      checklistLoading.value = false
     }
   }
 
@@ -188,11 +206,13 @@ export function useApiAgentRunDetail(visible: Ref<boolean>, runId: Ref<string>) 
   watch(() => [visible.value, runId.value] as const, ([v]) => {
     if (v) {
       detail.value = null
+      checklist.value = null
       defectReports.value = []
       defectRelated.value = null
       activeTab.value = 'overview'
       selectedTrialRunId.value = undefined
       void load()
+      void loadChecklist()
       ensureTimer()
     }
     else {
@@ -200,12 +220,25 @@ export function useApiAgentRunDetail(visible: Ref<boolean>, runId: Ref<string>) 
     }
   }, { immediate: true })
 
+  watch(
+    () => [dispatch.value?.status, dispatch.value?.final_audit_status] as const,
+    ([status, audit], previous) => {
+      if (!visible.value || !previous)
+        return
+      const [prevStatus, prevAudit] = previous
+      if (status !== prevStatus || audit !== prevAudit)
+        void loadChecklist()
+    },
+  )
+
   onUnmounted(stopTimer)
 
   return {
     detail,
+    checklist,
     loading,
     resultsLoading,
+    checklistLoading,
     activeTab,
     selectedTrialRunId,
     dispatch,
@@ -220,6 +253,7 @@ export function useApiAgentRunDetail(visible: Ref<boolean>, runId: Ref<string>) 
     defectRelated,
     defectReportsLoading,
     load,
+    loadChecklist,
     loadResults,
     fetchAuditMd,
     loadDefectReports,

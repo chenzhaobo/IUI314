@@ -530,3 +530,14 @@ export interface AgentChecklist {
   apis: AgentChecklistApi[]
   summary: AgentChecklistSummary
 }
+
+/** 测试环境角色账号（脱敏，不含密码） */
+export interface AgentEnvAccount {
+  id: string
+  env_id: string
+  role: string
+  username: string
+  user_id?: string | null
+  org_id?: string | null
+  remark?: string | null
+}

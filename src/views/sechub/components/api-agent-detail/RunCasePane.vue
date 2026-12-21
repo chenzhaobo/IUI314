@@ -98,17 +98,40 @@ const hasResults = computed(() => (props.results || []).length > 0)
 
 <template>
   <div>
-    <a-alert type="info" class="hint-alert">
-      本页签是本轮 Agent 生成/回写的用例（含脚本绑定与测试点）。点击任意行可查看用例详情与脚本内容。
-      「执行结果」取自最近一轮试跑（与「试跑与复核」页签同源）：<b>通过/未通过只是断言结果，是否真安全以「复核结论」为准</b>。
-    </a-alert>
-    <a-alert v-if="hasResults" type="normal" class="hint-alert">
-      最近一轮试跑（{{ resultsTrialRunId ? resultsTrialRunId.slice(-8) : '未知' }}）：共 {{ cases.length }} 条用例 ——
-      通过 {{ summary.PASS }} / 未通过 {{ summary.FAIL }} / 待判定 {{ summary.REVIEW }} / 阻塞 {{ summary.BLOCKED }} / 执行错误 {{ summary.ERROR }} / 未执行 {{ summary['未执行'] }}
-    </a-alert>
-    <a-alert v-else type="warning" class="hint-alert">
-      还没有试跑结果，用例是否通过要等试跑后才有。
-    </a-alert>
+    <div class="pane-head">
+      <div class="head-left">
+        <span class="pane-title">用例</span>
+        <a-tooltip content="本轮 Agent 生成/回写的用例（含脚本绑定与测试点），点击任意行查看用例详情与脚本内容。执行结果取自最近一轮试跑：通过/未通过只是断言结果，是否真安全以复核结论为准。" mini>
+          <icon-info-circle class="info-icon" />
+        </a-tooltip>
+      </div>
+      <div class="result-tags">
+        <template v-if="hasResults">
+          <span class="muted">最近一轮 {{ resultsTrialRunId ? resultsTrialRunId.slice(-8) : '未知' }} · {{ cases.length }} 条</span>
+          <a-tag v-if="summary.PASS" color="green" size="small">
+            通过 {{ summary.PASS }}
+          </a-tag>
+          <a-tag v-if="summary.FAIL" color="red" size="small">
+            未通过 {{ summary.FAIL }}
+          </a-tag>
+          <a-tag v-if="summary.REVIEW" color="orange" size="small">
+            待判定 {{ summary.REVIEW }}
+          </a-tag>
+          <a-tag v-if="summary.BLOCKED" color="gray" size="small">
+            阻塞 {{ summary.BLOCKED }}
+          </a-tag>
+          <a-tag v-if="summary.ERROR" color="purple" size="small">
+            执行错误 {{ summary.ERROR }}
+          </a-tag>
+          <a-tag v-if="summary['未执行']" color="gray" size="small">
+            未执行 {{ summary['未执行'] }}
+          </a-tag>
+        </template>
+        <a-tag v-else color="gray" size="small">
+          尚无试跑结果
+        </a-tag>
+      </div>
+    </div>
     <a-table :data="cases" :pagination="false" row-key="id" size="small" :scroll="{ y: 400 }" class="case-table" @row-click="open">
       <template #columns>
         <a-table-column title="用例" :width="170" ellipsis tooltip>
@@ -196,6 +219,37 @@ const hasResults = computed(() => (props.results || []).length > 0)
 </template>
 
 <style scoped>
-.hint-alert { margin-bottom: 12px; }
+.pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.head-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pane-title {
+  color: var(--color-text-1);
+  font-size: 14px;
+  font-weight: 600;
+}
+.info-icon {
+  color: var(--color-text-3);
+  cursor: help;
+}
+.result-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.muted {
+  color: var(--color-text-3);
+  font-size: 12px;
+}
 .case-table { cursor: pointer; }
 </style>

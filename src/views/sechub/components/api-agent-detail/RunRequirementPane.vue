@@ -80,10 +80,10 @@ function editorIdForApi(apiPath: string): string {
 
 <template>
   <div>
-    <a-alert type="info" class="hint-alert">
-      「任务需求」是本轮派发填写的目标说明；「API 背景需求」是每个候选 API 的设计态上下文。
-      需求须经 <b>AI 独立评审通过（approved）</b> 才能进入下一步；人工可在次日整体回看时「补充需求」。
-    </a-alert>
+    <div class="pane-hint">
+      <icon-info-circle />
+      <span>任务需求是本次派发的目标说明；API 背景需求是每个候选 API 的设计态上下文，须经 AI 独立评审通过才能进入下一步。</span>
+    </div>
 
     <a-divider orientation="left">
       任务需求
@@ -176,7 +176,14 @@ function editorIdForApi(apiPath: string): string {
 </template>
 
 <style scoped>
-.hint-alert { margin-bottom: 12px; }
+.pane-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  color: var(--color-text-3);
+  font-size: 12px;
+}
 .missing-alert { margin-bottom: 8px; }
 .md-box {
   padding: 8px 12px;

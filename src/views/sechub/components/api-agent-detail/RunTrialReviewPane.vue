@@ -44,6 +44,29 @@ function reviewHint(verdict?: string | null) {
   return (verdict && REVIEW_VERDICT_HINTS[verdict]) || '待复核：尚未提交复核定性'
 }
 const execCountHint = '执行结论条数（探针×脚本交叉上报），非用例数；用例级结论见下方去重表。'
+const RESULT_PANE_HINT = '展示所选试跑轮次（默认最新一轮）每条用例的执行结论与独立 AI 复核定性，不是多轮汇总。执行结论来自断言引擎（PASS/FAIL/REVIEW/BLOCKED/ERROR）；复核结论是 AI 读证据后的定性，未复核的结果不允许 API 判 passed。同一脚本可能被多个用例复用、每次执行会自报全部探针，故结果按用例去重为一行，展开行按「脚本」折叠。'
+
+const EXEC_VERDICT_META: Record<string, { label: string, color: string }> = {
+  PASS: { label: '通过', color: 'green' },
+  FAIL: { label: '未通过', color: 'red' },
+  REVIEW: { label: '待判定', color: 'orange' },
+  BLOCKED: { label: '阻塞', color: 'gray' },
+  ERROR: { label: '执行错误', color: 'purple' },
+}
+function execMeta(verdict?: string | null) {
+  return EXEC_VERDICT_META[(verdict || '').toUpperCase()] || { label: verdict || '未执行', color: 'gray' }
+}
+
+const resultSummary = computed(() => {
+  const counts: Record<string, number> = { total: props.results.length, true_positive: 0 }
+  for (const item of props.results) {
+    const key = (item.verdict || '').toUpperCase()
+    counts[key] = (counts[key] || 0) + 1
+    if (item.review_verdict === 'true_positive')
+      counts.true_positive += 1
+  }
+  return counts
+})
 
 // 执行证据（请求/响应/断言）抽屉
 const evidenceVisible = ref(false)
@@ -60,12 +83,35 @@ function openEvidence(resultId?: string | null) {
 
 <template>
   <div>
-    <a-alert type="info" class="hint-alert">
-      结果复核展示所选试跑轮次（默认最新一轮）每条用例的执行结论与独立 AI 复核定性，不是多轮汇总。
-      执行结论来自断言引擎（PASS/FAIL/REVIEW/BLOCKED/ERROR）；复核结论是 AI 读证据后的定性，未复核的结果不允许 API 判 passed。
-      同一脚本可能被多个用例复用、每次执行会自报全部探针，故结果按用例去重为一行，展开行按「脚本」折叠：显示该脚本本轮运行次数与覆盖的探针数（不是多个不同脚本）。
-      上方轮次表 PASS/FAIL 与列表「候选/用例/approved」口径不同：前者是执行结论条数，后者是用例数。
-    </a-alert>
+    <div class="pane-head">
+      <div class="head-left">
+        <span class="pane-title">测试明细</span>
+        <a-tooltip :content="RESULT_PANE_HINT" mini>
+          <icon-info-circle class="info-icon" />
+        </a-tooltip>
+      </div>
+      <div class="result-tags">
+        <span class="muted">结果 {{ resultSummary.total }}</span>
+        <a-tag v-if="resultSummary.PASS" color="green" size="small">
+          PASS {{ resultSummary.PASS }}
+        </a-tag>
+        <a-tag v-if="resultSummary.FAIL" color="red" size="small">
+          FAIL {{ resultSummary.FAIL }}
+        </a-tag>
+        <a-tag v-if="resultSummary.REVIEW" color="orange" size="small">
+          REVIEW {{ resultSummary.REVIEW }}
+        </a-tag>
+        <a-tag v-if="resultSummary.BLOCKED" color="gray" size="small">
+          BLOCKED {{ resultSummary.BLOCKED }}
+        </a-tag>
+        <a-tag v-if="resultSummary.ERROR" color="purple" size="small">
+          ERROR {{ resultSummary.ERROR }}
+        </a-tag>
+        <a-tag v-if="resultSummary.true_positive" color="red" size="small">
+          真实漏洞 {{ resultSummary.true_positive }}
+        </a-tag>
+      </div>
+    </div>
 
     <a-divider orientation="left">
       轮次（点击行切换，最新排前）
@@ -168,8 +214,10 @@ function openEvidence(resultId?: string | null) {
             </a-tooltip>
           </template>
           <template #cell="{ record }">
-            <a-tooltip :content="trialHint(record.verdict)">
-              <span>{{ record.verdict }}</span>
+            <a-tooltip :content="trialHint(record.verdict)" mini>
+              <a-tag :color="execMeta(record.verdict).color" size="small">
+                {{ record.verdict || '未执行' }}
+              </a-tag>
             </a-tooltip>
           </template>
         </a-table-column>
@@ -271,7 +319,38 @@ function openEvidence(resultId?: string | null) {
 </template>
 
 <style scoped>
-.hint-alert { margin-bottom: 12px; }
+.pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.head-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pane-title {
+  color: var(--color-text-1);
+  font-size: 14px;
+  font-weight: 600;
+}
+.info-icon {
+  color: var(--color-text-3);
+  cursor: help;
+}
+.result-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.muted {
+  color: var(--color-text-3);
+  font-size: 12px;
+}
 .trial-table { cursor: pointer; }
 /* Arco 单元格自带不透明底色，选中高亮必须打在 td 上才可见 */
 .trial-table :deep(.trial-row-selected .arco-table-td) { background-color: var(--color-primary-light-1); }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * Agent 任务详情弹窗：七页签（概览/静态补审/试跑与复核/评审与缺口/审计报告/缺陷报告/工作日志）。
- * 数据与动作都在 useApiAgentRunDetail；本组件只渲染壳与页签。
+ * Agent 任务详情弹窗：结论卡 + 5 个主视图（概览/检查项/测试明细/审计与缺陷/过程详情）。
+ * 结果优先、过程后置；数据与动作都在 useApiAgentRunDetail。
  * 壳固定 top + body 定高 + 内容区独立滚动：切页签/滚动时顶部 nav 相对视窗恒定。
  */
 import { Message } from '@arco-design/web-vue'
@@ -9,17 +9,12 @@ import { computed, ref, toRef, watch } from 'vue'
 import { ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
 import { postAction } from '@/hooks'
 import { useApiAgentRunDetail } from '@/views/sechub/composables/useApiAgentRunDetail'
-import RunAuditReportPane from './api-agent-detail/RunAuditReportPane.vue'
-import RunCasePane from './api-agent-detail/RunCasePane.vue'
+import RunAuditDefectPane from './api-agent-detail/RunAuditDefectPane.vue'
 import RunChecklistPane from './api-agent-detail/RunChecklistPane.vue'
-import RunCustomAuditPane from './api-agent-detail/RunCustomAuditPane.vue'
-import RunDefectReportPane from './api-agent-detail/RunDefectReportPane.vue'
-import RunFindingsPane from './api-agent-detail/RunFindingsPane.vue'
-import RunJournalPane from './api-agent-detail/RunJournalPane.vue'
+import RunConclusionCard from './api-agent-detail/RunConclusionCard.vue'
 import RunOverviewPane from './api-agent-detail/RunOverviewPane.vue'
+import RunProcessPane from './api-agent-detail/RunProcessPane.vue'
 import RunProgressStrip from './api-agent-detail/RunProgressStrip.vue'
-import RunRequirementPane from './api-agent-detail/RunRequirementPane.vue'
-import RunTimingPanel from './api-agent-detail/RunTimingPanel.vue'
 import RunTrialReviewPane from './api-agent-detail/RunTrialReviewPane.vue'
 import { statusMeta } from './apiAgentShared'
 
@@ -33,7 +28,9 @@ const emit = defineEmits<{
 
 const {
   detail,
+  checklist,
   loading,
+  checklistLoading,
   activeTab,
   selectedTrialRunId,
   dispatch,
@@ -46,6 +43,7 @@ const {
   defectRelated,
   defectReportsLoading,
   load,
+  loadChecklist,
   fetchAuditMd,
   loadDefectReports,
   onTrialRunChange,
@@ -95,6 +93,7 @@ async function retryAudit() {
     return
   Message.success(res.message || `最终审计已启动（第 ${res.round || '?'} 轮）`)
   await load()
+  void loadChecklist()
 }
 
 /** 结果门禁未通过、且已经试跑过时允许人工放行（复核是否在跑由后端再校验一次） */
@@ -127,11 +126,25 @@ async function submitOverride() {
   overrideVisible.value = false
   overrideReason.value = ''
   await load()
+  void loadChecklist()
 }
 
-// 缺陷报告页签首次激活时懒加载本派发的自动缺陷；用例页签也要用（执行详情按用例匹配缺陷）。
+/** 顶部刷新：详情、检查项、缺陷报告一起刷新，避免只刷一部分。 */
+function refreshAll() {
+  void load()
+  void loadChecklist()
+  if (defectReports.value.length || activeTab.value === 'audit-defect' || activeTab.value === 'process')
+    void loadDefectReports()
+}
+
+function onChildRefresh() {
+  void load()
+  void loadChecklist()
+}
+
+// 进入「审计与缺陷」或「过程详情（用例需要缺陷匹配）」时懒加载缺陷列表。
 watch(activeTab, (tab) => {
-  if ((tab === 'defect-report' || tab === 'cases') && !defectReports.value.length)
+  if ((tab === 'audit-defect' || tab === 'process') && !defectReports.value.length)
     void loadDefectReports()
 })
 
@@ -157,7 +170,7 @@ function close() {
         <a-tag v-if="dispatch" :color="statusMeta(dispatch.status).color">
           {{ statusMeta(dispatch.status).label }}
         </a-tag>
-        <a-button size="mini" type="outline" @click="load">
+        <a-button size="mini" type="outline" @click="refreshAll">
           刷新
         </a-button>
         <a-button
@@ -214,34 +227,31 @@ function close() {
     </a-modal>
     <a-spin :loading="loading" class="detail-spin">
       <RunProgressStrip v-if="detail" :steps="steps" :gates="gateItems" />
+      <RunConclusionCard
+        v-if="detail"
+        :dispatch="dispatch"
+        :pipeline="pipeline"
+        :latest-audit="latestAudit"
+        :checklist="checklist"
+        :results="detail.results || []"
+        :findings="detail.findings || []"
+        :coverage-gaps="detail.coverage_gaps || []"
+        :candidates="detail.candidates || []"
+      />
       <a-tabs v-if="detail" v-model:active-key="activeTab" lazy-load class="detail-tabs">
         <a-tab-pane key="overview" title="概览">
           <RunOverviewPane :dispatch="dispatch" :pipeline="pipeline" :latest-audit="latestAudit" :candidates="detail.candidates || []" :contexts="detail.contexts || []" />
         </a-tab-pane>
         <a-tab-pane key="checklist" title="检查项">
-          <RunChecklistPane :run-id="runId" />
-        </a-tab-pane>
-        <a-tab-pane key="requirement" title="需求">
-          <RunRequirementPane
-            :dispatch="dispatch"
-            :contexts="detail.contexts || []"
-            :contexts-missing="detail.contexts_missing || []"
+          <RunChecklistPane
             :run-id="runId"
-            @refresh="load"
+            :checklist="checklist"
+            :loading="checklistLoading"
+            :candidates="detail.candidates || []"
+            @refresh="loadChecklist"
           />
         </a-tab-pane>
-        <a-tab-pane key="cases" title="用例">
-          <RunCasePane
-            :cases="detail.cases || []"
-            :results="detail.results || []"
-            :results-trial-run-id="detail.results_trial_run_id"
-            :defects="defectReports"
-          />
-        </a-tab-pane>
-        <a-tab-pane key="custom-audit" title="静态补审">
-          <RunCustomAuditPane :overview="detail.custom_audit" :candidates="detail.candidates || []" :run-id="runId" @triggered="load" />
-        </a-tab-pane>
-        <a-tab-pane key="trial" title="试跑与复核">
+        <a-tab-pane key="trial" title="测试明细">
           <RunTrialReviewPane
             :trial-runs="detail.trial_runs || []"
             :results="detail.results || []"
@@ -251,24 +261,38 @@ function close() {
             @change="onTrialRunChange"
           />
         </a-tab-pane>
-        <a-tab-pane key="findings" title="评审与缺口">
-          <RunFindingsPane :findings="detail.findings || []" :coverage-gaps="detail.coverage_gaps || []" :run-id="runId" @changed="load" />
-        </a-tab-pane>
-        <a-tab-pane key="audit" title="审计报告">
-          <RunAuditReportPane
+        <a-tab-pane key="audit-defect" title="审计与缺陷">
+          <RunAuditDefectPane
             :latest-audit="latestAudit"
             :audit-history="auditHistory"
             :report-md="detail.report_md"
             :run-id="runId"
             :fetch-audit-md="fetchAuditMd"
+            :defects="defectReports"
+            :defects-loading="defectReportsLoading"
+            :defect-related="defectRelated"
+            :findings="detail.findings || []"
+            :coverage-gaps="detail.coverage_gaps || []"
+            @reload-defects="loadDefectReports"
+            @findings-changed="onChildRefresh"
           />
         </a-tab-pane>
-        <a-tab-pane key="defect-report" title="缺陷报告">
-          <RunDefectReportPane :defects="defectReports" :loading="defectReportsLoading" :related="defectRelated" @reload="loadDefectReports" />
-        </a-tab-pane>
-        <a-tab-pane key="journal" title="工作日志">
-          <RunTimingPanel :timings="pipeline?.timings" :sessions="pipeline?.sessions || []" />
-          <RunJournalPane :journal="pipeline?.journal || []" />
+        <a-tab-pane key="process" title="过程详情">
+          <RunProcessPane
+            :dispatch="dispatch"
+            :pipeline="pipeline"
+            :contexts="detail.contexts || []"
+            :contexts-missing="detail.contexts_missing || []"
+            :run-id="runId"
+            :cases="detail.cases || []"
+            :results="detail.results || []"
+            :results-trial-run-id="detail.results_trial_run_id"
+            :defects="defectReports"
+            :custom-audit="detail.custom_audit"
+            :candidates="detail.candidates || []"
+            @refresh="onChildRefresh"
+            @triggered="onChildRefresh"
+          />
         </a-tab-pane>
       </a-tabs>
       <a-empty v-else-if="!loading" description="暂无详情" />

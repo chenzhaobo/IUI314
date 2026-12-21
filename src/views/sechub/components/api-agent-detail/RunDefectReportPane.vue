@@ -134,10 +134,10 @@ function downloadSelectedReport(defect: AgentRunDefect) {
 
 <template>
   <div>
-    <a-alert type="info" class="hint-alert">
-      这里展示**本派发**自动创建的缺陷及其每轮 AI 缺陷报告：默认展示带「最终报告」标识的最新轮次，
-      历史轮次可从下拉中切换查看；缺陷本体与同步在「缺陷追踪」管理。
-    </a-alert>
+    <div class="pane-hint">
+      <icon-info-circle />
+      <span>本派发自动创建的缺陷及每轮 AI 缺陷报告；默认展示「最终报告」最新轮次，历史轮次可切换；缺陷本体与同步在「缺陷追踪」管理。</span>
+    </div>
     <div class="toolbar">
       <a-button size="small" type="outline" :loading="loading" @click="emit('reload')">
         <template #icon>
@@ -219,7 +219,14 @@ function downloadSelectedReport(defect: AgentRunDefect) {
 </template>
 
 <style scoped>
-.hint-alert { margin-bottom: 12px; }
+.pane-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  color: var(--color-text-3);
+  font-size: 12px;
+}
 .toolbar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 .defect-card { border: 1px solid var(--color-border-2); border-radius: 6px; padding: 12px; margin-bottom: 12px; }
 .defect-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }

@@ -1,6 +1,16 @@
 <script setup lang="ts">
-import type { AgentAudit, AgentCandidate, AgentDispatch, AgentPipelineView, AgentRunContext } from '@/types/api-agent'
-import { computed } from 'vue'
+import type {
+  AgentAudit,
+  AgentCandidate,
+  AgentDispatch,
+  AgentEnvAccount,
+  AgentPipelineView,
+  AgentRunContext,
+} from '@/types/api-agent'
+import { computed, ref, watch } from 'vue'
+import { ApiSecScan } from '@/api/sechubApis'
+import { getAction } from '@/hooks'
+import { accountRoleMeta } from '@/views/sechub/composables/agentRunResultRules'
 import { auditVerdictMeta, modeMeta, nextActionLabel, stageLabel, stageStatusMeta, statusMeta } from '../apiAgentShared'
 
 const props = defineProps<{
@@ -58,6 +68,38 @@ function groupLabel(c: AgentCandidate): string {
 /** 概览里展示的应用 / 项目组（去重，供手工提单抄录） */
 const appSummary = computed(() => [...new Set((props.candidates || []).map(appLabel).filter(v => v !== '--'))])
 const groupSummary = computed(() => [...new Set((props.candidates || []).map(groupLabel).filter(v => v !== '--'))])
+
+// ── 测试账号矩阵（ALL / LIM / NONE，脱敏）──────────────────
+const accounts = ref<AgentEnvAccount[]>([])
+const accountsLoading = ref(false)
+const accountsError = ref('')
+
+async function loadAccounts(envId?: string) {
+  const id = (envId || '').trim()
+  if (!id) {
+    accounts.value = []
+    return
+  }
+  accountsLoading.value = true
+  accountsError.value = ''
+  try {
+    const data = await getAction<AgentEnvAccount[]>(ApiSecScan.envAccounts, { env_id: id })
+    accounts.value = Array.isArray(data) ? data : []
+  }
+  catch (error) {
+    accountsError.value = error instanceof Error ? error.message : '读取测试账号失败'
+    accounts.value = []
+  }
+  finally {
+    accountsLoading.value = false
+  }
+}
+
+watch(
+  () => props.dispatch?.sec_env_id,
+  envId => void loadAccounts(envId),
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -72,8 +114,11 @@ const groupSummary = computed(() => [...new Set((props.candidates || []).map(gro
       <a-descriptions-item label="应用">
         {{ appSummary.length ? appSummary.join('、') : '--' }}
       </a-descriptions-item>
-      <a-descriptions-item label="项目组" :span="2">
+      <a-descriptions-item label="项目组">
         {{ groupSummary.length ? groupSummary.join('、') : '--' }}
+      </a-descriptions-item>
+      <a-descriptions-item label="测试环境">
+        {{ dispatch?.sec_env_id || dispatch?.env_id || '--' }}
       </a-descriptions-item>
       <a-descriptions-item label="状态">
         <a-tag :color="statusMeta(dispatch?.status).color">
@@ -104,18 +149,52 @@ const groupSummary = computed(() => [...new Set((props.candidates || []).map(gro
         </a-tag>
         <span v-else>--</span>
       </a-descriptions-item>
-      <a-descriptions-item label="失败原因" :span="3">
+      <a-descriptions-item label="失败原因" :span="2">
         {{ dispatch?.failed_reason || '--' }}
       </a-descriptions-item>
     </a-descriptions>
 
-    <a-alert v-if="latestAudit?.summary" type="info" class="audit-summary" :title="`审计摘要（R${latestAudit.round}）`">
-      {{ latestAudit.summary }}
-    </a-alert>
+    <a-divider orientation="left">
+      测试账号矩阵
+    </a-divider>
+    <a-spin :loading="accountsLoading" style="display: block">
+      <a-table v-if="accounts.length" :data="accounts" :pagination="false" row-key="id" size="small">
+        <template #columns>
+          <a-table-column title="角色" :width="220">
+            <template #cell="{ record }">
+              <a-tag :color="accountRoleMeta(record.role).color" size="small">
+                {{ accountRoleMeta(record.role).label }}
+              </a-tag>
+            </template>
+          </a-table-column>
+          <a-table-column title="账号" :width="220">
+            <template #cell="{ record }">
+              <div class="account-name" :title="record.username">
+                {{ record.username || '--' }}
+              </div>
+              <div v-if="record.user_id" class="account-sub">
+                ID {{ record.user_id }}
+              </div>
+            </template>
+          </a-table-column>
+          <a-table-column title="组织" :width="160">
+            <template #cell="{ record }">
+              {{ record.org_id || '--' }}
+            </template>
+          </a-table-column>
+          <a-table-column title="用途 / 权限配置">
+            <template #cell="{ record }">
+              {{ record.remark || accountRoleMeta(record.role).purpose }}
+            </template>
+          </a-table-column>
+        </template>
+      </a-table>
+      <a-empty v-else-if="!accountsLoading" :description="accountsError || '该测试环境尚未配置 ALL / LIM / NONE 账号'" />
+    </a-spin>
 
     <template v-if="apiProgress.length">
       <a-divider orientation="left">
-        各 API 子进度（{{ apiProgress.length }}）
+        候选 API 进度（{{ apiProgress.length }}）
       </a-divider>
       <a-table :data="apiProgress" :pagination="false" row-key="api_path" size="small" :scroll="{ y: 300 }">
         <template #columns>
@@ -139,5 +218,12 @@ const groupSummary = computed(() => [...new Set((props.candidates || []).map(gro
 
 <style scoped>
 .hint { margin-left: 8px; color: var(--color-text-3); font-size: 12px; }
-.audit-summary { margin-top: 12px; }
+.account-name {
+  overflow: hidden;
+  color: var(--color-text-1);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.account-sub { color: var(--color-text-3); font-size: 11px; }
 </style>
