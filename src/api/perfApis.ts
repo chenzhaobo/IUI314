@@ -195,6 +195,8 @@ export enum ApiPerfBenchmark {
   scriptTxnDiff = '/perf/benchmark/script_txn_diff',
   importTxn = '/perf/benchmark/import_txn',
   importHistory = '/perf/benchmark/import_history',
+  rerun = '/perf/benchmark/rerun',
+  rerunStatus = '/perf/benchmark/rerun_status',
 }
 
 // ── 平台配置 ──────────────────────────────────────

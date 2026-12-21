@@ -6,10 +6,13 @@ import { formatTime, useGet, usePost, usePut, useTableAutoHeight, useToken, with
 import { ApiPerfBenchmark, ApiPerfIteration, ApiSysDictData } from '@/api/apis'
 import TxnTrendChart from './components/TxnTrendChart.vue'
 import BenchmarkScopeTree from './components/BenchmarkScopeTree.vue'
+import BenchmarkRerunModal from './components/BenchmarkRerunModal.vue'
 import ConcResultTab from './conc/ConcResultTab.vue'
 
 defineOptions({ name: 'benchmark-report' })
 const activeTab = ref('report')
+const selectedTxnCodes = ref<string[]>([])
+const rerunVisible = ref(false)
 
 // ── 产品线选择（数据字典）──────────────────────────
 const productLine = ref('星瀚')
@@ -154,6 +157,10 @@ const compareStatusMap: Record<string, { color: string; text: string }> = {
   degraded: { color: 'red', text: '腐化' },
   initial: { color: 'orange', text: '首次' },
   failed: { color: 'red', text: '失败' },
+}
+
+function handleRerunSubmitted(taskId: string) {
+  Message.success(`已提交重跑任务 ${taskId}，可在任务页查看进度`)
 }
 
 // ── 趋势图弹窗 ──────────────────────────────────
@@ -499,6 +506,9 @@ const { tableHeight } = useTableAutoHeight(tableWrap, { fillParent: true })
           </a-button>
           <a-button @click="downloadHistoryTemplate">下载导入模板</a-button>
           <input ref="importHistoryRef" type="file" accept=".xlsx" style="display: none" @change="handleImportHistoryFile" />
+          <a-button type="primary" status="warning" :disabled="selectedTxnCodes.length === 0" @click="rerunVisible = true">
+            重跑选中 ({{ selectedTxnCodes.length }})
+          </a-button>
           <a-popover v-model:popup-visible="columnSettingVisible" trigger="click" position="bottom">
             <a-button>列设置</a-button>
             <template #content>
@@ -536,6 +546,8 @@ const { tableHeight } = useTableAutoHeight(tableWrap, { fillParent: true })
           showPageSize: true,
           pageSizeOptions: [10, 20, 50, 100],
         }"
+        v-model:selected-keys="selectedTxnCodes"
+        :row-selection="{ type: 'checkbox', showCheckedAll: true }"
         row-key="txn_code"
         :scroll="{ minWidth: 1600, y: tableHeight }"
         @page-change="handlePageChange"
@@ -591,6 +603,13 @@ const { tableHeight } = useTableAutoHeight(tableWrap, { fillParent: true })
       v-model:visible="trendVisible"
       :txn-code="trendTxnCode"
       :txn-name="trendTxnName"
+    />
+
+    <BenchmarkRerunModal
+      v-model:visible="rerunVisible"
+      :txn-codes="selectedTxnCodes"
+      :iteration-id="queryParams.iteration_id"
+      @submitted="handleRerunSubmitted"
     />
   </div>
 </template>
