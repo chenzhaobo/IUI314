@@ -70,13 +70,14 @@ export function useApiAgentRunDetail(visible: Ref<boolean>, runId: Ref<string>) 
     return 'wait'
   })
 
-  // 展示层合成「静态补审」step（后端 STAGES 不含补审，agent 状态机不受影响）
+  // 展示层合成「静态补审」step：它是写用例前的前置（提示词排在阶段 1 需求/风险之前），
+  // 后端 STAGES 不含补审，agent 状态机不受影响。
   const steps = computed<AgentPipelineStep[]>(() => {
     const base = pipeline.value?.steps || []
     const extra: AgentPipelineStep = { key: 'custom_audit', label: '静态补审', status: customAuditStepStatus.value }
+    const reqIdx = base.findIndex(s => s.key === 'requirements')
     const out = [...base]
-    const idx = out.findIndex(s => s.key === 'cases')
-    out.splice(idx >= 0 ? idx + 1 : out.length, 0, extra)
+    out.splice(reqIdx >= 0 ? reqIdx : 0, 0, extra)
     return out
   })
 
