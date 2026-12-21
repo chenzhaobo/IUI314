@@ -132,17 +132,21 @@ const hasResults = computed(() => (props.results || []).length > 0)
         </a-tag>
       </div>
     </div>
-    <a-table :data="cases" :pagination="false" row-key="id" size="small" :scroll="{ y: 400 }" class="case-table" @row-click="open">
+    <a-table :data="cases" :pagination="false" row-key="id" size="small" :scroll="{ x: 1880, y: 400 }" class="case-table" @row-click="open">
       <template #columns>
-        <a-table-column title="用例" :width="170" ellipsis tooltip>
+        <a-table-column title="用例标题" :width="340" ellipsis tooltip>
           <template #cell="{ record }">
-            {{ record.case_code || record.id?.slice(-8) }}
+            <div class="case-title" :title="record.title || record.test_point || ''">
+              {{ record.title || record.test_point || '--' }}
+            </div>
+            <div class="case-code">
+              {{ record.case_code || record.id?.slice(-8) }}
+            </div>
           </template>
         </a-table-column>
-        <a-table-column title="标题" data-index="title" ellipsis tooltip />
         <a-table-column title="接口" data-index="api_path" :width="200" ellipsis tooltip />
-        <a-table-column title="类型" data-index="test_type" :width="110" />
-        <a-table-column title="角色" data-index="test_role" :width="80" />
+        <a-table-column title="类型" data-index="test_type" :width="100" />
+        <a-table-column title="角色" data-index="test_role" :width="70" />
         <a-table-column :width="110">
           <template #title>
             <a-tooltip content="断言引擎的原始执行结论（最近一轮试跑）">
@@ -193,7 +197,7 @@ const hasResults = computed(() => (props.results || []).length > 0)
           </template>
         </a-table-column>
         <a-table-column title="测试点" data-index="test_point" :width="260" ellipsis tooltip />
-        <a-table-column title="脚本" data-index="script_path" :width="180" ellipsis tooltip />
+        <a-table-column title="脚本" data-index="script_path" :width="170" ellipsis tooltip />
         <a-table-column title="评审" :width="90">
           <template #cell="{ record }">
             <a-tag :color="reviewMeta(record.review_status).color">
@@ -252,4 +256,18 @@ const hasResults = computed(() => (props.results || []).length > 0)
   font-size: 12px;
 }
 .case-table { cursor: pointer; }
+.case-title {
+  overflow: hidden;
+  color: var(--color-text-1);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.case-code {
+  margin-top: 1px;
+  color: var(--color-text-3);
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+}
 </style>

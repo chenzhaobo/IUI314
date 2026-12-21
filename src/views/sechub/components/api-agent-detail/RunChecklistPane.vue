@@ -26,7 +26,7 @@ const emit = defineEmits<{
   refresh: []
 }>()
 
-const CHECKLIST_HINT = '检查项结论由风险自检 risk_profile + 最新一轮试跑结果与复核 + 静态补审确定性派生：不涉及 = 通过（已给反证），待确认不算通过。点矩阵单元格查看依据、用例与缺陷；按状态筛选 API。'
+const CHECKLIST_HINT = '检查项结论由风险自检 risk_profile + 最新一轮试跑结果与复核 + 静态补审确定性派生：不涉及 = 通过（已给反证），待确认不算通过。点击矩阵单元格查看依据、用例与缺陷；按状态筛选时矩阵只保留命中的检查项列。'
 
 const statusFilter = ref<'all' | AgentChecklistStatus | 'uncovered'>('all')
 const viewMode = ref<'matrix' | 'list'>('matrix')
@@ -64,6 +64,30 @@ function matchesFilter(api: AgentChecklistApi, filter: typeof statusFilter.value
 const filteredApis = computed(() =>
   (props.checklist?.apis || []).filter(api => matchesFilter(api, statusFilter.value)),
 )
+
+/** 矩阵列也跟随筛选：只保留至少在一个 API 中命中的检查项。 */
+const visibleItems = computed(() => {
+  const items = groupsData.value.items
+  const filter = statusFilter.value
+  if (filter === 'all')
+    return items
+  const apis = props.checklist?.apis || []
+  return items.filter((def) => {
+    return apis.some((api) => {
+      const item = (api.items || []).find(entry => entry.key === def.key)
+      if (!item)
+        return false
+      return filter === 'uncovered' ? !item.covered : item.status === filter
+    })
+  })
+})
+
+const visibleGroups = computed(() => {
+  const keys = new Set(visibleItems.value.map(item => item.key))
+  return groupsData.value.groups
+    .map(group => ({ label: group.label, items: group.items.filter(item => keys.has(item.key)) }))
+    .filter(group => group.items.length > 0)
+})
 
 interface FlatItemRow {
   key: string
@@ -190,8 +214,8 @@ function openDefectFromDrawer(defect: AgentChecklistDefectView) {
         <RunChecklistMatrix
           v-if="viewMode === 'matrix'"
           :apis="filteredApis"
-          :items="groupsData.items"
-          :groups="groupsData.groups"
+          :items="visibleItems"
+          :groups="visibleGroups"
           :candidates="candidates"
           @select="openDetail"
         />

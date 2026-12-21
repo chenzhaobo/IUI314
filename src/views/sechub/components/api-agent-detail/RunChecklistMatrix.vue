@@ -67,7 +67,7 @@ function cellTooltip(item: ChecklistItemDef, value?: AgentChecklistItem): string
 </script>
 
 <template>
-  <div v-if="rows.length" class="matrix-wrap">
+  <div v-if="rows.length && items.length" class="matrix-wrap">
     <div v-for="group in groups" :key="group.label" class="matrix-block">
       <div class="group-title">
         {{ group.label }}（{{ group.items.length }} 项）
@@ -123,7 +123,7 @@ function cellTooltip(item: ChecklistItemDef, value?: AgentChecklistItem): string
       </div>
     </div>
   </div>
-  <a-empty v-else description="当前筛选条件下没有 API" />
+  <a-empty v-else description="当前筛选条件下没有检查项" />
 </template>
 
 <style scoped>

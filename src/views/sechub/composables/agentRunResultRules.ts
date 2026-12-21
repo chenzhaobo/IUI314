@@ -31,7 +31,7 @@ export function overallRunStatus(dispatch?: AgentDispatch | null, latestAudit?: 
     return {
       label: auditing ? '审计中' : '执行中',
       color: 'blue',
-      detail: auditing ? '最终审计进行中' : '任务执行中，页面每 5 秒自动刷新',
+      detail: auditing ? '最终审计进行中' : '任务执行中，页面每 15 秒自动刷新',
     }
   }
   if (status === 'failed')

@@ -177,7 +177,7 @@ export function useApiAgentRunDetail(visible: Ref<boolean>, runId: Ref<string>) 
       const auditing = d?.final_audit_status === 'running'
       if (visible.value && (d?.status === 'queued' || d?.status === 'running' || auditing))
         void load()
-    }, 5000)
+    }, 15000)
   }
 
   function onTrialRunChange(id: string) {
