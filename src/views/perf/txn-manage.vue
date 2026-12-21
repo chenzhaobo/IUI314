@@ -1,10 +1,11 @@
 <script lang="ts" setup>
-import { ref, computed, watch, h } from 'vue'
-import { Message, type TableColumnData, type TreeNodeData } from '@arco-design/web-vue'
+import { ref, computed, watch, onMounted, h } from 'vue'
+import { Message, type TableColumnData } from '@arco-design/web-vue'
 import { formatTime, isRequestFailed, postAction, useGet, usePut, useTableAutoHeight, withTableDefaults } from '@/hooks'
-import { ApiPerfBenchmark, ApiPerfMenu, ApiSysDictData, ApiSecProjectGroup } from '@/api/apis'
+import { ApiPerfBenchmark, ApiSysDictData } from '@/api/apis'
 import * as XLSX from 'xlsx'
 import ConcBaselineTab from './conc/ConcBaselineTab.vue'
+import BenchmarkScopeTree from './components/BenchmarkScopeTree.vue'
 
 defineOptions({ name: 'txn-manage' })
 const activeTab = ref('txn')
@@ -23,29 +24,6 @@ watch(dictRaw, (val) => {
     productLine.value = defaultItem?.dict_value || val[0]?.dict_value || ''
   }
 }, { immediate: true })
-
-// ── 领域选项（产品领域字典 sec_pg_product_domain）──────────────────────────
-const { data: domainDictRaw } = useGet<any>(ApiSysDictData.getByType, { dict_type: 'sec_pg_product_domain' }, { immediate: true })
-const domainOptions = computed(() => (Array.isArray(domainDictRaw.value) ? domainDictRaw.value : []).map((d: any) => ({ label: d.dict_label, value: d.dict_value })))
-const domainResolved = ref(false)
-const domainCode = ref('')
-
-// ── 业务领域字典（sec_pg_business_area）──────────────────────────
-const { data: bizAreaDictRaw } = useGet<any>(ApiSysDictData.getByType, { dict_type: 'sec_pg_business_area' }, { immediate: true })
-const bizAreaOptions = computed(() => {
-  const list = Array.isArray(bizAreaDictRaw.value) ? bizAreaDictRaw.value : []
-  return list.map((d: any) => ({ label: d.dict_label, value: d.dict_value }))
-})
-
-// ── 项目组选项（从 sec_project_group 获取，按领域过滤）──────────────────────────
-const { data: pgRawData } = useGet<any>(ApiSecProjectGroup.getAll, computed(() => ({ product_line: productLine.value || undefined })), { immediate: true })
-const projectGroupOptions = computed(() => {
-  const all = Array.isArray(pgRawData.value) ? pgRawData.value : []
-  const dc = domainCode.value
-  const filtered = dc ? all.filter((pg: any) => pg.product_group_name === dc) : all
-  return filtered.map((pg: any) => ({ label: pg.name, value: pg.name }))
-})
-const projectGroupName = ref('')
 
 // ── 事务类型字典 ──────────────────────────────────
 const { data: txnTypeDictRaw } = useGet<any>(ApiSysDictData.getByType, { dict_type: 'sys_txn_type' }, { immediate: true })
@@ -73,13 +51,14 @@ const queryParams = ref({
   page_size: 20,
   keyword: '',
   txn_type: '',
-  menu_name: '',
   pass_status: '',
-  product_line: '',
+  product_line: '星瀚',
   domain_code: '',
-  project_group_name: '',
   business_area: '',
-  menu_ids: '',
+  project_group_name: '',
+  cloud: '',
+  app: '',
+  menu_key: '',
   filters: '',
 })
 
@@ -94,141 +73,61 @@ const total = computed(() => rawListData.value?.total || 0)
 // ── 统计数据 ──────────────────────────────────
 const { data: statsData, isFetching: statsLoading, execute: fetchStats } = useGet<any>(ApiPerfBenchmark.txnStats, queryParams, { immediate: false })
 
-// ── 左侧菜单树 ──────────────────────────────────
-// 树框高度走 CSS 定高 flex（见 .tree-panel / .fill-card），不再用 useAutoHeight：
-// 该钩子会减掉「下方兄弟」的高度，而这里的下方兄弟正是并排的右侧表格卡，
-// 结果树框被压到下限 160px —— 这是左树显示范围过矮的根因。
-// 布局与「基础配置-元数据管理-菜单目录」保持一致（定高列 + 卡片内滚动）。
-const treeData = ref<any[]>([])
-const selectedKeys = ref<string[]>([])
-const selectedMenuName = ref('')
-
-const { data: treeRawData, execute: fetchTree } = useGet<any[]>(
-  ApiPerfMenu.tree,
-  computed(() => ({
-    product_line: productLine.value,
-    domain_code: domainCode.value || undefined,
-    project_group_name: projectGroupName.value || undefined,
-  })),
-  { immediate: false },
-)
-
-watch(treeRawData, (val) => {
-  treeData.value = Array.isArray(val) ? val : []
-})
-
-// 领域默认选择
-watch(domainDictRaw, (val) => {
-  if (domainResolved.value) return
-  if (!Array.isArray(val)) return
-  domainResolved.value = true
-  if (!domainCode.value && val.length > 0) {
-    const defaultItem = val.find((d: any) => d.is_default === 'Y')
-    if (defaultItem) {
-      domainCode.value = defaultItem.dict_value
-      return
-    }
-  }
-  if (productLine.value) {
-    fetchTree()
-    fetchAll()
-  }
-}, { immediate: true })
-
-watch(productLine, (val) => {
-  selectedKeys.value = []
-  selectedMenuName.value = ''
-  treeData.value = []
-  if (val) {
-    queryParams.value.product_line = val
-    queryParams.value.menu_ids = ''
-    queryParams.value.page_num = 1
-    if (domainResolved.value) {
-      fetchTree()
-      fetchAll()
-    }
-  }
-})
-
-// 领域 / 项目组变化联动
-let skipPgWatch = false
-
-watch(domainCode, () => {
-  if (projectGroupName.value) {
-    skipPgWatch = true
-    projectGroupName.value = ''
-  }
-  if (productLine.value && domainResolved.value) {
-    selectedKeys.value = []
-    selectedMenuName.value = ''
-    queryParams.value.menu_ids = ''
-    queryParams.value.domain_code = domainCode.value
-    queryParams.value.project_group_name = ''
-    queryParams.value.page_num = 1
-    fetchTree()
-    fetchAll()
-  }
-})
-
-watch(projectGroupName, () => {
-  if (skipPgWatch) { skipPgWatch = false; return }
-  if (productLine.value && domainResolved.value) {
-    selectedKeys.value = []
-    selectedMenuName.value = ''
-    queryParams.value.menu_ids = ''
-    queryParams.value.project_group_name = projectGroupName.value
-    queryParams.value.page_num = 1
-    fetchTree()
-    fetchAll()
-  }
-})
-
-// ── 树节点选择 ──────────────────────────────────
-function findNodeByKey(nodes: any[], key: string): any | null {
-  for (const node of nodes) {
-    if (node.key === key) return node
-    if (node.children) {
-      const found = findNodeByKey(node.children, key)
-      if (found) return found
-    }
-  }
-  return null
+// ── 左树范围（菜单/项目组/业务领域/产品领域）──────────────────
+interface ScopeFilter {
+  product_line: string
+  title?: string
+  cloud?: string
+  app?: string
+  menu_key?: string
+  project_group_name?: string
+  business_area?: string
+  domain_code?: string
 }
 
-function collectMenuIds(node: any): string[] {
-  const ids: string[] = []
-  const extra = node?.extra
-  if (extra?.type === 'menu' && extra?.id) {
-    ids.push(extra.id)
-  }
-  if (node?.children) {
-    for (const child of node.children) {
-      ids.push(...collectMenuIds(child))
-    }
-  }
-  return ids
+const selectedScopeTitle = ref('全部事务')
+const treeFilters = computed(() => ({
+  txn_type: queryParams.value.txn_type,
+  pass_status: queryParams.value.pass_status,
+  keyword: queryParams.value.keyword,
+}))
+
+function clearScopeParams() {
+  queryParams.value.cloud = ''
+  queryParams.value.app = ''
+  queryParams.value.menu_key = ''
+  queryParams.value.project_group_name = ''
+  queryParams.value.business_area = ''
+  queryParams.value.domain_code = ''
 }
 
-function handleTreeSelect(keys: (string | number)[], data: { node?: TreeNodeData }) {
-  const stringKeys = keys.map(String)
-  selectedKeys.value = stringKeys
+function handleScopeChange(scope: ScopeFilter) {
+  queryParams.value.cloud = scope.cloud || ''
+  queryParams.value.app = scope.app || ''
+  queryParams.value.menu_key = scope.menu_key || ''
+  queryParams.value.project_group_name = scope.project_group_name || ''
+  queryParams.value.business_area = scope.business_area || ''
+  queryParams.value.domain_code = scope.domain_code || ''
   queryParams.value.page_num = 1
-  if (stringKeys.length === 0) {
-    selectedMenuName.value = ''
-    queryParams.value.menu_ids = ''
-    fetchAll()
-    return
-  }
-  const fullNode = findNodeByKey(treeData.value, stringKeys[0]) || data.node
-  selectedMenuName.value = fullNode?.title || ''
-  const ids = collectMenuIds(fullNode)
-  if (ids.length > 0) {
-    queryParams.value.menu_ids = ids.join(',')
-  } else {
-    queryParams.value.menu_ids = '__none__'
-  }
+  selectedScopeTitle.value = scope.title && scope.title !== '全部' ? `事务列表 - ${scope.title}` : '全部事务'
   fetchAll()
 }
+
+watch(productLine, (val) => {
+  queryParams.value.product_line = val
+  queryParams.value.page_num = 1
+  clearScopeParams()
+  selectedScopeTitle.value = '全部事务'
+  if (val)
+    fetchAll()
+})
+
+onMounted(() => {
+  if (productLine.value) {
+    queryParams.value.product_line = productLine.value
+    fetchAll()
+  }
+})
 
 // ── 查询与分页 ──────────────────────────────────
 function fetchAll() {
@@ -548,9 +447,6 @@ const columns: TableColumnData[] = withTableDefaults([
   { title: '简明名称', dataIndex: 'display_name', width: 150, filterable: { filter: () => true, renderContent: stringFilterRender } },
   { title: '事务类型', dataIndex: 'txn_type', width: 100, align: 'center' as const, slotName: 'txn_type', filterable: { filter: () => true, renderContent: stringFilterRender } },
   { title: '按钮Key', dataIndex: 'button_key', width: 90, filterable: { filter: () => true, renderContent: stringFilterRender } },
-  { title: '菜单', dataIndex: 'menu_name', width: 120, filterable: { filter: () => true, renderContent: stringFilterRender } },
-  { title: '项目组', dataIndex: 'project_group_name', width: 110, filterable: { filter: () => true, renderContent: stringFilterRender } },
-  { title: '业务领域', dataIndex: 'business_area', width: 90, align: 'center' as const, filterable: { filter: () => true, renderContent: stringFilterRender } },
   { title: '关联脚本', dataIndex: 'script_count', width: 80, align: 'center' as const, slotName: 'script_count', filterable: { filter: () => true, renderContent: numericFilterRender } },
   { title: '目标值(秒)', dataIndex: 'target_value_ms', width: 100, align: 'center' as const, slotName: 'target_value', filterable: { filter: () => true, renderContent: numericFilterRender } },
   { title: '比对值(秒)', dataIndex: 'baseline_value_ms', width: 100, align: 'center' as const, slotName: 'baseline_value', filterable: { filter: () => true, renderContent: numericFilterRender } },
@@ -606,22 +502,6 @@ const scriptColumns = [
         <div class="filter-item">
           <span class="filter-label">产品线</span>
           <a-select v-model="productLine" :options="productLineOptions" placeholder="选择产品线" allow-search style="width: 130px" />
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">产品领域</span>
-          <a-select v-model="domainCode" :options="domainOptions" placeholder="全部领域" allow-clear style="width: 130px" />
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">业务领域</span>
-          <a-select v-model="queryParams.business_area" :options="bizAreaOptions" placeholder="全部" allow-clear allow-search style="width: 130px" @change="handleSearch" />
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">项目组</span>
-          <a-select v-model="projectGroupName" :options="projectGroupOptions" placeholder="全部项目组" allow-search allow-clear style="width: 140px" />
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">菜单名称</span>
-          <a-input v-model="queryParams.menu_name" placeholder="搜索菜单" allow-clear style="width: 130px" @press-enter="handleSearch" />
         </div>
         <div class="filter-item">
           <span class="filter-label">事务名称</span>
@@ -685,23 +565,21 @@ const scriptColumns = [
       <!-- 左侧菜单树：卡片撑满栏高，树在卡片内部滚 -->
       <div class="tree-panel">
         <a-card :bordered="false" class="fill-card">
-          <template #title>菜单目录</template>
-          <div class="panel-scroll-y tree-fill">
-            <a-tree
-              :data="treeData"
-              v-model:selected-keys="selectedKeys"
-              :field-names="{ key: 'key', title: 'title', children: 'children' }"
-              block-node
-              @select="handleTreeSelect"
-            />
-          </div>
+          <template #title>业务范围</template>
+          <BenchmarkScopeTree
+            class="tree-fill"
+            source="baseline"
+            :product-line="productLine"
+            :filters="treeFilters"
+            @change="handleScopeChange"
+          />
         </a-card>
       </div>
 
       <!-- 右侧事务列表 -->
       <a-card :bordered="false" class="table-panel">
         <template #title>
-          {{ selectedMenuName ? `事务列表 - ${selectedMenuName}` : '全部事务' }}
+          {{ selectedScopeTitle }}
         </template>
 
         <div ref="tableWrap" class="table-fill">
@@ -710,7 +588,7 @@ const scriptColumns = [
           :columns="columns"
           :data="dataList"
           :loading="isLoading"
-          :scroll="{ minWidth: 2000, y: tableHeight }"
+          :scroll="{ minWidth: 1600, y: tableHeight }"
           :pagination="{
             total,
             current: queryParams.page_num,

@@ -3,8 +3,9 @@ import { ref, computed, watch } from 'vue'
 import { Message } from '@arco-design/web-vue'
 import * as XLSX from 'xlsx'
 import { formatTime, useGet, usePost, usePut, useTableAutoHeight, useToken, withTableDefaults } from '@/hooks'
-import { ApiPerfBenchmark, ApiPerfIteration, ApiSysDictData, ApiSecProjectGroup } from '@/api/apis'
+import { ApiPerfBenchmark, ApiPerfIteration, ApiSysDictData } from '@/api/apis'
 import TxnTrendChart from './components/TxnTrendChart.vue'
+import BenchmarkScopeTree from './components/BenchmarkScopeTree.vue'
 import ConcResultTab from './conc/ConcResultTab.vue'
 
 defineOptions({ name: 'benchmark-report' })
@@ -24,26 +25,6 @@ watch(dictRaw, (val) => {
     productLine.value = defaultItem?.dict_value || val[0]?.dict_value || ''
   }
 }, { immediate: true })
-
-// ── 产品领域字典（sec_pg_product_domain）──────────────────────────
-const { data: domainDictRaw } = useGet<any>(ApiSysDictData.getByType, { dict_type: 'sec_pg_product_domain' }, { immediate: true })
-const domainOptions = computed(() => (Array.isArray(domainDictRaw.value) ? domainDictRaw.value : []).map((d: any) => ({ label: d.dict_label, value: d.dict_value })))
-
-// ── 业务领域字典（sec_pg_business_area）──────────────────────────
-const { data: bizAreaDictRaw } = useGet<any>(ApiSysDictData.getByType, { dict_type: 'sec_pg_business_area' }, { immediate: true })
-const bizAreaOptions = computed(() => {
-  const list = Array.isArray(bizAreaDictRaw.value) ? bizAreaDictRaw.value : []
-  return list.map((d: any) => ({ label: d.dict_label, value: d.dict_value }))
-})
-
-// ── 项目组选项（从 sec_project_group 获取，按领域过滤）──────────────────────────
-const { data: pgRawData } = useGet<any>(ApiSecProjectGroup.getAll, computed(() => ({ product_line: productLine.value || undefined })), { immediate: true })
-const projectGroupOptions = computed(() => {
-  const all = Array.isArray(pgRawData.value) ? pgRawData.value : []
-  const dc = queryParams.value.domain_code
-  const filtered = dc ? all.filter((pg: any) => pg.product_group_name === dc) : all
-  return filtered.map((pg: any) => ({ label: pg.name, value: pg.name }))
-})
 
 // ── 迭代列表（下拉用） ──────────────────────────────────
 const { data: iterData } = useGet<any>(ApiPerfIteration.getList, { page_num: 1, page_size: 100 }, { immediate: true })
@@ -65,10 +46,13 @@ const txnTypeMap = computed(() => {
 const queryParams = ref({
   page_num: 1,
   page_size: 10,
-  product_line: '',
+  product_line: '星瀚',
   domain_code: '',
   business_area: '',
   project_group_name: '',
+  cloud: '',
+  app: '',
+  menu_key: '',
   txn_type: '',
   iteration_id: '',
   pass_status: '',
@@ -89,10 +73,55 @@ const total = computed(() => rawListData.value?.total || 0)
 // ── 基准报告统计 ──────────────────────────────────
 const { data: statsData, isFetching: statsLoading, execute: fetchStats } = useGet<any>(ApiPerfBenchmark.reportStats, queryParams, { immediate: true })
 
+// ── 左树范围（菜单/项目组/业务领域/产品领域）──────────────────
+interface ScopeFilter {
+  product_line: string
+  title?: string
+  cloud?: string
+  app?: string
+  menu_key?: string
+  project_group_name?: string
+  business_area?: string
+  domain_code?: string
+}
+
+const selectedScopeTitle = ref('全部')
+const treeFilters = computed(() => ({
+  txn_type: queryParams.value.txn_type,
+  iteration_id: queryParams.value.iteration_id,
+  pass_status: queryParams.value.pass_status,
+  compare_status: queryParams.value.compare_status,
+  keyword: queryParams.value.keyword,
+}))
+
+function clearScopeParams() {
+  queryParams.value.cloud = ''
+  queryParams.value.app = ''
+  queryParams.value.menu_key = ''
+  queryParams.value.project_group_name = ''
+  queryParams.value.business_area = ''
+  queryParams.value.domain_code = ''
+}
+
+function handleScopeChange(scope: ScopeFilter) {
+  queryParams.value.cloud = scope.cloud || ''
+  queryParams.value.app = scope.app || ''
+  queryParams.value.menu_key = scope.menu_key || ''
+  queryParams.value.project_group_name = scope.project_group_name || ''
+  queryParams.value.business_area = scope.business_area || ''
+  queryParams.value.domain_code = scope.domain_code || ''
+  queryParams.value.page_num = 1
+  selectedScopeTitle.value = scope.title || '全部'
+  getList()
+  fetchStats()
+}
+
 // 产品线变化时同步到 queryParams 并重新查询
 watch(productLine, (val) => {
   queryParams.value.product_line = val
   queryParams.value.page_num = 1
+  clearScopeParams()
+  selectedScopeTitle.value = '全部'
   getList()
   fetchStats()
 })
@@ -279,10 +308,6 @@ async function handleRebuild() {
 }
 
 const allColumns = withTableDefaults([
-  { key: 'cloud', title: '云', dataIndex: 'cloud', width: 120, fixed: 'left' as const },
-  { key: 'app', title: '应用', dataIndex: 'app', width: 120 },
-  { key: 'domain', title: '领域', dataIndex: 'domain', width: 100 },
-  { key: 'menu', title: '菜单', dataIndex: 'menu', width: 120 },
   { key: 'txn_code', title: '事务编码', dataIndex: 'txn_code', width: 140 },
   { key: 'txn_type', title: '事务类型', dataIndex: 'txn_type', width: 100, align: 'center' as const, slotName: 'txn_type' },
   { key: 'txn_name', title: '事务名称', dataIndex: 'txn_name', width: 200 },
@@ -305,11 +330,22 @@ const columnSettingVisible = ref(false)
 
 // 从 localStorage 恢复用户上次配置，否则全部显示
 function loadColumnConfig(): { keys: string[]; hidden: string[] } {
+  const allKeys = allColumns.map(c => c.key)
   try {
     const saved = localStorage.getItem(STORAGE_KEY)
-    if (saved) return JSON.parse(saved)
+    if (saved) {
+      const parsed: { keys?: unknown; hidden?: unknown } = JSON.parse(saved)
+      const savedKeys = Array.isArray(parsed.keys)
+        ? parsed.keys.filter((k): k is string => typeof k === 'string' && allKeys.includes(k))
+        : []
+      const missingKeys = allKeys.filter(k => !savedKeys.includes(k))
+      const savedHidden = Array.isArray(parsed.hidden)
+        ? parsed.hidden.filter((k): k is string => typeof k === 'string' && allKeys.includes(k))
+        : []
+      return { keys: [...savedKeys, ...missingKeys], hidden: savedHidden }
+    }
   } catch {}
-  return { keys: allColumns.map(c => c.key), hidden: [] }
+  return { keys: allKeys, hidden: [] }
 }
 
 const columnConfig = ref(loadColumnConfig())
@@ -358,7 +394,7 @@ function saveColumnConfig() {
 
 // 表格高度自适应（滚动条在表格内、表头固定）
 const tableWrap = ref<HTMLElement>()
-const { tableHeight } = useTableAutoHeight(tableWrap)
+const { tableHeight } = useTableAutoHeight(tableWrap, { fillParent: true })
 </script>
 
 <template>
@@ -371,18 +407,6 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
         <div class="filter-item">
           <span class="filter-label">产品线</span>
           <a-select v-model="productLine" :options="productLineOptions" placeholder="选择产品线" allow-search style="width: 130px" />
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">产品领域</span>
-          <a-select v-model="queryParams.domain_code" :options="domainOptions" placeholder="全部领域" allow-clear style="width: 130px" />
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">业务领域</span>
-          <a-select v-model="queryParams.business_area" :options="bizAreaOptions" placeholder="全部" allow-clear allow-search style="width: 130px" />
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">项目组</span>
-          <a-select v-model="queryParams.project_group_name" :options="projectGroupOptions" placeholder="全部" allow-clear allow-search style="width: 130px" />
         </div>
         <div class="filter-item">
           <span class="filter-label">事务类型</span>
@@ -449,10 +473,23 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
       </div>
     </a-card>
 
-    <!-- 列表 -->
-    <div ref="tableWrap">
-    <a-card :bordered="false">
-      <div style="margin-bottom: 12px">
+    <!-- 业务范围左树 + 列表 -->
+    <div class="benchmark-layout">
+      <div class="tree-panel">
+        <a-card :bordered="false" class="fill-card">
+          <template #title>业务范围</template>
+          <BenchmarkScopeTree
+            class="tree-fill"
+            source="report"
+            :product-line="productLine"
+            :filters="treeFilters"
+            @change="handleScopeChange"
+          />
+        </a-card>
+      </div>
+      <div class="table-panel">
+        <a-card :bordered="false" class="fill-card">
+      <div class="toolbar-row">
         <a-space>
           <a-button type="primary" status="warning" :loading="rebuilding" @click="handleRebuild">
             补偿重建
@@ -483,7 +520,9 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
             </template>
           </a-popover>
         </a-space>
+        <span class="scope-summary">当前范围：{{ selectedScopeTitle }}</span>
       </div>
+      <div ref="tableWrap" class="table-fill">
 <a-table
         :columns="visibleColumns"
         :data="dataList"
@@ -498,7 +537,7 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
           pageSizeOptions: [10, 20, 50, 100],
         }"
         row-key="txn_code"
-        :scroll="{ minWidth: 2000, y: tableHeight }"
+        :scroll="{ minWidth: 1600, y: tableHeight }"
         @page-change="handlePageChange"
         @page-size-change="handlePageSizeChange"
       >
@@ -537,7 +576,9 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
           </a-space>
         </template>
       </a-table>
-    </a-card>
+      </div>
+        </a-card>
+      </div>
     </div>
       </a-tab-pane>
       <a-tab-pane key="conc" title="并发基准">
@@ -586,5 +627,58 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
 }
 .stats-spin {
   /* Arco spin centered in stats row */
+}
+.toolbar-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.scope-summary {
+  color: var(--color-text-2);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.benchmark-layout {
+  display: flex;
+  gap: 8px;
+}
+.tree-panel {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 300px;
+  height: 650px;
+  min-height: 0;
+}
+.fill-card {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.fill-card :deep(.arco-card-body) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.tree-fill {
+  flex: 1;
+  min-height: 0;
+}
+.table-fill {
+  flex: 1;
+  min-height: 0;
+}
+.table-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
 }
 </style>

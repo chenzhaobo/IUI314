@@ -183,6 +183,7 @@ export enum ApiPerfComparison {
 export enum ApiPerfBenchmark {
   report = '/perf/benchmark/report',
   reportStats = '/perf/benchmark/report_stats',
+  scopeTree = '/perf/benchmark/scope_tree',
   trend = '/perf/benchmark/trend',
   targetList = '/perf/benchmark/target_list',
   txnStats = '/perf/benchmark/txn_stats',
