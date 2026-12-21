@@ -7,6 +7,7 @@ import type {
   AgentCoverageGap,
   AgentDispatch,
   AgentFinding,
+  AgentPatternStatus,
   AgentResult,
 } from '@/types/api-agent'
 
@@ -235,6 +236,20 @@ export const CHECKLIST_STATUS_META: Record<AgentChecklistStatus, { label: string
 export function checklistStatusMeta(status?: string | null): { label: string, short: string, color: string } {
   if (status && status in CHECKLIST_STATUS_META)
     return CHECKLIST_STATUS_META[status as AgentChecklistStatus]
+  return { label: status || '--', short: '·', color: 'gray' }
+}
+
+export const PATTERN_STATUS_META: Record<AgentPatternStatus, { label: string, short: string, color: string }> = {
+  pass: { label: '通过', short: '✓', color: 'green' },
+  fail: { label: '不通过', short: '✕', color: 'red' },
+  review: { label: '待确认', short: '?', color: 'orange' },
+  na: { label: '不涉及', short: '–', color: 'gray' },
+  untested: { label: '未测', short: '·', color: 'arcoblue' },
+}
+
+export function patternStatusMeta(status?: string | null): { label: string, short: string, color: string } {
+  if (status && status in PATTERN_STATUS_META)
+    return PATTERN_STATUS_META[status as AgentPatternStatus]
   return { label: status || '--', short: '·', color: 'gray' }
 }
 

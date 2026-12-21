@@ -518,9 +518,63 @@ export interface AgentChecklistSummary {
   legacy_uncovered: number
 }
 
+export type AgentPatternStatus = 'pass' | 'fail' | 'review' | 'na' | 'untested'
+
+export interface AgentPatternCaseView {
+  case_code?: string | null
+  title?: string | null
+  test_type?: string | null
+  test_role?: string | null
+  verdict?: string | null
+  review_verdict?: string | null
+  defect_code?: string | null
+}
+
+export interface AgentPatternBlindGroupView {
+  case_code?: string | null
+  group: string
+  payload?: string | null
+  verdict?: string | null
+  reason?: string | null
+  waived?: boolean
+}
+
+/** 基准测试套路（平台固定目录；状态由用例/盲扫/静态补审确定性派生） */
+export interface AgentPatternItem {
+  code: string
+  checklist_key: string
+  group: string
+  risk: string
+  name: string
+  goal: string
+  method: string
+  payload: string
+  expectation: string
+  roles: string[]
+  tests: string[]
+  status: AgentPatternStatus
+  covered: boolean
+  reasons: string[]
+  cases: AgentPatternCaseView[]
+  blind_groups?: AgentPatternBlindGroupView[]
+  source?: string
+}
+
+export interface AgentPatternSummary {
+  pass: number
+  fail: number
+  review: number
+  na: number
+  untested: number
+  total: number
+  covered?: number
+}
+
 export interface AgentChecklistApi {
   api_path: string
   summary: AgentChecklistSummary
+  pattern_summary?: AgentPatternSummary
+  patterns?: AgentPatternItem[]
   items: AgentChecklistItem[]
 }
 
@@ -529,6 +583,7 @@ export interface AgentChecklist {
   trial_run_id?: string | null
   apis: AgentChecklistApi[]
   summary: AgentChecklistSummary
+  pattern_summary?: AgentPatternSummary
 }
 
 /** 测试环境角色账号（脱敏，不含密码） */

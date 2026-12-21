@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import type { AgentChecklistDefectView, AgentChecklistItem } from '@/types/api-agent'
-import { checklistStatusMeta } from '@/views/sechub/composables/agentRunResultRules'
+import type { AgentChecklistDefectView, AgentChecklistItem, AgentPatternItem } from '@/types/api-agent'
+import { checklistStatusMeta, patternStatusMeta } from '@/views/sechub/composables/agentRunResultRules'
 
 defineProps<{
   apiPath: string
   item: AgentChecklistItem | null
+  patterns?: AgentPatternItem[]
 }>()
 
 const emit = defineEmits<{
@@ -80,6 +81,39 @@ function reviewColor(verdict?: string | null): string {
         </div>
         <div v-else class="muted">
           暂无派生依据
+        </div>
+      </div>
+
+      <div v-if="patterns?.length" class="detail-section">
+        <div class="section-title">
+          基准测试套路（{{ patterns.length }}）
+        </div>
+        <div v-for="p in patterns" :key="p.code" class="pattern-item">
+          <div class="pattern-head">
+            <span class="pattern-code">{{ p.code }}</span>
+            <span class="pattern-name">{{ p.name }}</span>
+            <a-tag :color="patternStatusMeta(p.status).color" size="small">
+              {{ patternStatusMeta(p.status).label }}
+            </a-tag>
+          </div>
+          <div class="pattern-goal">
+            {{ p.goal }}
+          </div>
+          <div class="pattern-line">
+            <span class="pattern-label">方法</span>{{ p.method }}
+          </div>
+          <div class="pattern-line">
+            <span class="pattern-label">样本</span><code>{{ p.payload }}</code>
+          </div>
+          <div class="pattern-line">
+            <span class="pattern-label">判据</span>{{ p.expectation }}
+          </div>
+          <div v-if="p.cases?.length" class="pattern-line">
+            <span class="pattern-label">用例</span>{{ p.cases.map(c => c.case_code || c.title || '用例').join('、') }}
+          </div>
+          <div v-if="p.reasons?.length" class="pattern-reasons">
+            {{ p.reasons.join('；') }}
+          </div>
         </div>
       </div>
 
@@ -193,6 +227,62 @@ function reviewColor(verdict?: string | null): string {
   color: var(--color-text-1);
   font-size: 13px;
   line-height: 1.6;
+}
+.pattern-item {
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  background: var(--color-fill-1);
+  border: 1px solid var(--color-border-2);
+  border-radius: 4px;
+}
+.pattern-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pattern-code {
+  color: var(--color-text-2);
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pattern-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-text-1);
+  font-size: 13px;
+  font-weight: 500;
+}
+.pattern-goal {
+  margin-top: 4px;
+  color: var(--color-text-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.pattern-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--color-text-2);
+  font-size: 12px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+.pattern-line code {
+  font-family: var(--font-mono, monospace);
+  color: var(--color-text-1);
+}
+.pattern-label {
+  flex: 0 0 32px;
+  color: var(--color-text-3);
+}
+.pattern-reasons {
+  margin-top: 4px;
+  color: var(--color-text-3);
+  font-size: 12px;
+  line-height: 1.5;
 }
 .risk-row {
   display: flex;

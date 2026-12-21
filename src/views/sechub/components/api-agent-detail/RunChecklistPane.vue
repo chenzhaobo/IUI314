@@ -14,6 +14,7 @@ import RunChecklistBackfillModal from './RunChecklistBackfillModal.vue'
 import RunChecklistDefectReportModal from './RunChecklistDefectReportModal.vue'
 import RunChecklistItemDrawer from './RunChecklistItemDrawer.vue'
 import RunChecklistMatrix from './RunChecklistMatrix.vue'
+import RunChecklistPatterns from './RunChecklistPatterns.vue'
 
 const props = defineProps<{
   runId: string
@@ -29,7 +30,7 @@ const emit = defineEmits<{
 const CHECKLIST_HINT = '检查项结论由风险自检 risk_profile + 最新一轮试跑结果与复核 + 静态补审确定性派生：不涉及 = 通过（已给反证），待确认不算通过。点击矩阵单元格查看依据、用例与缺陷；按状态筛选时矩阵只保留命中的检查项列。'
 
 const statusFilter = ref<'all' | AgentChecklistStatus | 'uncovered'>('all')
-const viewMode = ref<'matrix' | 'list'>('matrix')
+const viewMode = ref<'matrix' | 'list' | 'patterns'>('matrix')
 
 const summary = computed(() => props.checklist?.summary)
 const groupsData = computed(() => buildChecklistGroups(props.checklist?.apis || []))
@@ -136,6 +137,13 @@ const defectReportVisible = ref(false)
 const defectReportDefect = ref<AgentChecklistDefectView | null>(null)
 const backfillVisible = ref(false)
 
+const detailPatterns = computed(() => {
+  if (!detailItem.value)
+    return []
+  const api = props.checklist?.apis.find(entry => entry.api_path === detailApiPath.value)
+  return (api?.patterns || []).filter(pattern => pattern.checklist_key === detailItem.value?.key)
+})
+
 function openDetail(api: AgentChecklistApi, item: AgentChecklistItem) {
   detailApiPath.value = api.api_path
   detailItem.value = item
@@ -181,6 +189,9 @@ function openDefectFromDrawer(defect: AgentChecklistDefectView) {
           <a-radio value="list">
             列表
           </a-radio>
+          <a-radio value="patterns">
+            基准套路
+          </a-radio>
         </a-radio-group>
         <a-button size="small" type="primary" @click="backfillVisible = true">
           回补检查项
@@ -188,7 +199,7 @@ function openDefectFromDrawer(defect: AgentChecklistDefectView) {
       </div>
     </div>
 
-    <div class="summary-bar">
+    <div v-if="viewMode !== 'patterns'" class="summary-bar">
       <a-radio-group v-model="statusFilter" type="button" size="small">
         <a-radio v-for="opt in filterOptions" :key="opt.value" :value="opt.value">
           {{ opt.label }} {{ opt.count }}
@@ -220,7 +231,7 @@ function openDefectFromDrawer(defect: AgentChecklistDefectView) {
           @select="openDetail"
         />
         <a-table
-          v-else
+          v-else-if="viewMode === 'list'"
           :data="flatRows"
           :pagination="false"
           row-key="key"
@@ -253,6 +264,11 @@ function openDefectFromDrawer(defect: AgentChecklistDefectView) {
             <a-empty description="当前筛选条件下没有检查项" />
           </template>
         </a-table>
+        <RunChecklistPatterns
+          v-else
+          :apis="checklist.apis"
+          :candidates="candidates"
+        />
       </template>
       <a-empty v-else-if="!loading" description="暂无检查项" />
     </a-spin>
@@ -261,6 +277,7 @@ function openDefectFromDrawer(defect: AgentChecklistDefectView) {
       v-model:visible="detailVisible"
       :api-path="detailApiPath"
       :item="detailItem"
+      :patterns="detailPatterns"
       @open-defect="openDefectFromDrawer"
     />
     <RunChecklistDefectReportModal
