@@ -62,6 +62,12 @@ const columns = withTableDefaults([
 const detailLoading = ref(false)
 const detailList = ref<any[]>([])
 const detailScriptName = ref('')
+const detailScope = ref<'key' | 'all'>('key')
+const keyDetailCount = computed(() => detailList.value.filter((r: any) => r.is_key_txn === '1').length)
+const allDetailCount = computed(() => detailList.value.length)
+const detailDisplayList = computed(() =>
+  detailScope.value === 'key' ? detailList.value.filter((r: any) => r.is_key_txn === '1') : detailList.value,
+)
 // 「资源数据」页签按当前明细的 run_id 懒加载（切到该页签才挂载组件）
 const detailRunId = ref('')
 
@@ -94,6 +100,7 @@ async function handleViewDetail(record: any) {
   activeTab.value = 'detail'
   detailLoading.value = true
   detailList.value = []
+  detailScope.value = 'key'
 
   const res = await getAction<any>(ApiPerfReport.detail, { run_id: record.id })
   if (!res) {
@@ -278,14 +285,19 @@ async function handleDownloadJmx(record: any) {
       <!-- 聚合报告明细 -->
       <a-tab-pane key="detail" :title="`聚合报告明细${detailScriptName ? ' — ' + detailScriptName : ''}`">
         <div ref="detailWrap">
-          <div style="margin-bottom: 8px">
+          <div style="margin-bottom: 8px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
             <ConcPromoteButton :run-id="detailRunId" />
+            <a-radio-group v-model="detailScope" type="button" size="small">
+              <a-radio value="key">关键事务 {{ keyDetailCount }}</a-radio>
+              <a-radio value="all">全部 Label {{ allDetailCount }}</a-radio>
+            </a-radio-group>
+            <span class="detail-scope-hint">关键事务为 [A] 标注事务；全部 Label 还包含 loaddata、waitprocess、进度条轮询等脚本辅助采样</span>
           </div>
         <a-card :bordered="false">
 <a-table
   column-resizable
             :loading="detailLoading"
-            :data="detailList"
+            :data="detailDisplayList"
             :columns="detailColumns"
             row-key="id"
             :scroll="{ minWidth: 1700, y: detailTableHeight }"
@@ -333,6 +345,7 @@ async function handleDownloadJmx(record: any) {
 
 <style scoped>
 .perf-report { padding: 0; }
+.detail-scope-hint { color: var(--color-text-3); font-size: 12px; }
 :deep(.total-row) {
   background-color: var(--color-fill-2);
   font-weight: 600;
