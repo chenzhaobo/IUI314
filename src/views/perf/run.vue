@@ -14,9 +14,10 @@ const route = useRoute()
 
 // ── 从 URL 获取 task_id 筛选 ──────────────────────────────────
 const filterTaskId = ref((route.query.task_id as string) || '')
+const initialScriptId = (route.query.script_id as string) || ''
 
 // ── 执行列表 ──────────────────────────────────
-const queryParams = ref({ page_num: 1, page_size: 10, script_id: '', run_status: '', iteration_id: '', task_id: filterTaskId.value })
+const queryParams = ref({ page_num: 1, page_size: 10, script_id: initialScriptId, run_status: '', iteration_id: '', task_id: filterTaskId.value })
 const { isFetching: isLoading, data: rawListData, execute: getList } = useGet<any>(ApiPerfRun.getList, queryParams, { immediate: true })
 const dataList = computed(() => rawListData.value?.list || [])
 const total = computed(() => rawListData.value?.total || 0)

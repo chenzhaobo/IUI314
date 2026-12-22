@@ -5,6 +5,7 @@ import { Message, Modal } from '@arco-design/web-vue'
 import { deleteAction, emptyFilter, formatTime, isFilterActive, postAction, putAction, toServerFilters, useFilterPersistence, useGet, useTableAutoHeight, useToken, withTableDefaults } from '@/hooks'
 import ColumnFilterPanel from '@/components/common/ColumnFilterPanel.vue'
 import { ApiPerfScript, ApiSecProjectGroup, ApiSysDictData, ApiPerfAttachment } from '@/api/apis'
+import ScriptTriggerModal from './components/ScriptTriggerModal.vue'
 
 defineOptions({ name: 'script' })
 
@@ -567,8 +568,39 @@ async function handleDownloadScriptJmx(record: any) {
   }
 }
 
+// ── 触发测试弹窗 ──────────────────────────────────
+const triggerVisible = ref(false)
+const triggerScript = ref<{ id: string; name: string; code?: string } | null>(null)
+
+function handleTriggerTest(record: { id: string; name: string; code?: string }) {
+  triggerScript.value = { id: record.id, name: record.name, code: record.code }
+  triggerVisible.value = true
+}
+
+function handleTriggerSelected() {
+  if (selectedIds.value.length === 0) {
+    Message.warning('请先勾选要测试的脚本')
+    return
+  }
+  if (selectedIds.value.length > 1) {
+    Message.warning('触发测试一次只能选择一个脚本，批量执行请到执行记录页使用批量执行')
+    return
+  }
+  const record = dataList.value.find((s: any) => s.id === selectedIds.value[0])
+  if (!record) {
+    Message.warning('未找到选中的脚本，请刷新后重试')
+    return
+  }
+  handleTriggerTest(record)
+}
+
+function handleTriggered() {
+  getList()
+}
+
 function handleAction(val: string | number | Record<string, any> | undefined, record: any) {
   switch (val) {
+    case 'trigger': handleTriggerTest(record); break
     case 'txn': handleViewTxn(record); break
     case 'reparse': handleReparse(record); break
     case 'autoBind': handleAutoBind(record); break
@@ -928,6 +960,10 @@ const layoutOnlyModel = {}
               <template #icon><icon-link /></template>
               批量自动关联
             </a-button>
+            <a-button type="primary" status="success" :disabled="selectedIds.length === 0" @click="handleTriggerSelected">
+              <template #icon><icon-play-arrow /></template>
+              触发测试
+            </a-button>
             <a-button status="warning" :disabled="selectedIds.length === 0" @click="handleSetOwnerClick">
               <template #icon><icon-user-group /></template>
               设置责任人{{ selectedIds.length > 0 ? `(${selectedIds.length})` : '' }}
@@ -978,6 +1014,7 @@ const layoutOnlyModel = {}
             <a-dropdown @select="(val: string | number | Record<string, any> | undefined) => handleAction(val, record)">
               <a-button type="text" size="small">更多<icon-down /></a-button>
               <template #content>
+                <a-doption value="trigger">触发测试</a-doption>
                 <a-doption value="txn">事务详情 ({{ getTxnSummary(record) }})</a-doption>
                 <a-doption value="reparse">重新解析</a-doption>
                 <a-doption value="autoBind">自动关联</a-doption>
@@ -1271,6 +1308,8 @@ const layoutOnlyModel = {}
         </a-form-item>
       </a-form>
     </a-modal>
+
+    <ScriptTriggerModal v-model:visible="triggerVisible" :script="triggerScript" @triggered="handleTriggered" />
   </div>
 </template>
 
