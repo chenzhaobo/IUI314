@@ -584,7 +584,7 @@ const { tableHeight: buttonTableHeight } = useTableAutoHeight(buttonTableWrap, {
           </a-row>
 
           <div ref="buttonTableWrap" class="table-fill">
-<a-table
+<data-table
   column-resizable
             :loading="buttonLoading"
             :data="buttonList"
@@ -602,7 +602,7 @@ const { tableHeight: buttonTableHeight } = useTableAutoHeight(buttonTableWrap, {
                 @change="() => handleToggleButtonImportant(record)"
               />
             </template>
-          </a-table>
+          </data-table>
           </div>
         </template>
 
@@ -639,7 +639,7 @@ const { tableHeight: buttonTableHeight } = useTableAutoHeight(buttonTableWrap, {
           </div>
 
           <div ref="menuTableWrap" class="table-fill">
-<a-table
+<data-table
   column-resizable
             :loading="menuLoading"
             :data="menuList"
@@ -665,7 +665,7 @@ const { tableHeight: buttonTableHeight } = useTableAutoHeight(buttonTableWrap, {
                 生成脚本
               </a-button>
             </template>
-          </a-table>
+          </data-table>
           </div>
         </template>
       </a-card>

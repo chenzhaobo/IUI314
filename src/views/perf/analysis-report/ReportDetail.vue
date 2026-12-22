@@ -48,7 +48,7 @@
 
       <!-- 关联问题列表 -->
       <a-card title="关联问题" size="small" v-if="relatedIssues.length > 0">
-        <a-table :data="relatedIssues" :pagination="false" size="small" column-resizable>
+        <data-table :data="relatedIssues" :pagination="false" size="small" column-resizable>
           <template #columns>
             <a-table-column title="编号" data-index="issue_no" :width="140" ellipsis tooltip />
             <a-table-column title="标题" data-index="title" ellipsis tooltip />
@@ -64,7 +64,7 @@
             </a-table-column>
             <a-table-column title="项目组" data-index="project_group_name" :width="120" ellipsis tooltip />
           </template>
-        </a-table>
+        </data-table>
       </a-card>
     </a-card>
 

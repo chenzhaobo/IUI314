@@ -113,10 +113,10 @@
     </a-card>
 
     <a-card :bordered="false" style="margin-top: 16px" title="临时分析记录">
-      <a-table :data="tasks" :loading="loading" :pagination="false" size="small" row-key="id">
+      <data-table :data="tasks" :loading="loading" :pagination="false" size="small" row-key="id">
         <template #columns>
           <a-table-column title="任务名称" data-index="task_name" :width="200" ellipsis tooltip />
-          <a-table-column title="维度" :width="200">
+          <a-table-column data-index="target_dimensions" title="维度" :width="200">
             <template #cell="{ record }">
               <a-tag v-for="(d, i) in parseDims(record.target_dimensions)" :key="i" size="small" style="margin: 1px">
                 {{ d.form_id }}{{ d.event_name ? '/' + d.event_name : '/*' }}
@@ -125,13 +125,13 @@
             </template>
           </a-table-column>
           <a-table-column title="维度值" data-index="dimension_value" :width="120" ellipsis />
-          <a-table-column title="最近运行" :width="150">
+          <a-table-column data-index="last_run_date" title="最近运行" :width="150">
             <template #cell="{ record }">
               <span v-if="record.last_run_date">{{ String(record.last_run_date).slice(0, 10) }}</span>
               <span v-else style="color: #c9cdd4">未运行</span>
             </template>
           </a-table-column>
-          <a-table-column title="状态" :width="100">
+          <a-table-column data-index="last_run_status" title="状态" :width="100">
             <template #cell="{ record }">
               <a-tag :color="runColor(record.last_run_status)" size="small">{{ runText(record.last_run_status) }}</a-tag>
             </template>
@@ -148,27 +148,27 @@
             </template>
           </a-table-column>
         </template>
-      </a-table>
+      </data-table>
     </a-card>
 
     <a-drawer v-model:visible="runsVisible" :width="'70vw'" :title="`运行记录 — ${current?.task_name || ''}`">
-      <a-table :data="runs" :pagination="false" size="small" row-key="id">
+      <data-table :data="runs" :pagination="false" size="small" row-key="id">
         <template #columns>
-          <a-table-column title="数据日期" :width="110">
+          <a-table-column data-index="run_date" title="数据日期" :width="110">
             <template #cell="{ record }">{{ String(record.run_date || '').slice(0, 10) }}</template>
           </a-table-column>
           <a-table-column title="阶段" data-index="stage" :width="150" />
-          <a-table-column title="状态" :width="90">
+          <a-table-column data-index="status" title="状态" :width="90">
             <template #cell="{ record }">
               <a-tag :color="runColor(record.status)" size="small">{{ runText(record.status) }}</a-tag>
             </template>
           </a-table-column>
-          <a-table-column title="进度" :width="100">
+          <a-table-column data-index="done_items" title="进度" :width="100">
             <template #cell="{ record }">{{ record.done_items }}/{{ record.total_items }}</template>
           </a-table-column>
           <a-table-column title="失败原因" data-index="error_message" ellipsis tooltip />
         </template>
-      </a-table>
+      </data-table>
     </a-drawer>
   </div>
 </template>

@@ -69,29 +69,29 @@ function fmtDelta(value: number | null | undefined): string {
 }
 
 const columns = withTableDefaults([
-  { title: '事件', slotName: 'event', width: 120 },
-  { title: '应用 / 实例', slotName: 'instance', width: 220 },
+  { title: '事件', dataIndex: 'event', slotName: 'event', width: 120 },
+  { title: '应用 / 实例', dataIndex: 'app_name', slotName: 'instance', width: 220 },
   { title: 'Pod', dataIndex: 'pod_name', width: 220 },
-  { title: '归因', slotName: 'attribution', width: 160 },
-  { title: '状态', slotName: 'status', width: 200 },
-  { title: '触发方式', slotName: 'trigger', width: 100 },
-  { title: '大小', slotName: 'size', width: 90 },
-  { title: '采集时间', slotName: 'created', width: 160 },
-  { title: '到期时间', slotName: 'expire', width: 160 },
+  { title: '归因', dataIndex: 'attribution', slotName: 'attribution', width: 160 },
+  { title: '状态', dataIndex: 'status', slotName: 'status', width: 200 },
+  { title: '触发方式', dataIndex: 'trigger', slotName: 'trigger', width: 100 },
+  { title: '大小', dataIndex: 'html_bytes', slotName: 'size', width: 90 },
+  { title: '采集时间', dataIndex: 'created_at', slotName: 'created', width: 160 },
+  { title: '到期时间', dataIndex: 'expire_at', slotName: 'expire', width: 160 },
   { title: '操作', slotName: 'ops', width: 170, fixed: 'right' as const },
 ])
 
 const topColumns = withTableDefaults([
   { title: '方法', dataIndex: 'frame', width: 560 },
-  { title: '自身占比', slotName: 'self', width: 120 },
-  { title: '累计占比', slotName: 'total', width: 120 },
+  { title: '自身占比', dataIndex: 'self_pct', slotName: 'self', width: 120 },
+  { title: '累计占比', dataIndex: 'total_pct', slotName: 'total', width: 120 },
 ])
 
 const diffColumns = withTableDefaults([
   { title: '方法', dataIndex: 'frame', width: 520 },
-  { title: '基准占比', slotName: 'base', width: 120 },
-  { title: '对比占比', slotName: 'cur', width: 120 },
-  { title: '变化(百分点)', slotName: 'delta', width: 140 },
+  { title: '基准占比', dataIndex: 'base_pct', slotName: 'base', width: 120 },
+  { title: '对比占比', dataIndex: 'cur_pct', slotName: 'cur', width: 120 },
+  { title: '变化(百分点)', dataIndex: 'delta', slotName: 'delta', width: 140 },
 ])
 </script>
 
@@ -128,7 +128,7 @@ const diffColumns = withTableDefaults([
         已发起取证跑（新记录 {{ evidenceRunId }}），采样与执行在后台串行进行；完成后可在「报告列表」按该 run 查看火焰图。
       </a-alert>
 
-      <a-table
+      <data-table
         v-model:selected-keys="selectedIds"
         :data="tableRows"
         :loading="loading"
@@ -192,7 +192,7 @@ const diffColumns = withTableDefaults([
             </a-tooltip>
           </a-space>
         </template>
-      </a-table>
+      </data-table>
       <div class="pf-hint m-t-8px">
         勾选两张已归档且可差分的火焰图可做差分（按采集时刻早者为基准）；不可差分的行勾选框不可用。
       </div>
@@ -207,14 +207,14 @@ const diffColumns = withTableDefaults([
           关闭
         </a-button>
       </template>
-      <a-table :data="topRows" :loading="topLoading" :columns="topColumns" :pagination="false" row-key="frame" size="small" :scroll="{ minWidth: 800 }">
+      <data-table :data="topRows" :loading="topLoading" :columns="topColumns" :pagination="false" row-key="frame" size="small" :scroll="{ minWidth: 800 }">
         <template #self="{ record }">
           {{ fmtPct(record.self_pct) }}
         </template>
         <template #total="{ record }">
           {{ fmtPct(record.total_pct) }}
         </template>
-      </a-table>
+      </data-table>
     </a-card>
 
     <a-card v-if="diffLoading || diffRows.length" :bordered="false" size="small" class="m-b-8px">
@@ -226,7 +226,7 @@ const diffColumns = withTableDefaults([
           关闭
         </a-button>
       </template>
-      <a-table :data="diffRows" :loading="diffLoading" :columns="diffColumns" :pagination="false" row-key="frame" size="small" :scroll="{ minWidth: 900 }">
+      <data-table :data="diffRows" :loading="diffLoading" :columns="diffColumns" :pagination="false" row-key="frame" size="small" :scroll="{ minWidth: 900 }">
         <template #base="{ record }">
           {{ fmtPct(record.base_pct) }}
         </template>
@@ -238,7 +238,7 @@ const diffColumns = withTableDefaults([
             {{ fmtDelta(record.delta) }}
           </span>
         </template>
-      </a-table>
+      </data-table>
       <div class="pf-hint m-t-8px">
         按 |变化| 降序；红=对比图中该方法占比升高（变慢），绿=下降。
       </div>

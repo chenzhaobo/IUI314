@@ -1,6 +1,6 @@
 <template>
   <a-modal v-model:visible="visible" title="TraceID 列表" :width="700" :footer="false">
-    <a-table :data="traces" :loading="loading" :pagination="{ pageSize: 10 }" size="small" row-key="trace_id">
+    <data-table :data="traces" :loading="loading" :pagination="{ pageSize: 10 }" size="small" row-key="trace_id">
       <template #columns>
         <a-table-column title="TraceID" data-index="trace_id" :width="250" ellipsis />
         <a-table-column title="耗时(ms)" data-index="cost" :width="100">
@@ -19,7 +19,7 @@
           </template>
         </a-table-column>
       </template>
-    </a-table>
+    </data-table>
   </a-modal>
 </template>
 

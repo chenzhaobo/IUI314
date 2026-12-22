@@ -229,7 +229,7 @@ async function handleHealthCheck(record: any) {
 
     <a-card :bordered="false">
     <div ref="tableWrap">
-<a-table
+<data-table
   column-resizable
         :loading="isLoading"
         :data="dataList"
@@ -266,7 +266,7 @@ async function handleHealthCheck(record: any) {
             </a-popconfirm>
           </a-space>
         </template>
-      </a-table>
+      </data-table>
     </div>
     </a-card>
 

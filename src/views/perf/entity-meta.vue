@@ -211,7 +211,7 @@ const columns: TableColumnData[] = withTableDefaults([
       </template>
 
       <template #default="{ tableHeight }">
-        <a-table
+        <data-table
           :data="rows"
           :columns="columns"
           :loading="loading"
@@ -253,7 +253,7 @@ const columns: TableColumnData[] = withTableDefaults([
           <template #entity_synced_at="{ record }">
             {{ formatTimeText(record.entity_synced_at) }}
           </template>
-        </a-table>
+        </data-table>
       </template>
     </ListPage>
   </div>

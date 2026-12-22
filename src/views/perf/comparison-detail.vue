@@ -261,7 +261,7 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
       </a-form>
 
       <div ref="tableWrap">
-<a-table
+<data-table
   column-resizable
         :columns="detailColumns"
         :data="detailList"
@@ -309,7 +309,7 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
             <a-button type="text" size="small" @click="handleViewTrend(record)">趋势</a-button>
           </a-space>
         </template>
-      </a-table>
+      </data-table>
       </div>
     </a-card>
 

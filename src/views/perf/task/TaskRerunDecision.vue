@@ -19,10 +19,10 @@ const rows = computed(() => sortDecisions(props.view))
 
 const columns = withTableDefaults([
   { title: '脚本', dataIndex: 'script_name', slotName: 'script', width: 260, fixed: 'left' as const },
-  { title: '复跑轮数', slotName: 'rounds', width: 100 },
-  { title: '结论', slotName: 'verdict', width: 120 },
-  { title: '原跑', slotName: 'origin', width: 140 },
-  { title: '最优 run', slotName: 'best', width: 140 },
+  { title: '复跑轮数', dataIndex: 'rounds', slotName: 'rounds', width: 100 },
+  { title: '结论', dataIndex: 'verdict', slotName: 'verdict', width: 120 },
+  { title: '原跑', dataIndex: 'origin_run_id', slotName: 'origin', width: 140 },
+  { title: '最优 run', dataIndex: 'best_run_id', slotName: 'best', width: 140 },
 ])
 
 function shortId(id?: string | null): string {
@@ -37,7 +37,7 @@ function shortId(id?: string | null): string {
     <a-alert v-if="view && !view.decisions.length" type="info">
       {{ view.observe_state === 'env_suspect' ? '疑似环境异常，复跑已暂停' : '本批次没有需要复跑的脚本' }}
     </a-alert>
-    <a-table
+    <data-table
       v-else
       :data="rows"
       :columns="columns"
@@ -68,7 +68,7 @@ function shortId(id?: string | null): string {
         </router-link>
         <span v-else>—</span>
       </template>
-    </a-table>
+    </data-table>
   </div>
 </template>
 

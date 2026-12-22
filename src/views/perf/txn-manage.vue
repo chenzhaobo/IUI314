@@ -583,7 +583,7 @@ const scriptColumns = [
         </template>
 
         <div ref="tableWrap" class="table-fill">
-<a-table
+<data-table
   column-resizable
           :columns="columns"
           :data="dataList"
@@ -621,7 +621,7 @@ const scriptColumns = [
           <template #action="{ record }">
             <a-button type="text" size="small" @click="handleEdit(record)">编辑</a-button>
           </template>
-        </a-table>
+        </data-table>
         </div>
       </a-card>
     </div>
@@ -665,7 +665,7 @@ const scriptColumns = [
 
     <!-- 脚本关联抽屉 -->
     <a-drawer v-model:visible="scriptDrawerVisible" :width="720" :title="`关联脚本 - ${scriptDrawerTxnName}`">
-<a-table
+<data-table
   column-resizable
         :columns="scriptColumns"
         :data="scriptListData || []"
@@ -675,7 +675,7 @@ const scriptColumns = [
         size="small"
       >
         <template #last_run_at="{ record }">{{ formatTime(record.last_run_at) }}</template>
-      </a-table>
+      </data-table>
     </a-drawer>
   </div>
 </template>

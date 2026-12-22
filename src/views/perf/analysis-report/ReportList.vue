@@ -451,7 +451,7 @@ async function handleDailyExport(record: any) {
       </a-row>
 
       <div ref="tableWrap">
-        <a-table
+        <data-table
           :data="tableData" :loading="loading" :pagination="pagination" column-resizable :scroll="{ y: tableHeight }" @page-change="handlePageChange"
           @page-size-change="handlePageSizeChange"
         >
@@ -462,13 +462,13 @@ async function handleDailyExport(record: any) {
                 {{ typeText(record.analysis_type) }}
               </template>
             </a-table-column>
-            <a-table-column title="维度" :width="120">
+            <a-table-column data-index="dimension_type" title="维度" :width="120">
               <template #cell="{ record }">
                 <span v-if="record.dimension_type">{{ dimensionTypeText(record.dimension_type) }} / {{ record.dimension_value }}</span>
                 <span v-else>--</span>
               </template>
             </a-table-column>
-            <a-table-column title="周期" :width="180">
+            <a-table-column data-index="period_start" title="周期" :width="180">
               <template #cell="{ record }">
                 {{ record.period_start }} ~ {{ record.period_end }}
               </template>
@@ -482,7 +482,7 @@ async function handleDailyExport(record: any) {
                 </a-tag>
               </template>
             </a-table-column>
-            <a-table-column title="创建时间" :width="180" ellipsis tooltip>
+            <a-table-column data-index="created_at" title="创建时间" :width="180" ellipsis tooltip>
               <template #cell="{ record }">
                 {{ formatTime(record.created_at) }}
               </template>
@@ -532,7 +532,7 @@ async function handleDailyExport(record: any) {
               </template>
             </a-table-column>
           </template>
-        </a-table>
+        </data-table>
       </div>
     </a-card>
 
@@ -681,7 +681,7 @@ async function handleDailyExport(record: any) {
                 <a-descriptions-item label="实际覆盖">{{ coverageBrief.totals?.slow_covered_pct ?? 0 }}%</a-descriptions-item>
               </a-descriptions>
               <a-divider>版本覆盖</a-divider>
-              <a-table :data="coverageBrief.by_version || []" size="small" :pagination="false" row-key="product_version" style="margin-bottom: 12px">
+              <data-table :data="coverageBrief.by_version || []" size="small" :pagination="false" row-key="product_version" style="margin-bottom: 12px">
                 <template #columns>
                   <a-table-column title="版本" data-index="product_version" />
                   <a-table-column title="慢请求" data-index="slow_count" :width="90" />
@@ -690,11 +690,11 @@ async function handleDailyExport(record: any) {
                   <a-table-column title="计划覆盖" data-index="selected_pct" :width="100" />
                   <a-table-column title="实际覆盖" data-index="actual_covered_pct" :width="100" />
                 </template>
-              </a-table>
+              </data-table>
               <a-divider>低覆盖客户/版本层</a-divider>
-              <a-table :data="coverageBrief.top_low_coverage || []" size="small" :pagination="false" row-key="customer_key" style="margin-bottom: 12px">
+              <data-table :data="coverageBrief.top_low_coverage || []" size="small" :pagination="false" row-key="customer_key" style="margin-bottom: 12px">
                 <template #columns>
-                  <a-table-column title="表单 / 操作" :width="220">
+                  <a-table-column data-index="form_id" title="表单 / 操作" :width="220">
                     <template #cell="{ record }">{{ record.form_id }} / {{ record.event_name }} / {{ record.control_name || '空' }}</template>
                   </a-table-column>
                   <a-table-column title="客户" data-index="customer_key" />
@@ -703,7 +703,7 @@ async function handleDailyExport(record: any) {
                   <a-table-column title="选中" data-index="selected_count" :width="80" />
                   <a-table-column title="覆盖" data-index="selected_pct" :width="90" />
                 </template>
-              </a-table>
+              </data-table>
               <div v-if="!coverageBrief.top_low_coverage?.length" class="content-block">暂无低覆盖层</div>
             </div>
             <pre v-else-if="selectedArtifact?.render_type === 'json' && artifactContent" class="json-preview">{{ prettyArtifactJson }}</pre>

@@ -239,7 +239,7 @@ async function handleDownloadJmx(record: any) {
         <!-- 报告列表 -->
         <div ref="listWrap">
         <a-card :bordered="false" title="压测报告列表">
-<a-table
+<data-table
   column-resizable
             :loading="isLoading"
             :data="dataList"
@@ -277,7 +277,7 @@ async function handleDownloadJmx(record: any) {
                 <a-button type="text" size="small" @click="handleDownloadJmx(record)">下载JMX</a-button>
               </a-space>
             </template>
-          </a-table>
+          </data-table>
         </a-card>
         </div>
       </a-tab-pane>
@@ -294,7 +294,7 @@ async function handleDownloadJmx(record: any) {
             <span class="detail-scope-hint">关键事务为 [A] 标注事务；全部 Label 还包含 loaddata、waitprocess、进度条轮询等脚本辅助采样</span>
           </div>
         <a-card :bordered="false">
-<a-table
+<data-table
   column-resizable
             :loading="detailLoading"
             :data="detailDisplayList"
@@ -315,7 +315,7 @@ async function handleDownloadJmx(record: any) {
             <template #d_thr="{ record }">{{ fmt(record.throughput) }}</template>
             <template #d_rcv="{ record }">{{ fmt(record.received_kbps) }}</template>
             <template #d_snt="{ record }">{{ fmt(record.sent_kbps) }}</template>
-          </a-table>
+          </data-table>
         </a-card>
         </div>
       </a-tab-pane>

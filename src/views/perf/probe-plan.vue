@@ -96,7 +96,7 @@ onMounted(() => {
       </template>
 
       <template #default="{ tableHeight }">
-        <a-table
+        <data-table
           :data="plans"
           :loading="loading"
           :pagination="false"
@@ -104,45 +104,45 @@ onMounted(() => {
           :scroll="{ minWidth: 1320, y: tableHeight }"
         >
           <template #columns>
-            <a-table-column title="计划名称" :width="180" fixed="left">
+            <a-table-column data-index="name" title="计划名称" :width="180" fixed="left">
               <template #cell="{ record }">
                 {{ record.name }}
               </template>
             </a-table-column>
-            <a-table-column title="环境" :width="150">
+            <a-table-column data-index="env_name" title="环境" :width="150">
               <template #cell="{ record }">
                 {{ record.env_name || record.env_id }}
               </template>
             </a-table-column>
-            <a-table-column title="脚本" :width="170">
+            <a-table-column data-index="script_name" title="脚本" :width="170">
               <template #cell="{ record }">
                 {{ record.script_name || record.script_id }}
               </template>
             </a-table-column>
-            <a-table-column title="状态" :width="90">
+            <a-table-column data-index="status" title="状态" :width="90">
               <template #cell="{ record }">
                 <a-tag :color="planStatusColor(record.status)" size="small">
                   {{ planStatusText(record.status) }}
                 </a-tag>
               </template>
             </a-table-column>
-            <a-table-column title="当前档位" :width="90">
+            <a-table-column data-index="current_hw_index" title="当前档位" :width="90">
               <template #cell="{ record }">
                 {{ hwPositionText(record) }}
               </template>
             </a-table-column>
-            <a-table-column title="当前步骤" :width="110">
+            <a-table-column data-index="current_step" title="当前步骤" :width="110">
               <template #cell="{ record }">
                 {{ stepText(record.current_step) }}
               </template>
             </a-table-column>
-            <a-table-column title="目标 TPS" :width="100">
+            <a-table-column data-index="target_tps" title="目标 TPS" :width="100">
               <template #cell="{ record }">
                 {{ record.target_tps ?? '倍增模式' }}
               </template>
             </a-table-column>
             <a-table-column title="创建人" :width="100" data-index="created_by" />
-            <a-table-column title="创建时间" :width="160">
+            <a-table-column data-index="created_at" title="创建时间" :width="160">
               <template #cell="{ record }">
                 {{ formatTime(record.created_at) }}
               </template>
@@ -155,7 +155,7 @@ onMounted(() => {
               </template>
             </a-table-column>
           </template>
-        </a-table>
+        </data-table>
       </template>
     </ListPage>
 

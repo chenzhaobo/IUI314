@@ -975,7 +975,7 @@ const layoutOnlyModel = {}
 
     <div ref="tableWrap">
     <a-card :bordered="false">
-<a-table
+<data-table
   column-resizable
         :loading="isLoading"
         :data="dataList"
@@ -1028,7 +1028,7 @@ const layoutOnlyModel = {}
             </a-dropdown>
           </a-space>
         </template>
-      </a-table>
+      </data-table>
     </a-card>
     </div>
 
@@ -1163,7 +1163,7 @@ const layoutOnlyModel = {}
           { label: '[A]关键事务', value: txnDrawerData?.key_txn_count ?? 0 },
           { label: '启用', value: txnDrawerData?.enabled_count ?? 0 },
         ]" :column="3" layout="inline-horizontal" style="margin-bottom: 16px" />
-<a-table
+<data-table
           :data="txnDrawerData?.transactions || []"
           :columns="txnDetailColumns"
           :pagination="false"
@@ -1194,7 +1194,7 @@ const layoutOnlyModel = {}
             <a-tag v-if="record.is_parent" color="orange" size="small">是</a-tag>
             <span v-else>-</span>
           </template>
-        </a-table>
+        </data-table>
       </template>
     </a-drawer>
 
@@ -1244,7 +1244,7 @@ const layoutOnlyModel = {}
           </a-row>
         </a-form>
       </a-card>
-<a-table
+<data-table
   column-resizable
         :loading="attachmentLoading"
         :data="attachmentList"
@@ -1268,12 +1268,12 @@ const layoutOnlyModel = {}
             </a-popconfirm>
           </a-space>
         </template>
-      </a-table>
+      </data-table>
     </a-drawer>
 
     <!-- 版本历史抽屉 -->
     <a-drawer :visible="versionVisible" :width="760" :title="`版本历史 - ${versionScriptName}`" @cancel="versionVisible = false" @ok="versionVisible = false">
-      <a-table
+      <data-table
         column-resizable
         :loading="versionLoading"
         :data="versionList"
@@ -1291,7 +1291,7 @@ const layoutOnlyModel = {}
         <template #v_ops="{ record }">
           <a-button type="text" size="small" @click="handleDownloadVersionJmx(record)">下载JMX</a-button>
         </template>
-      </a-table>
+      </data-table>
     </a-drawer>
 
     <!-- 更新JMX弹窗 -->

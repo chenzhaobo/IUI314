@@ -34,7 +34,7 @@
       <!-- 数据表格 -->
       <!-- 原生 div 挂 ref：组件 ref 拿到的是实例、没有 getBoundingClientRect -->
       <div ref="tableWrap">
-      <a-table :data="tableData" :loading="loading" :pagination="pagination" @page-change="handlePageChange"
+      <data-table :data="tableData" :loading="loading" :pagination="pagination" @page-change="handlePageChange"
  @page-size-change="handlePageSizeChange" row-key="id" :scroll="{ y: tableHeight }">
         <template #columns>
           <a-table-column title="场景名称" data-index="name" :width="200" />
@@ -78,7 +78,7 @@
             </template>
           </a-table-column>
         </template>
-      </a-table>
+      </data-table>
       </div>
     </a-card>
 

@@ -364,7 +364,7 @@ async function handleAddSubmit() {
           </a-button>
         </template>
 
-<a-table
+<data-table
   column-resizable
           :loading="bindLoading"
           :data="bindList"
@@ -387,7 +387,7 @@ async function handleAddSubmit() {
               <a-button type="text" size="small" status="danger">解绑</a-button>
             </a-popconfirm>
           </template>
-        </a-table>
+        </data-table>
       </a-card>
     </div>
 
@@ -395,7 +395,7 @@ async function handleAddSubmit() {
     <a-modal v-model:visible="addVisible" title="添加脚本绑定" :width="900" :ok-loading="addSubmitting" @ok="handleAddSubmit" ok-text="绑定选中">
       <a-input v-model="testScenario" placeholder="测试场景（可选，如：列表查询基准测试）" allow-clear style="margin-bottom: 12px" />
       <a-input-search v-model="scriptQuery.keyword" placeholder="搜索脚本名称/编码" allow-clear style="margin-bottom: 12px" @search="handleScriptSearch" @press-enter="handleScriptSearch" />
-<a-table
+<data-table
   column-resizable
         :loading="scriptLoading"
         :data="allScripts"
@@ -414,12 +414,12 @@ async function handleAddSubmit() {
           <a-tag v-if="boundScriptIds.includes(record.id)" color="arcoblue" size="small">已绑定</a-tag>
           <span v-else style="color: #999">-</span>
         </template>
-      </a-table>
+      </data-table>
     </a-modal>
 
     <!-- 事务按钮详情抽屉 -->
     <a-drawer :visible="txnButtonDrawerVisible" :width="780" :title="txnButtonDrawerTitle" @cancel="txnButtonDrawerVisible = false" @ok="txnButtonDrawerVisible = false">
-<a-table
+<data-table
   column-resizable
         :loading="txnButtonLoading"
         :data="txnButtonList"
@@ -434,7 +434,7 @@ async function handleAddSubmit() {
           <a-tag v-else-if="record.match_status === 'unmatched'" color="orange" size="small">未匹配</a-tag>
           <a-tag v-else color="gray" size="small">无按钮Key</a-tag>
         </template>
-      </a-table>
+      </data-table>
     </a-drawer>
   </div>
 </template>

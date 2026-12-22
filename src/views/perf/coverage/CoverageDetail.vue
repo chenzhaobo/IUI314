@@ -38,7 +38,7 @@
 
       <!-- 数据表格（按钮级明细） -->
       <div ref="tableWrap">
-      <a-table :data="tableData" :loading="loading" :pagination="pagination" @page-change="handlePageChange"
+      <data-table :data="tableData" :loading="loading" :pagination="pagination" @page-change="handlePageChange"
  @page-size-change="handlePageSizeChange" row-key="button_key" size="small" :scroll="{ y: tableHeight }">
         <template #columns>
           <a-table-column title="云" data-index="cloud_name" :width="100" ellipsis />
@@ -68,7 +68,7 @@
             </template>
           </a-table-column>
         </template>
-      </a-table>
+      </data-table>
       </div>
     </a-card>
   </div>

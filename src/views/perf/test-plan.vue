@@ -565,7 +565,7 @@ async function handleTriggerSubmit() {
 
       <div ref="tableWrap">
       <a-card :bordered="false">
-<a-table
+<data-table
   column-resizable
           :loading="isLoading"
           :data="dataList"
@@ -605,7 +605,7 @@ async function handleTriggerSubmit() {
               </a-popconfirm>
             </a-space>
           </template>
-        </a-table>
+        </data-table>
       </a-card>
       </div>
     </template>
@@ -755,7 +755,7 @@ async function handleTriggerSubmit() {
 
           <a-divider orientation="left">额外脚本（点击切换：添加 ✓ → 排除 ✗ → 移除）</a-divider>
           <a-input-search v-model="scriptSearchKeyword" placeholder="搜索脚本名称/编码/领域" allow-clear style="margin-bottom: 8px" />
-<a-table
+<data-table
   column-resizable
             :data="filteredScripts"
             :pagination="{ pageSize: 10, showTotal: true }"
@@ -779,7 +779,7 @@ async function handleTriggerSubmit() {
             <a-table-column title="脚本名称" data-index="name" :width="250" :ellipsis="true" :tooltip="true" />
             <a-table-column title="编码" data-index="code" :width="150" :ellipsis="true" :tooltip="true" />
             <a-table-column title="领域" data-index="domain" :width="120" :ellipsis="true" :tooltip="true" />
-          </a-table>
+          </data-table>
 
           <div style="margin-top: 16px">
             <a-space>
@@ -803,7 +803,7 @@ async function handleTriggerSubmit() {
           <a-statistic title="额外添加" :value="previewData.extra_scripts" />
           <a-statistic title="排除" :value="previewData.excluded" />
         </div>
-<a-table
+<data-table
   column-resizable
           v-if="previewData"
           :data="previewData.scripts"
@@ -818,7 +818,7 @@ async function handleTriggerSubmit() {
               {{ record.source === 'domain' ? '领域' : '额外' }}
             </a-tag>
           </template>
-        </a-table>
+        </data-table>
       </a-spin>
     </a-modal>
 

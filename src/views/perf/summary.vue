@@ -72,7 +72,7 @@ const columns: TableColumnData[] = withTableDefaults([
   { title: '成功', dataIndex: 'success_count', width: 70, align: 'center' },
   { title: '失败', dataIndex: 'failed_count', width: 70, align: 'center' },
   { title: '关键事务数', dataIndex: 'key_txn_count', width: 100, align: 'center' },
-  { title: '通过/失败', width: 100, align: 'center', slotName: 'txn' },
+  { title: '通过/失败', dataIndex: 'key_txn_pass', width: 100, align: 'center', slotName: 'txn' },
   { title: '平均响应(ms)', dataIndex: 'avg_response_ms', width: 120, align: 'right', render: ({ record }: any) => record.avg_response_ms?.toFixed(1) || '-' },
   { title: 'P95(ms)', dataIndex: 'avg_p95_ms', width: 100, align: 'right', render: ({ record }: any) => record.avg_p95_ms?.toFixed(1) || '-' },
   { title: '错误率(%)', dataIndex: 'avg_error_pct', width: 100, align: 'right', render: ({ record }: any) => record.avg_error_pct?.toFixed(2) || '-' },
@@ -91,7 +91,7 @@ const txnColumns: TableColumnData[] = [
   { title: 'P95(ms)', dataIndex: 'p95_ms', width: 100, align: 'right', render: ({ record }: any) => record.p95_ms?.toFixed(1) },
   { title: '错误率(%)', dataIndex: 'error_pct', width: 100, align: 'right', render: ({ record }: any) => record.error_pct?.toFixed(2) },
   { title: '吞吐量', dataIndex: 'throughput', width: 100, align: 'right', render: ({ record }: any) => record.throughput?.toFixed(2) },
-  { title: '状态', width: 80, align: 'center', slotName: 'success' },
+  { title: '状态', dataIndex: 'success', width: 80, align: 'center', slotName: 'success' },
 ]
 </script>
 
@@ -120,7 +120,7 @@ const txnColumns: TableColumnData[] = [
     <!-- 列表 -->
     <div ref="tableWrap">
     <a-card :bordered="false">
-<a-table
+<data-table
   column-resizable
         :columns="columns"
         :data="dataList"
@@ -144,7 +144,7 @@ const txnColumns: TableColumnData[] = [
         <template #action="{ record }">
           <a-button type="text" size="small" @click="handleDetail(record.id)">详情</a-button>
         </template>
-      </a-table>
+      </data-table>
     </a-card>
     </div>
 
@@ -174,11 +174,11 @@ const txnColumns: TableColumnData[] = [
         <a-descriptions-item label="错误率(%)">{{ detailData?.avg_error_pct?.toFixed(2) }}</a-descriptions-item>
         <a-descriptions-item label="吞吐量">{{ detailData?.avg_throughput?.toFixed(2) }}</a-descriptions-item>
       </a-descriptions>
-      <a-table column-resizable :columns="txnColumns" :data="txnList" row-key="txn_code" :pagination="{ pageSize: 10 }" size="small">
+      <data-table column-resizable :columns="txnColumns" :data="txnList" row-key="txn_code" :pagination="{ pageSize: 10 }" size="small">
         <template #success="{ record }">
           <a-tag :color="record.success ? 'green' : 'red'">{{ record.success ? '通过' : '失败' }}</a-tag>
         </template>
-      </a-table>
+      </data-table>
     </a-modal>
   </div>
 </template>

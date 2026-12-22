@@ -54,7 +54,7 @@ function restoreRowClass(record: TableData): string {
       <div class="prp-sec">
         档位明细
       </div>
-      <a-table
+      <data-table
         :data="stageList"
         :pagination="false"
         row-key="rowKey"
@@ -62,49 +62,49 @@ function restoreRowClass(record: TableData): string {
         :scroll="{ x: 990 }"
       >
         <template #columns>
-          <a-table-column title="档位" :width="120">
+          <a-table-column data-index="hwLabel" title="档位" :width="120">
             <template #cell="{ record }">
               {{ record.hwLabel }}
             </template>
           </a-table-column>
-          <a-table-column title="并发" :width="70">
+          <a-table-column data-index="threads" title="并发" :width="70">
             <template #cell="{ record }">
               {{ formatNumber(record.threads, 0) }}
             </template>
           </a-table-column>
-          <a-table-column title="类型" :width="80">
+          <a-table-column data-index="kind" title="类型" :width="80">
             <template #cell="{ record }">
               {{ stageKindText(record.kind) }}
             </template>
           </a-table-column>
-          <a-table-column title="TPS" :width="90">
+          <a-table-column data-index="tps" title="TPS" :width="90">
             <template #cell="{ record }">
               {{ formatMetric(record.tps, 'tps') }}
             </template>
           </a-table-column>
-          <a-table-column title="P95" :width="90">
+          <a-table-column data-index="p95_ms" title="P95" :width="90">
             <template #cell="{ record }">
               {{ formatMetric(record.p95_ms, 'ms') }}
             </template>
           </a-table-column>
-          <a-table-column title="错误" :width="70">
+          <a-table-column data-index="errors" title="错误" :width="70">
             <template #cell="{ record }">
               <span :class="{ 'prp-bad': record.errors > 0 }">{{ formatNumber(record.errors, 0) }}</span>
             </template>
           </a-table-column>
-          <a-table-column title="合格" :width="70">
+          <a-table-column data-index="ok" title="合格" :width="70">
             <template #cell="{ record }">
               <a-tag :color="record.ok ? 'green' : 'red'" size="small">
                 {{ record.ok ? '是' : '否' }}
               </a-tag>
             </template>
           </a-table-column>
-          <a-table-column title="重跑" :width="70">
+          <a-table-column data-index="retried" title="重跑" :width="70">
             <template #cell="{ record }">
               {{ record.retried ? '是' : '—' }}
             </template>
           </a-table-column>
-          <a-table-column title="run" :width="90">
+          <a-table-column data-index="run_id" title="run" :width="90">
             <template #cell="{ record }">
               <router-link
                 v-if="record.run_id"
@@ -115,7 +115,7 @@ function restoreRowClass(record: TableData): string {
               <span v-else>—</span>
             </template>
           </a-table-column>
-          <a-table-column title="并发基准" :width="130">
+          <a-table-column data-index="kind" title="并发基准" :width="130">
             <template #cell="{ record }">
               <!-- 只有「稳定性 + 合格」的档位 run 满足固化前置（rt 稳定、带硬件档位与时长参数） -->
               <ConcPromoteButton
@@ -127,7 +127,7 @@ function restoreRowClass(record: TableData): string {
             </template>
           </a-table-column>
         </template>
-      </a-table>
+      </data-table>
 
       <div class="prp-sec">
         曲线 1 · 各档位「并发 → TPS / P95」
@@ -171,7 +171,7 @@ function restoreRowClass(record: TableData): string {
       <div class="prp-sec">
         硬件恢复结果
       </div>
-      <a-table
+      <data-table
         v-if="hasRestore"
         :data="restore?.items ?? []"
         :pagination="false"
@@ -185,7 +185,7 @@ function restoreRowClass(record: TableData): string {
               {{ restoreActionText(record.action) }}
             </template>
           </a-table-column>
-          <a-table-column title="结果" :width="80">
+          <a-table-column data-index="ok" title="结果" :width="80">
             <template #cell="{ record }">
               <a-tag :color="record.ok ? 'green' : 'red'" size="small">
                 {{ record.ok ? '成功' : '失败' }}
@@ -194,7 +194,7 @@ function restoreRowClass(record: TableData): string {
           </a-table-column>
           <a-table-column title="详情" data-index="detail" />
         </template>
-      </a-table>
+      </data-table>
       <a-alert
         v-else-if="restore"
         type="success"

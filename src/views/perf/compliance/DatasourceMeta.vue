@@ -18,9 +18,9 @@
 
       <!-- 原生 div 挂 ref：组件 ref 拿到的是实例、没有 getBoundingClientRect -->
       <div ref="tableWrap">
-      <a-table :data="list" :loading="loading" :pagination="false" row-key="id" :scroll="{ y: tableHeight }">
+      <data-table :data="list" :loading="loading" :pagination="false" row-key="id" :scroll="{ y: tableHeight }">
         <template #columns>
-          <a-table-column title="产品线" :width="90">
+          <a-table-column data-index="product_line" title="产品线" :width="90">
             <template #cell="{ record }">
               <a-tag :color="record.product_line === '星空' ? 'purple' : 'blue'" size="small">{{ record.product_line }}</a-tag>
             </template>
@@ -30,19 +30,19 @@
           <a-table-column title="全名" data-index="full_name" ellipsis />
           <a-table-column title="后端" data-index="database_backend" :width="80" />
           <a-table-column title="字段数" data-index="column_count" :width="80" />
-          <a-table-column title="状态" :width="80">
+          <a-table-column data-index="status" title="状态" :width="80">
             <template #cell="{ record }">
               <a-tag :color="record.status === '1' ? 'green' : 'red'" size="small">{{ record.status === '1' ? '启用' : '停用' }}</a-tag>
             </template>
           </a-table-column>
-          <a-table-column title="更新时间" :width="160"><template #cell="{ record }">{{ formatTime(record.updated_at) }}</template></a-table-column>
+          <a-table-column data-index="updated_at" title="更新时间" :width="160"><template #cell="{ record }">{{ formatTime(record.updated_at) }}</template></a-table-column>
           <a-table-column title="操作" :width="100" fixed="right">
             <template #cell="{ record }">
               <a-link @click="openDetail(record)">查看详情</a-link>
             </template>
           </a-table-column>
         </template>
-      </a-table>
+      </data-table>
       </div>
     </a-card>
 
@@ -72,17 +72,17 @@
 
           <!-- 预置指标 -->
           <a-typography-title :heading="6" style="margin-top: 16px">预置指标（{{ detail.metrics.length }}）</a-typography-title>
-          <a-table :data="detail.metrics" :pagination="false" size="small" row-key="metric_name">
+          <data-table :data="detail.metrics" :pagination="false" size="small" row-key="metric_name">
             <template #columns>
               <a-table-column title="指标名" data-index="metric_name" :width="140" />
               <a-table-column title="显示名" data-index="verbose_name" :width="160" />
               <a-table-column title="表达式" data-index="expression" ellipsis />
             </template>
-          </a-table>
+          </data-table>
 
           <!-- 字段明细 -->
           <a-typography-title :heading="6" style="margin-top: 16px">字段明细（{{ detail.columns.length }}）</a-typography-title>
-          <a-table :data="detail.columns" :pagination="false" size="small" row-key="id" :scroll="{ y: 420 }">
+          <data-table :data="detail.columns" :pagination="false" size="small" row-key="id" :scroll="{ y: 420 }">
             <template #columns>
               <a-table-column title="#" data-index="sort_order" :width="50" />
               <a-table-column title="字段名" data-index="column_name" :width="180" />
@@ -93,20 +93,20 @@
               <a-table-column title="表达式" data-index="expression" ellipsis>
                 <template #cell="{ record }">{{ record.expression || '-' }}</template>
               </a-table-column>
-              <a-table-column title="时间列" :width="70">
+              <a-table-column data-index="is_dttm" title="时间列" :width="70">
                 <template #cell="{ record }">
                   <a-tag v-if="record.is_dttm === '1'" color="orange" size="small">是</a-tag>
                   <span v-else style="color: #999">否</span>
                 </template>
               </a-table-column>
-              <a-table-column title="可过滤" :width="70">
+              <a-table-column data-index="filterable" title="可过滤" :width="70">
                 <template #cell="{ record }">{{ record.filterable === '1' ? '是' : '否' }}</template>
               </a-table-column>
-              <a-table-column title="可分组" :width="70">
+              <a-table-column data-index="groupby" title="可分组" :width="70">
                 <template #cell="{ record }">{{ record.groupby === '1' ? '是' : '否' }}</template>
               </a-table-column>
             </template>
-          </a-table>
+          </data-table>
         </template>
       </a-spin>
     </a-drawer>

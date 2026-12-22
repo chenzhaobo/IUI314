@@ -348,7 +348,7 @@ async function handleBatchSubmit() {
 
     <div ref="tableWrap">
     <a-card :bordered="false">
-      <a-table column-resizable :loading="isLoading" :data="dataList" :columns="columns"
+      <data-table column-resizable :loading="isLoading" :data="dataList" :columns="columns"
         :pagination="{ total, current: queryParams.page_num, pageSize: queryParams.page_size, showTotal: true, showPageSize: true }"
         row-key="id" :scroll="{ y: tableHeight }" @page-change="handlePageChange"
  @page-size-change="handlePageSizeChange">
@@ -386,7 +386,7 @@ async function handleBatchSubmit() {
             <a-button v-if="record.run_status === 'failed' || record.run_status === 'timeout' || record.run_status === 'cancelled'" type="text" size="small" status="warning" :loading="retryingRunIds.has(record.id)" @click="handleRetry(record)">重试</a-button>
           </a-space>
         </template>
-      </a-table>
+      </data-table>
     </a-card>
     </div>
 

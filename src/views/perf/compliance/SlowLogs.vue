@@ -274,7 +274,7 @@ watch(() => route.query, () => {
       </a-row>
 
       <div ref="tableWrap">
-        <a-table
+        <data-table
           :data="filteredFiles"
           :loading="loading"
           :pagination="{ showTotal: true, showPageSize: true, defaultPageSize: 50 }"
@@ -289,22 +289,22 @@ watch(() => route.query, () => {
                 {{ operationLabel(record) }}
               </template>
             </a-table-column>
-            <a-table-column title="客户" :width="200" ellipsis tooltip>
+            <a-table-column data-index="customer_name" title="客户" :width="200" ellipsis tooltip>
               <template #cell="{ record }">
                 {{ record.customer_name || record.tenant_key || '—' }}
               </template>
             </a-table-column>
-            <a-table-column title="产品版本" :width="120" ellipsis tooltip>
+            <a-table-column data-index="product_version" title="产品版本" :width="120" ellipsis tooltip>
               <template #cell="{ record }">
                 {{ record.product_version || '—' }}
               </template>
             </a-table-column>
-            <a-table-column title="苍穹版本" :width="120" ellipsis tooltip>
+            <a-table-column data-index="cosmic_version" title="苍穹版本" :width="120" ellipsis tooltip>
               <template #cell="{ record }">
                 {{ record.cosmic_version || '—' }}
               </template>
             </a-table-column>
-            <a-table-column title="需要处理" :width="90" align="center">
+            <a-table-column data-index="needs_processing" title="需要处理" :width="90" align="center">
               <template #cell="{ record }">
                 <a-tag v-if="record.needs_processing === true" color="green" size="small">
                   是
@@ -316,17 +316,17 @@ watch(() => route.query, () => {
               </template>
             </a-table-column>
             <a-table-column title="Trace ID" data-index="trace_id" :width="220" ellipsis tooltip />
-            <a-table-column title="耗时(秒)" :width="90" align="right" :sortable="{ sortDirections: ['descend', 'ascend'], sorter: costSorter }">
+            <a-table-column data-index="cost" title="耗时(秒)" :width="90" align="right" :sortable="{ sortDirections: ['descend', 'ascend'], sorter: costSorter }">
               <template #cell="{ record }">
                 {{ record.cost == null ? '--' : (record.cost / 1000).toFixed(3) }}
               </template>
             </a-table-column>
-            <a-table-column title="日志跨度(秒)" :width="110" align="right">
+            <a-table-column data-index="log_span_ms" title="日志跨度(秒)" :width="110" align="right">
               <template #cell="{ record }">
                 {{ record.log_span_ms == null ? '—' : (record.log_span_ms / 1000).toFixed(3) }}
               </template>
             </a-table-column>
-            <a-table-column title="差值(秒)" :width="90" align="right">
+            <a-table-column data-index="log_span_ms" title="差值(秒)" :width="90" align="right">
               <template #cell="{ record }">
                 <span v-if="record.log_span_ms != null && record.cost != null" :style="{ color: record.log_span_ms - record.cost < 0 ? '#f53f3f' : '#00b42a' }">
                   {{ ((record.log_span_ms - record.cost) / 1000).toFixed(3) }}
@@ -335,7 +335,7 @@ watch(() => route.query, () => {
               </template>
             </a-table-column>
             <a-table-column title="文件" data-index="file_name" :width="220" ellipsis tooltip />
-            <a-table-column title="大小" :width="90" align="right">
+            <a-table-column data-index="size" title="大小" :width="90" align="right">
               <template #cell="{ record }">
                 {{ formatSize(record.size) }}
               </template>
@@ -348,7 +348,7 @@ watch(() => route.query, () => {
               </template>
             </a-table-column>
           </template>
-        </a-table>
+        </data-table>
       </div>
     </a-card>
   </div>

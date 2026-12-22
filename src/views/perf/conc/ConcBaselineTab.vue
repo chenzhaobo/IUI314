@@ -120,7 +120,7 @@ const detailColumns: TableColumnData[] = withTableDefaults([
     </div>
 
     <div ref="tableWrap">
-      <a-table
+      <data-table
         :columns="columns"
         :data="rows"
         :loading="loading"
@@ -163,7 +163,7 @@ const detailColumns: TableColumnData[] = withTableDefaults([
             </a-button>
           </a-popconfirm>
         </template>
-      </a-table>
+      </data-table>
     </div>
 
     <!-- 基线明细（baseline/list） -->
@@ -175,7 +175,7 @@ const detailColumns: TableColumnData[] = withTableDefaults([
       <div class="conc-base-sum">
         {{ detailSummary }}
       </div>
-      <a-table
+      <data-table
         :columns="detailColumns"
         :data="detailRows"
         :loading="detailLoading"
@@ -212,7 +212,7 @@ const detailColumns: TableColumnData[] = withTableDefaults([
         <template #confirmed_at="{ record }">
           {{ formatTime(record.confirmed_at) }}
         </template>
-      </a-table>
+      </data-table>
     </a-drawer>
   </div>
 </template>

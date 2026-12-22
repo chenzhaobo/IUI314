@@ -77,15 +77,15 @@
 
         <!-- 应用优先级表格 -->
         <div ref="tableWrap">
-        <a-table :data="domainData.apps" :pagination="{ pageSize: 20, showTotal: true }" size="small" row-key="app_number" column-resizable :scroll="{ y: tableHeight }"
+        <data-table :data="domainData.apps" :pagination="{ pageSize: 20, showTotal: true }" size="small" row-key="app_number" column-resizable :scroll="{ y: tableHeight }"
           :expandable="{ expandedRowKeys: expandedApps }"
           @expanded-change="(keys: (string | number)[]) => expandedApps = keys.map(String)">
           <template #columns>
             <a-table-column title="优先级" data-index="priority" :width="70" align="center" />
-            <a-table-column title="应用" :width="180">
+            <a-table-column data-index="app_name" title="应用" :width="180">
               <template #cell="{ record }">{{ record.app_name }}（{{ record.app_number }}）</template>
             </a-table-column>
-            <a-table-column title="达标率" :width="100" align="right">
+            <a-table-column data-index="compliance_rate" title="达标率" :width="100" align="right">
               <template #cell="{ record }">
                 <span :style="{ color: record.is_pass ? '#00b42a' : '#f53f3f' }">{{ record.compliance_rate }}%</span>
               </template>
@@ -95,7 +95,7 @@
             </a-table-column>
             <a-table-column title="超3秒数" data-index="over_3s_count" :width="90" align="right" />
             <a-table-column title="总请求数" data-index="total_count" :width="90" align="right" />
-            <a-table-column title="状态" :width="80" align="center">
+            <a-table-column data-index="is_pass" title="状态" :width="80" align="center">
               <template #cell="{ record }">
                 <a-tag :color="record.is_pass ? 'green' : 'red'" size="small">{{ record.is_pass ? '达标' : '未达标' }}</a-tag>
               </template>
@@ -109,22 +109,22 @@
           <template #expand-row="{ record }">
             <div style="padding: 8px 0">
               <b>Top 问题表单：</b>
-              <a-table :data="record.top_forms" size="mini" :pagination="false" row-key="form_id" style="margin-top: 4px" column-resizable>
+              <data-table :data="record.top_forms" size="mini" :pagination="false" row-key="form_id" style="margin-top: 4px" column-resizable>
                 <template #columns>
                   <a-table-column title="表单" data-index="form_id" :width="200" ellipsis tooltip />
                   <a-table-column title="名称" data-index="form_name" :width="150" ellipsis tooltip />
-                  <a-table-column title="达标率" :width="90" align="right">
+                  <a-table-column data-index="compliance_rate" title="达标率" :width="90" align="right">
                     <template #cell="{ record: f }">{{ f.compliance_rate }}%</template>
                   </a-table-column>
                   <a-table-column title="超3秒" data-index="over_3s_count" :width="80" align="right" />
-                  <a-table-column title="平均耗时" :width="100" align="right">
+                  <a-table-column data-index="avg_cost" title="平均耗时" :width="100" align="right">
                     <template #cell="{ record: f }">{{ f.avg_cost }}ms</template>
                   </a-table-column>
                 </template>
-              </a-table>
+              </data-table>
             </div>
           </template>
-        </a-table>
+        </data-table>
         </div>
 
         <!-- 分析指导面板 -->
@@ -169,24 +169,24 @@
 
         <!-- 表单级问题 -->
         <div ref="tableWrap">
-        <a-table :data="appData.forms.filter((f: any) => f.over_3s_count > 0)" :pagination="{ pageSize: 20, showTotal: true }"
+        <data-table :data="appData.forms.filter((f: any) => f.over_3s_count > 0)" :pagination="{ pageSize: 20, showTotal: true }"
           size="small" row-key="form_id" column-resizable :scroll="{ y: tableHeight }">
           <template #columns>
             <a-table-column title="表单" data-index="form_id" :width="200" ellipsis tooltip />
             <a-table-column title="名称" data-index="form_name" :width="150" ellipsis tooltip />
-            <a-table-column title="达标率" :width="90" align="right">
+            <a-table-column data-index="compliance_rate" title="达标率" :width="90" align="right">
               <template #cell="{ record }">
                 <span :style="{ color: record.compliance_rate >= (filters.target_rate || 99) ? '#00b42a' : '#f53f3f' }">{{ record.compliance_rate }}%</span>
               </template>
             </a-table-column>
             <a-table-column title="超3秒" data-index="over_3s_count" :width="80" align="right" />
-            <a-table-column title="平均耗时" :width="100" align="right">
+            <a-table-column data-index="avg_cost" title="平均耗时" :width="100" align="right">
               <template #cell="{ record }">{{ record.avg_cost }}ms</template>
             </a-table-column>
-            <a-table-column title="最大耗时" :width="100" align="right">
+            <a-table-column data-index="max_cost" title="最大耗时" :width="100" align="right">
               <template #cell="{ record }">{{ record.max_cost || '-' }}ms</template>
             </a-table-column>
-            <a-table-column title="慢请求" :width="80" align="center">
+            <a-table-column data-index="has_traces" title="慢请求" :width="80" align="center">
               <template #cell="{ record }">
                 <a-tag :color="record.has_traces ? 'green' : 'gray'" size="small">{{ record.has_traces ? '有' : '无' }}</a-tag>
               </template>
@@ -202,7 +202,7 @@
               </template>
             </a-table-column>
           </template>
-        </a-table>
+        </data-table>
         </div>
       </template>
     </a-card>

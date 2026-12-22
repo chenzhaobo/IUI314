@@ -9,17 +9,31 @@ import type { RunRankRow, SeriesGroup } from './types'
 import TimeSeriesChart from '@/components/charts/TimeSeriesChart.vue'
 import { withTableDefaults } from '@/hooks'
 import { formatMetric } from '@/utils/perfFormat'
+import { computed } from 'vue'
 import { EVIDENCE_EVENTS, metricTitle, rowMetrics } from './types'
 
 defineOptions({ name: 'TaskResourceView' })
 
-defineProps<{
+const props = defineProps<{
   seriesGroups: SeriesGroup[]
   markAreas: Array<{ name: string, start_ms: number | null, end_ms: number | null }>
   activeMarkArea: string
   rankRows: RunRankRow[]
   evidenceSubmitting: boolean
 }>()
+
+const tableRows = computed(() => props.rankRows.map((row) => {
+  const metrics = rowMetrics(row)
+  return {
+    ...row,
+    ...metrics,
+    net_cpu: metrics.netCpu,
+    max_cpu: metrics.maxCpu,
+    mem_max: metrics.memMax,
+    throttle_ratio: metrics.throttle,
+    sample_count: metrics.sampleCount,
+  }
+}))
 
 const emit = defineEmits<{
   (e: 'selectRow', row: RunRankRow): void
@@ -32,12 +46,12 @@ const evidenceEvent = defineModel<string>('evidenceEvent', { required: true })
 
 const columns = withTableDefaults([
   { title: '脚本', dataIndex: 'script_name', slotName: 'script', width: 240, fixed: 'left' as const },
-  { title: '净 CPU', slotName: 'net', width: 110 },
-  { title: '峰值 CPU', slotName: 'max', width: 110 },
-  { title: '内存峰值', slotName: 'mem', width: 120 },
-  { title: '限流比例', slotName: 'throttle', width: 100 },
-  { title: '点数', slotName: 'samples', width: 90 },
-  { title: '置信度', slotName: 'confidence', width: 100 },
+  { title: '净 CPU', dataIndex: 'net_cpu', slotName: 'net', width: 110 },
+  { title: '峰值 CPU', dataIndex: 'max_cpu', slotName: 'max', width: 110 },
+  { title: '内存峰值', dataIndex: 'mem_max', slotName: 'mem', width: 120 },
+  { title: '限流比例', dataIndex: 'throttle_ratio', slotName: 'throttle', width: 100 },
+  { title: '点数', dataIndex: 'sample_count', slotName: 'samples', width: 90 },
+  { title: '置信度', dataIndex: 'confidence', slotName: 'confidence', width: 100 },
 ])
 
 // Arco 的 row-click 回调给的是 TableData（Record<string, any>），行数据由 row-key 保证形状
@@ -92,9 +106,9 @@ function handleRowClick(record: TableData) {
           </a-tooltip>
         </a-space>
       </template>
-      <a-table
+      <data-table
         v-model:selected-keys="selectedRunIds"
-        :data="rankRows"
+        :data="tableRows"
         :columns="columns"
         :pagination="false"
         row-key="run_id"
@@ -126,7 +140,7 @@ function handleRowClick(record: TableData) {
             {{ rowMetrics(record).confidence === 'low' ? '低置信' : '高置信' }}
           </a-tag>
         </template>
-      </a-table>
+      </data-table>
       <div class="tr-hint m-t-8px">
         取证跑数值不参与基线比对（compare_role=aux）。
       </div>

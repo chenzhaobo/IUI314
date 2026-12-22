@@ -123,27 +123,27 @@ onUnmounted(() => {
         运行流程：收集慢请求 → 下载 Ops 日志 → AI 根因分析 → 生成问题与报告。“重新分析日志”会复用已下载文件，默认只生成新报告，不创建真实问题。
       </a-alert>
       <div ref="tableWrap">
-      <a-table :data="runs" :loading="loading" :pagination="pagination" row-key="id" column-resizable :scroll="{ y: tableHeight }" @page-change="changePage" @page-size-change="changePageSize">
+      <data-table :data="runs" :loading="loading" :pagination="pagination" row-key="id" column-resizable :scroll="{ y: tableHeight }" @page-change="changePage" @page-size-change="changePageSize">
         <template #columns>
           <a-table-column title="运行ID" data-index="id" :width="190" ellipsis tooltip />
-          <a-table-column title="状态" :width="90">
+          <a-table-column data-index="status" title="状态" :width="90">
             <template #cell="{ record }">
               <a-tag :color="statusColor(record.status)">
                 {{ statusText(record.status) }}
               </a-tag>
             </template>
           </a-table-column>
-          <a-table-column title="当前阶段" :width="130">
+          <a-table-column data-index="workflow_stage" title="当前阶段" :width="130">
             <template #cell="{ record }">
               {{ stageText(record.workflow_stage) }}
             </template>
           </a-table-column>
-          <a-table-column title="进度" :width="150">
+          <a-table-column data-index="progress" title="进度" :width="150">
             <template #cell="{ record }">
               <a-progress :percent="record.progress / 100" size="small" />
             </template>
           </a-table-column>
-          <a-table-column title="模型/模式" :width="170">
+          <a-table-column data-index="ai_mode" title="模型/模式" :width="170">
             <template #cell="{ record }">
               {{ parseParams(record.params).model_override || '—' }} / {{ record.ai_mode || 'batch' }}
             </template>
@@ -167,7 +167,7 @@ onUnmounted(() => {
             </template>
           </a-table-column>
         </template>
-      </a-table>
+      </data-table>
       </div>
     </a-card>
 

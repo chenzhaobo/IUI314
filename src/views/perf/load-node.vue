@@ -171,7 +171,7 @@ const statusOptions = [
     </a-card>
 
     <a-card :bordered="false">
-<a-table
+<data-table
   column-resizable
         :loading="isLoading"
         :data="dataList"
@@ -204,7 +204,7 @@ const statusOptions = [
             </a-popconfirm>
           </a-space>
         </template>
-      </a-table>
+      </data-table>
     </a-card>
 
     <!-- 新增/编辑弹窗 -->

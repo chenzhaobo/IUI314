@@ -55,7 +55,7 @@
       <!-- 表格 -->
       <!-- 原生 div 挂 ref：组件 ref 拿到的是实例、没有 getBoundingClientRect -->
       <div ref="tableWrap">
-      <a-table
+      <data-table
         :data="tableData"
         :loading="loading"
         :pagination="pagination"
@@ -114,7 +114,7 @@
             </template>
           </a-table-column>
         </template>
-      </a-table>
+      </data-table>
       </div>
     </a-card>
 

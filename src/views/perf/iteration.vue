@@ -227,7 +227,7 @@ async function handleSetCurrent(record: any) {
     <!-- 表格 -->
     <div ref="tableWrap">
       <a-card :bordered="false">
-        <a-table
+        <data-table
           column-resizable
           :loading="isLoading"
           :data="dataList"
@@ -266,7 +266,7 @@ async function handleSetCurrent(record: any) {
               </a-popconfirm>
             </a-space>
           </template>
-        </a-table>
+        </data-table>
       </a-card>
     </div>
 

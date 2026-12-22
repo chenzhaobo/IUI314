@@ -391,7 +391,7 @@ onUnmounted(() => {
 
       <div ref="tableWrap">
       <!-- 表统计列表 -->
-<a-table
+<data-table
   column-resizable
         v-if="activeTab === 'stats'"
         :loading="statsLoading"
@@ -414,7 +414,7 @@ onUnmounted(() => {
           <a-tag v-else color="green" size="small">估算</a-tag>
         </template>
         <template #synced_at="{ record }">{{ formatTime(record.synced_at) }}</template>
-      </a-table>
+      </data-table>
 
       <!-- 数据库概览 -->
       <div v-else-if="activeTab === 'dbsizes'">
@@ -429,7 +429,7 @@ onUnmounted(() => {
           <a-statistic title="表总数" :value="dbSizesTableTotal" show-group-separator />
         </div>
         <div ref="dbSizesWrap">
-<a-table
+<data-table
   column-resizable
           :loading="dbSizesLoading"
           :data="dbSizesList"

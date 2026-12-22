@@ -398,7 +398,7 @@ function getProgress(record: any): number {
 
     <div ref="tableWrap">
     <a-card :bordered="false">
-<a-table
+<data-table
   column-resizable
         :loading="isLoading"
         :data="dataList"
@@ -440,7 +440,7 @@ function getProgress(record: any): number {
             </a-popconfirm>
           </a-space>
         </template>
-      </a-table>
+      </data-table>
     </a-card>
     </div>
 

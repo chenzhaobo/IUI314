@@ -126,7 +126,7 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
     <!-- 列表 -->
     <div ref="tableWrap">
     <a-card :bordered="false">
-<a-table
+<data-table
   column-resizable
         :columns="columns"
         :data="dataList"
@@ -155,7 +155,7 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
             </a-popconfirm>
           </a-space>
         </template>
-      </a-table>
+      </data-table>
     </a-card>
     </div>
   </div>

@@ -533,7 +533,7 @@ const { tableHeight } = useTableAutoHeight(tableWrap, { fillParent: true })
         <span class="scope-summary">当前范围：{{ selectedScopeTitle }}</span>
       </div>
       <div ref="tableWrap" class="table-fill">
-<a-table
+<data-table
         :columns="visibleColumns"
         :data="dataList"
         :loading="isLoading"
@@ -587,7 +587,7 @@ const { tableHeight } = useTableAutoHeight(tableWrap, { fillParent: true })
             </a-button>
           </a-space>
         </template>
-      </a-table>
+      </data-table>
       </div>
         </a-card>
       </div>

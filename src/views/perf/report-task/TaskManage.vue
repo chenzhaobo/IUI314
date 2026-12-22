@@ -613,9 +613,9 @@ function fmtDuration(seconds?: number) {
 
       <!-- 原生 div 挂 ref：组件 ref 拿到的是实例、没有 getBoundingClientRect -->
       <div ref="tableWrap">
-        <a-table :data="taskList" :loading="loading" :pagination="false" row-key="id" :scroll="{ y: tableHeight }">
+        <data-table :data="taskList" :loading="loading" :pagination="false" row-key="id" :scroll="{ y: tableHeight }">
           <template #columns>
-            <a-table-column title="任务名称" :width="180">
+            <a-table-column data-index="task_name" title="任务名称" :width="180">
               <template #cell="{ record }">
                 <span>{{ record.task_name }}</span>
                 <a-tag v-if="!record.enabled" color="gray" size="small" style="margin-left: 6px">
@@ -623,14 +623,14 @@ function fmtDuration(seconds?: number) {
                 </a-tag>
               </template>
             </a-table-column>
-            <a-table-column title="类型" :width="100">
+            <a-table-column data-index="task_type" title="类型" :width="100">
               <template #cell="{ record }">
                 <a-tag :color="taskTypeColor(record.task_type)" size="small">
                   {{ taskTypeText(record.task_type) }}
                 </a-tag>
               </template>
             </a-table-column>
-            <a-table-column title="维度" :width="170">
+            <a-table-column data-index="dimension_type" title="维度" :width="170">
               <template #cell="{ record }">
                 <a-tag :color="dimTypeColor(record.dimension_type)" size="small">
                   {{ dimTypeText(record.dimension_type) }}
@@ -638,21 +638,21 @@ function fmtDuration(seconds?: number) {
                 <span style="margin-left: 4px">{{ record.dimension_value }}</span>
               </template>
             </a-table-column>
-            <a-table-column title="产品线" :width="80">
+            <a-table-column data-index="product_line" title="产品线" :width="80">
               <template #cell="{ record }">
                 <a-tag :color="record.product_line === '星空' ? 'purple' : 'blue'" size="small">
                   {{ record.product_line || '星瀚' }}
                 </a-tag>
               </template>
             </a-table-column>
-            <a-table-column title="量控" :width="200">
+            <a-table-column data-index="threshold_ms" title="量控" :width="200">
               <template #cell="{ record }">
                 <a-tooltip :content="`超${record.threshold_ms || 3000}ms · 每组合≤${record.daily_limit_per_group || 100}条/天 · 覆盖超量${record.group_top_pct || 80}% · ≤${record.group_max || 200}组合`">
                   <span>{{ record.threshold_ms || 3000 }}ms / {{ record.daily_limit_per_group || 100 }}条 / {{ record.group_top_pct || 80 }}% / {{ record.group_max || 200 }}组</span>
                 </a-tooltip>
               </template>
             </a-table-column>
-            <a-table-column title="执行时间" :width="150" ellipsis tooltip>
+            <a-table-column data-index="cron_expr" title="执行时间" :width="150" ellipsis tooltip>
               <template #cell="{ record }">
                 <span v-if="record.cron_expr">{{ record.cron_expr }}</span>
                 <a-tag v-else color="gray" size="small">
@@ -669,7 +669,7 @@ function fmtDuration(seconds?: number) {
                 <span>{{ scopeSummary(record) }}</span>
               </template>
             </a-table-column>
-            <a-table-column title="推送" :width="70">
+            <a-table-column data-index="push_enabled" title="推送" :width="70">
               <template #cell="{ record }">
                 <a-tag :color="record.push_enabled ? 'green' : 'gray'" size="small">
                   {{ record.push_enabled ? '开' : '关' }}
@@ -677,7 +677,7 @@ function fmtDuration(seconds?: number) {
               </template>
             </a-table-column>
             <a-table-column title="工作目录" data-index="work_dir" ellipsis tooltip :width="180" />
-            <a-table-column title="最近运行" :width="150">
+            <a-table-column data-index="last_run_date" title="最近运行" :width="150">
               <template #cell="{ record }">
                 <template v-if="record.last_run_date">
                   <a-tag :color="runStatusColor(record.last_run_status)" size="small">
@@ -688,7 +688,7 @@ function fmtDuration(seconds?: number) {
                 <span v-else style="color: #999">未运行</span>
               </template>
             </a-table-column>
-            <a-table-column title="启用" :width="70">
+            <a-table-column data-index="enabled" title="启用" :width="70">
               <template #cell="{ record }">
                 <a-switch :model-value="!!record.enabled" size="small" @change="(v: boolean | string | number) => toggleEnabled(record, !!v)" />
               </template>
@@ -716,7 +716,7 @@ function fmtDuration(seconds?: number) {
               </template>
             </a-table-column>
           </template>
-        </a-table>
+        </data-table>
       </div>
     </a-card>
 
@@ -1039,7 +1039,7 @@ function fmtDuration(seconds?: number) {
     <a-drawer v-model:visible="drawerVisible" :title="`运行记录: ${currentTask?.task_name || ''}`" width="90%" :footer="false">
       <!-- 分页：一个任务跑一段时间就有几十上百条阶段记录（每天 5 个阶段，
              重跑还会累计），不分页要一直滚，也看不出总共多少条 -->
-      <a-table
+      <data-table
         :data="runList"
         :loading="runLoading"
         :pagination="{ pageSize: 20, showTotal: true, showPageSize: true }"
@@ -1054,21 +1054,21 @@ function fmtDuration(seconds?: number) {
               {{ attrRangeText(record) || '—' }}
             </template>
           </a-table-column>
-          <a-table-column title="阶段" :width="120">
+          <a-table-column data-index="stage" title="阶段" :width="120">
             <template #cell="{ record }">
               <a-tag size="small">
                 {{ stageText(record.stage) }}
               </a-tag>
             </template>
           </a-table-column>
-          <a-table-column title="状态" :width="82">
+          <a-table-column data-index="status" title="状态" :width="82">
             <template #cell="{ record }">
               <a-tag :color="runStatusColor(record.status)" size="small">
                 {{ runStatusText(record.status) }}
               </a-tag>
             </template>
           </a-table-column>
-          <a-table-column title="进度 / ETA" :width="190">
+          <a-table-column data-index="progress" title="进度 / ETA" :width="190">
             <template #cell="{ record }">
               <a-progress :percent="Math.max(0, Math.min(1, (record.progress || 0) / 100))" size="small" />
               <div class="run-progress-detail">
@@ -1078,7 +1078,7 @@ function fmtDuration(seconds?: number) {
               </div>
             </template>
           </a-table-column>
-          <a-table-column title="心跳" :width="145">
+          <a-table-column data-index="heartbeat_at" title="心跳" :width="145">
             <template #cell="{ record }">
               {{ formatTime(record.heartbeat_at) }}
             </template>
@@ -1087,7 +1087,7 @@ function fmtDuration(seconds?: number) {
                「日期目录不存在: /data/app/report-work/...」这类路径全被吃掉）。
                配 tooltip 让悬停展开；再加原生 title 兜底，
                避免 tooltip 在某些容器里被 overflow 裁掉时完全看不到。 -->
-          <a-table-column title="产物/错误" ellipsis tooltip>
+          <a-table-column data-index="error_message" title="产物/错误" ellipsis tooltip>
             <template #cell="{ record }">
               <span
                 v-if="record.error_message"
@@ -1104,7 +1104,7 @@ function fmtDuration(seconds?: number) {
           </a-table-column>
           <!-- 阶段记录按 (任务,日期,阶段) 原地更新：重跑不会新增行，只有次数会加。
                不显示次数的话，重跑过和没重跑过的记录长得一模一样。 -->
-          <a-table-column title="次数" :width="64" align="center">
+          <a-table-column data-index="attempt" title="次数" :width="64" align="center">
             <template #cell="{ record }">
               <a-tag v-if="(record.attempt || 1) > 1" color="orange" size="small">
                 第 {{ record.attempt }} 次
@@ -1112,17 +1112,17 @@ function fmtDuration(seconds?: number) {
               <span v-else>1</span>
             </template>
           </a-table-column>
-          <a-table-column title="本次开始" :width="140">
+          <a-table-column data-index="started_at" title="本次开始" :width="140">
             <template #cell="{ record }">
               {{ formatTime(record.started_at) }}
             </template>
           </a-table-column>
-          <a-table-column title="本次结束" :width="140">
+          <a-table-column data-index="finished_at" title="本次结束" :width="140">
             <template #cell="{ record }">
               {{ formatTime(record.finished_at) }}
             </template>
           </a-table-column>
-          <a-table-column title="首次创建" :width="140">
+          <a-table-column data-index="created_at" title="首次创建" :width="140">
             <template #cell="{ record }">
               {{ formatTime(record.created_at) }}
             </template>
@@ -1151,7 +1151,7 @@ function fmtDuration(seconds?: number) {
             </template>
           </a-table-column>
         </template>
-      </a-table>
+      </data-table>
     </a-drawer>
 
     <!-- 维度级归因进度：分析单位是「应用+表单+操作」，一个维度一轮 AI 处理 -->
@@ -1194,13 +1194,13 @@ function fmtDuration(seconds?: number) {
           </a-descriptions-item>
         </a-descriptions>
 
-        <a-table :data="dimList" :pagination="{ pageSize: 20, showTotal: true }" size="small" row-key="bucket">
+        <data-table :data="dimList" :pagination="{ pageSize: 20, showTotal: true }" size="small" row-key="bucket">
           <template #columns>
             <a-table-column title="表单" data-index="form_id" :width="170" ellipsis tooltip />
             <a-table-column title="操作" data-index="operation" :width="90" ellipsis tooltip />
             <a-table-column title="慢请求" data-index="slow_count" :width="80" :sortable="{ sortDirections: ['descend'] }" />
             <a-table-column title="日志数" data-index="trace_count" :width="80" />
-            <a-table-column title="状态" :width="90">
+            <a-table-column data-index="status" title="状态" :width="90">
               <template #cell="{ record }">
                 <a-tag :color="dimStatusColor(record.status)" size="small">
                   {{ dimStatusText(record.status) }}
@@ -1209,18 +1209,18 @@ function fmtDuration(seconds?: number) {
             </a-table-column>
             <!-- 线索是正则给 AI 的参考，不是产出目标：同一条 trace 里的慢 SQL、异常、
                  循环往往是同一个根因的不同表现，所以根因数通常远小于线索数 -->
-            <a-table-column title="线索 → 根因" :width="120">
+            <a-table-column data-index="candidate_hint" title="线索 → 根因" :width="120">
               <template #cell="{ record }">
                 {{ record.candidate_hint }} → <strong>{{ record.defect_count }}</strong>
               </template>
             </a-table-column>
-            <a-table-column title="新增 / 复现" :width="100">
+            <a-table-column data-index="new_defect_count" title="新增 / 复现" :width="100">
               <template #cell="{ record }">
                 {{ record.new_defect_count }} / {{ record.recurring_count }}
               </template>
             </a-table-column>
             <a-table-column title="尝试" data-index="attempt" :width="60" />
-            <a-table-column title="错误" ellipsis tooltip>
+            <a-table-column data-index="error_message" title="错误" ellipsis tooltip>
               <template #cell="{ record }">
                 <span v-if="record.error_message" style="color: #f53f3f" :title="record.error_message">
                   {{ record.error_message }}
@@ -1229,7 +1229,7 @@ function fmtDuration(seconds?: number) {
               </template>
             </a-table-column>
           </template>
-        </a-table>
+        </data-table>
       </a-spin>
     </a-drawer>
   </div>

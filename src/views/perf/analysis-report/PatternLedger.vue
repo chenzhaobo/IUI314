@@ -247,7 +247,7 @@
 
           <!-- 表格 -->
           <div ref="tableWrap" class="table-fill">
-          <a-table :data="tableData" :loading="loading" :pagination="pagination" @page-change="handlePageChange"
+          <data-table :data="tableData" :loading="loading" :pagination="pagination" @page-change="handlePageChange"
  @page-size-change="handlePageSizeChange" row-key="id" column-resizable :scroll="{ minWidth: 2140, y: tableHeight }"
  v-model:selected-keys="selectedKeys" :row-selection="rowSelection" @sorter-change="handleSorterChange"
  @filter-change="onEnumFilterChange">
@@ -522,7 +522,7 @@
             <template #filter-updated_at>
               <ColumnFilterPanel v-model="columnFilters.updated_at" @change="onColumnFilterChange" />
             </template>
-          </a-table>
+          </data-table>
           </div>
         </div>
       </div>
@@ -654,11 +654,11 @@
 
       <a-divider>客户×版本演进（事实表）</a-divider>
       <a-spin :loading="scopeLoading" style="display: block">
-        <a-table v-if="scopeVersions.length" :data="scopeVersions" size="small" :pagination="false" row-key="id" style="margin-bottom: 12px">
+        <data-table v-if="scopeVersions.length" :data="scopeVersions" size="small" :pagination="false" row-key="id" style="margin-bottom: 12px">
           <template #columns>
             <a-table-column title="客户" data-index="customer_name" :width="220" ellipsis tooltip />
             <a-table-column title="版本" data-index="product_version" :width="140" />
-            <a-table-column title="状态" :width="130">
+            <a-table-column data-index="state" title="状态" :width="130">
               <template #cell="{ record }">
                 <a-tag :color="versionStateColor(record.state)" size="small">{{ versionStateText(record.state) }}</a-tag>
               </template>
@@ -668,32 +668,32 @@
             <a-table-column title="最近慢请求" data-index="last_slow_count" :width="100" />
             <a-table-column title="来源" data-index="source" :width="110" />
           </template>
-        </a-table>
+        </data-table>
         <div v-else class="content-block">暂无客户×版本记录；历史台账可执行一次 scope 回填。</div>
         <template v-if="scopeFacts.length">
           <div style="margin: 8px 0; color: #86909c; font-size: 12px">
             最近 90 天出现事实（{{ scopeSince }} 起，共 {{ scopeFacts.length }} 条；按日保留）
           </div>
-          <a-table :data="scopeFacts.slice(0, 80)" size="mini" :pagination="false" row-key="id">
+          <data-table :data="scopeFacts.slice(0, 80)" size="mini" :pagination="false" row-key="id">
             <template #columns>
               <a-table-column title="日期" data-index="run_date" :width="100" />
               <a-table-column title="客户" data-index="customer_name" :width="180" ellipsis tooltip />
               <a-table-column title="版本" data-index="product_version" :width="130" />
-              <a-table-column title="表单/按钮" :width="180" ellipsis tooltip>
+              <a-table-column data-index="form_id" title="表单/按钮" :width="180" ellipsis tooltip>
                 <template #cell="{ record }">{{ record.form_id }} / {{ record.control_name || '未归因操作' }}</template>
               </a-table-column>
               <a-table-column title="慢请求" data-index="slow_count" :width="80" />
-              <a-table-column title="选中/成功" :width="90">
+              <a-table-column data-index="selected_count" title="选中/成功" :width="90">
                 <template #cell="{ record }">{{ record.selected_count }} / {{ record.ok_count }}</template>
               </a-table-column>
               <a-table-column title="来源" data-index="source" :width="110" />
             </template>
-          </a-table>
+          </data-table>
         </template>
       </a-spin>
 
       <a-divider>版本 / 客户矩阵</a-divider>
-      <a-table v-if="versionMatrixRows().length" :data="versionMatrixRows()" size="small" :pagination="false" row-key="key" style="margin-bottom: 12px">
+      <data-table v-if="versionMatrixRows().length" :data="versionMatrixRows()" size="small" :pagination="false" row-key="key" style="margin-bottom: 12px">
         <template #columns>
           <a-table-column title="客户" data-index="customer" :width="220" ellipsis tooltip />
           <a-table-column title="影响" data-index="affected" :width="60" />
@@ -705,7 +705,7 @@
           <a-table-column title="失败/无数据" data-index="failed" :width="100" />
           <a-table-column title="来源" data-index="source" :width="130" />
         </template>
-      </a-table>
+      </data-table>
       <div v-else class="content-block">暂无版本矩阵（旧台账或尚无版本证据）</div>
 
       <a-divider>影响客户 (customer_names)</a-divider>

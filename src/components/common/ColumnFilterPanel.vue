@@ -19,6 +19,10 @@ const emit = defineEmits<{
   'update:modelValue': [ColumnFilterState]
   /** 条件变化后通知父组件重新过滤（父组件可能还要重置分页） */
   'change': []
+  /** 点击「筛选」：供通用 DataTable 关闭弹层并提交条件 */
+  'apply': []
+  /** 点击「清空」：供通用 DataTable 重置条件 */
+  'reset': []
 }>()
 
 const ops = computed(() => (props.modelValue.kind === 'number' ? NUMBER_OPS : TEXT_OPS))
@@ -32,6 +36,12 @@ function patch(part: Partial<ColumnFilterState>) {
 function reset() {
   emit('update:modelValue', emptyFilter(props.modelValue.kind))
   emit('change')
+  emit('reset')
+}
+
+function apply() {
+  emit('change')
+  emit('apply')
 }
 </script>
 
@@ -91,7 +101,7 @@ function reset() {
       <a-button size="mini" @click="reset">
         清空
       </a-button>
-      <a-button size="mini" type="primary" @click="emit('change')">
+      <a-button size="mini" type="primary" @click="apply">
         筛选
       </a-button>
     </div>

@@ -90,7 +90,7 @@ function rowClass(record: { confidence?: string | null }): string {
           </a-card>
 
           <a-card :bordered="false" size="small" title="指标（按目标分组）" class="m-b-8px">
-            <a-table
+            <data-table
               :data="metricRows"
               :loading="loading"
               :pagination="false"
@@ -100,7 +100,7 @@ function rowClass(record: { confidence?: string | null }): string {
               :row-class="rowClass"
             >
               <template #columns>
-                <a-table-column title="目标" :width="220">
+                <a-table-column data-index="target_ref" title="目标" :width="220">
                   <template #cell="{ record }">
                     <template v-if="record.groupStart">
                       <a-tag size="small">
@@ -112,32 +112,32 @@ function rowClass(record: { confidence?: string | null }): string {
                 </a-table-column>
                 <a-table-column title="指标" data-index="metric_key" :width="180" />
                 <a-table-column title="单位" data-index="unit" :width="80" />
-                <a-table-column title="均值" :width="110">
+                <a-table-column data-index="avg_value" title="均值" :width="110">
                   <template #cell="{ record }">
                     {{ formatMetric(record.avg_value, record.unit) }}
                   </template>
                 </a-table-column>
-                <a-table-column title="峰值" :width="110">
+                <a-table-column data-index="max_value" title="峰值" :width="110">
                   <template #cell="{ record }">
                     {{ formatMetric(record.max_value, record.unit) }}
                   </template>
                 </a-table-column>
-                <a-table-column title="P95" :width="110">
+                <a-table-column data-index="p95_value" title="P95" :width="110">
                   <template #cell="{ record }">
                     {{ formatMetric(record.p95_value, record.unit) }}
                   </template>
                 </a-table-column>
-                <a-table-column title="净值" :width="110">
+                <a-table-column data-index="net_value" title="净值" :width="110">
                   <template #cell="{ record }">
                     {{ formatMetric(record.net_value, record.unit) }}
                   </template>
                 </a-table-column>
-                <a-table-column title="点数" :width="90">
+                <a-table-column data-index="sample_count" title="点数" :width="90">
                   <template #cell="{ record }">
                     {{ formatNumber(record.sample_count, 0) }}
                   </template>
                 </a-table-column>
-                <a-table-column title="置信度" :width="110">
+                <a-table-column data-index="confidence" title="置信度" :width="110">
                   <template #cell="{ record }">
                     <a-tooltip :content="isLowConfidence(record) ? lowConfidenceTip(record) : '采样点数充足'">
                       <a-tag :color="isLowConfidence(record) ? 'gray' : 'green'" size="small">
@@ -146,7 +146,7 @@ function rowClass(record: { confidence?: string | null }): string {
                     </a-tooltip>
                   </template>
                 </a-table-column>
-                <a-table-column title="PromQL" :width="110">
+                <a-table-column data-index="promql" title="PromQL" :width="110">
                   <template #cell="{ record }">
                     <a-popover position="left" :width="560">
                       <a-button size="mini" type="text">
@@ -161,11 +161,11 @@ function rowClass(record: { confidence?: string | null }): string {
                   </template>
                 </a-table-column>
               </template>
-            </a-table>
+            </data-table>
           </a-card>
 
           <a-card :bordered="false" size="small" title="事务级资源（耗时 ≥ 4 秒）">
-            <a-table
+            <data-table
               :data="txnRows"
               :loading="loading"
               :pagination="false"
@@ -176,33 +176,33 @@ function rowClass(record: { confidence?: string | null }): string {
             >
               <template #columns>
                 <a-table-column title="事务" data-index="txn_label" :width="260" />
-                <a-table-column title="开始(相对)" :width="130">
+                <a-table-column data-index="txn_start_ms" title="开始(相对)" :width="130">
                   <template #cell="{ record }">
                     {{ formatMetric(record.txn_start_ms, 'ms') }}
                   </template>
                 </a-table-column>
-                <a-table-column title="耗时" :width="100">
+                <a-table-column data-index="txn_elapsed_ms" title="耗时" :width="100">
                   <template #cell="{ record }">
                     {{ formatMetric(record.txn_elapsed_ms, 'ms') }}
                   </template>
                 </a-table-column>
                 <a-table-column title="部署" data-index="workload" :width="180" />
-                <a-table-column title="净 CPU" :width="110">
+                <a-table-column data-index="net_cpu" title="净 CPU" :width="110">
                   <template #cell="{ record }">
                     {{ formatMetric(record.net_cpu, 'core') }}
                   </template>
                 </a-table-column>
-                <a-table-column title="峰值 CPU" :width="110">
+                <a-table-column data-index="max_cpu" title="峰值 CPU" :width="110">
                   <template #cell="{ record }">
                     {{ formatMetric(record.max_cpu, 'core') }}
                   </template>
                 </a-table-column>
-                <a-table-column title="点数" :width="90">
+                <a-table-column data-index="sample_count" title="点数" :width="90">
                   <template #cell="{ record }">
                     {{ formatNumber(record.sample_count, 0) }}
                   </template>
                 </a-table-column>
-                <a-table-column title="置信度" :width="110">
+                <a-table-column data-index="confidence" title="置信度" :width="110">
                   <template #cell="{ record }">
                     <a-tooltip :content="isLowConfidence(record) ? lowConfidenceTip(record) : '采样点数充足'">
                       <a-tag :color="isLowConfidence(record) ? 'gray' : 'green'" size="small">
@@ -212,7 +212,7 @@ function rowClass(record: { confidence?: string | null }): string {
                   </template>
                 </a-table-column>
               </template>
-            </a-table>
+            </data-table>
             <div class="rt-hint">
               低于 {{ TXN_RESOURCE_MIN_MS / 1000 }} 秒的事务按 spec 只标低置信、不单独列资源。
             </div>

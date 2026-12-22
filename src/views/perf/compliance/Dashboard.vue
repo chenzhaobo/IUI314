@@ -250,7 +250,7 @@
 
           <!-- 明细表格 -->
           <div ref="tableWrap" style="flex: 1; min-height: 0">
-          <a-table :data="tableData" :loading="tableLoading" :pagination="false" size="small" row-key="code" :scroll="{ y: tableHeight }" style="flex: 1; min-height: 0">
+          <data-table :data="tableData" :loading="tableLoading" :pagination="false" size="small" row-key="code" :scroll="{ y: tableHeight }" style="flex: 1; min-height: 0">
             <template #columns>
               <a-table-column title="名称" data-index="name" :width="180" :sortable="{ sortDirections: ['ascend', 'descend'], sorter: nameSorter }">
                 <template #cell="{ record }">
@@ -312,7 +312,7 @@
                 </template>
               </a-table-column>
             </template>
-          </a-table>
+          </data-table>
           </div>
         </div>
       </div>

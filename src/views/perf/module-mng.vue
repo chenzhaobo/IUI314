@@ -765,7 +765,7 @@ watch(selectedRelationId, () => void loadBranches())
 
     <a-card :bordered="false">
       <div ref="tableWrap">
-        <a-table
+        <data-table
           column-resizable
           :loading="isLoading"
           :data="dataList"
@@ -802,7 +802,7 @@ watch(selectedRelationId, () => void loadBranches())
               </a-popconfirm>
             </a-space>
           </template>
-        </a-table>
+        </data-table>
       </div>
     </a-card>
 
@@ -926,7 +926,7 @@ watch(selectedRelationId, () => void loadBranches())
               刷新
             </a-button>
           </a-space>
-          <a-table :loading="repositoryLoading" :data="repositories" :columns="repositoryColumns" :pagination="false" row-key="relation_id" :scroll="{ minWidth: 1280 }" size="small">
+          <data-table :loading="repositoryLoading" :data="repositories" :columns="repositoryColumns" :pagination="false" row-key="relation_id" :scroll="{ minWidth: 1280 }" size="small">
             <template #repository="{ record }">
               <div>
                 <strong>{{ record.name }}</strong> <a-tag v-if="record.git_url.startsWith('local-test:')" color="orangered">
@@ -966,7 +966,7 @@ watch(selectedRelationId, () => void loadBranches())
                 </a-button>
               </a-space>
             </template>
-          </a-table>
+          </data-table>
 
           <a-card v-if="selectedRepository" title="分支 / Ref checkout" class="m-t-12px" :bordered="true">
             <a-alert v-if="selectedRepository.git_url.startsWith('local-test:')" type="warning" show-icon class="m-b-12px">
@@ -999,7 +999,7 @@ watch(selectedRelationId, () => void loadBranches())
           </a-card>
 
           <a-card title="本次操作任务" class="m-t-12px" :bordered="true">
-            <a-table :data="sourceJobs" :columns="taskColumns" :pagination="false" row-key="job_id" size="small">
+            <data-table :data="sourceJobs" :columns="taskColumns" :pagination="false" row-key="job_id" size="small">
               <template #task_status="{ record }">
                 <StatusBadge :status="record.status" size="small" />
               </template>
@@ -1012,7 +1012,7 @@ watch(selectedRelationId, () => void loadBranches())
                 <span v-else-if="record.output_snapshot_id">snapshot {{ record.output_snapshot_id }}</span>
                 <span v-else>-</span>
               </template>
-            </a-table>
+            </data-table>
           </a-card>
         </a-tab-pane>
       </a-tabs>

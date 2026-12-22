@@ -14,25 +14,25 @@
       </a-alert>
 
       <div ref="tableWrap">
-      <a-table :data="jobs" :loading="loading" :pagination="pagination" row-key="id" column-resizable :scroll="{ y: tableHeight }" @page-change="changePage" @page-size-change="changePageSize">
+      <data-table :data="jobs" :loading="loading" :pagination="pagination" row-key="id" column-resizable :scroll="{ y: tableHeight }" @page-change="changePage" @page-size-change="changePageSize">
         <template #columns>
           <a-table-column title="任务名称" data-index="task_name" :width="190" ellipsis tooltip />
-          <a-table-column title="分析范围" :width="230">
+          <a-table-column data-index="product_line" title="分析范围" :width="230">
             <template #cell="{ record }">
               <div>{{ record.product_line }} / {{ record.app_number || '全部应用' }}</div>
               <div class="muted">{{ record.form_id || '全部表单' }}{{ record.control_name ? ` / ${record.control_name}` : '' }}</div>
             </template>
           </a-table-column>
-          <a-table-column title="时间范围" :width="150">
+          <a-table-column data-index="period_type" title="时间范围" :width="150">
             <template #cell="{ record }">
               <span v-if="record.period_type === 'fixed'">{{ record.period_start }} ~ {{ record.period_end }}</span>
               <span v-else>最近 {{ record.recent_days }} 天</span>
             </template>
           </a-table-column>
-          <a-table-column title="阈值 / 条数" :width="130">
+          <a-table-column data-index="cost_threshold" title="阈值 / 条数" :width="130">
             <template #cell="{ record }">{{ record.cost_threshold }}ms / {{ record.max_traces }}条</template>
           </a-table-column>
-          <a-table-column title="Agent" :width="150">
+          <a-table-column data-index="agent_code" title="Agent" :width="150">
             <template #cell="{ record }">{{ agentDisplayName(record.agent_code) }}</template>
           </a-table-column>
           <a-table-column title="模型" data-index="model" :width="160" ellipsis tooltip />
@@ -43,7 +43,7 @@
               </a-space>
             </template>
           </a-table-column>
-          <a-table-column title="状态" :width="80">
+          <a-table-column data-index="enabled" title="状态" :width="80">
             <template #cell="{ record }"><a-tag :color="record.enabled ? 'green' : 'gray'">{{ record.enabled ? '启用' : '停用' }}</a-tag></template>
           </a-table-column>
           <a-table-column title="更新时间" data-index="updated_at" :width="170" ellipsis tooltip />
@@ -58,7 +58,7 @@
             </template>
           </a-table-column>
         </template>
-      </a-table>
+      </data-table>
       </div>
     </a-card>
 

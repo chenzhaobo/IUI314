@@ -8,16 +8,16 @@
       <!-- 任务列表 -->
       <!-- 原生 div 挂 ref：组件 ref 拿到的是实例、没有 getBoundingClientRect -->
       <div ref="tableWrap">
-      <a-table :data="taskList" :loading="loading" :pagination="pagination" @page-change="handlePageChange"
+      <data-table :data="taskList" :loading="loading" :pagination="pagination" @page-change="handlePageChange"
  @page-size-change="handlePageSizeChange" row-key="id" :scroll="{ y: tableHeight }">
         <template #columns>
-          <a-table-column title="任务名称" :width="220">
+          <a-table-column data-index="name" title="任务名称" :width="220">
             <template #cell="{ record }">
               <span>{{ record.name }}</span>
               <a-tag v-if="record.is_preset === '1'" color="arcoblue" size="small" style="margin-left: 6px">预置</a-tag>
             </template>
           </a-table-column>
-          <a-table-column title="产品线" :width="90">
+          <a-table-column data-index="product_line" title="产品线" :width="90">
             <template #cell="{ record }">
               <a-tag :color="record.product_line === '星空' ? 'purple' : 'blue'" size="small">{{ record.product_line || '星瀚' }}</a-tag>
             </template>
@@ -32,13 +32,13 @@
               </a-tooltip>
             </template>
           </a-table-column>
-          <a-table-column title="定时" :width="140">
+          <a-table-column data-index="schedule_enabled" title="定时" :width="140">
             <template #cell="{ record }">
               <span v-if="record.schedule_enabled === '1'">{{ formatSchedule(record) }}</span>
               <span v-else style="color: #999">关闭</span>
             </template>
           </a-table-column>
-          <a-table-column title="状态" :width="80">
+          <a-table-column data-index="status" title="状态" :width="80">
             <template #cell="{ record }">
               <a-tag :color="record.status === '1' ? 'green' : 'red'" size="small">{{ record.status === '1' ? '启用' : '停用' }}</a-tag>
             </template>
@@ -56,7 +56,7 @@
             </template>
           </a-table-column>
         </template>
-      </a-table>
+      </data-table>
       </div>
     </a-card>
 
@@ -190,14 +190,14 @@
         :style="{ right: `${drawerWidth}px`, zIndex: drawerZIndex }"
         @mousedown.prevent="onDrawerResizeStart"
       />
-      <a-table :data="recordList" :loading="recordLoading" :pagination="false" size="small">
+      <data-table :data="recordList" :loading="recordLoading" :pagination="false" size="small">
         <template #columns>
-          <a-table-column title="状态" :width="100">
+          <a-table-column data-index="status" title="状态" :width="100">
             <template #cell="{ record }">
               <a-tag :color="recordStatusColor(record.status)" size="small">{{ recordStatusText(record.status) }}</a-tag>
             </template>
           </a-table-column>
-          <a-table-column title="进度" :width="190">
+          <a-table-column data-index="progress" title="进度" :width="190">
             <template #cell="{ record }">
               <template v-if="record.status === 'running' || record.status === 'pending'">
                 <a-progress :percent="(record.progress || 0) / 100" size="small" />
@@ -209,13 +209,13 @@
               <span v-else>-</span>
             </template>
           </a-table-column>
-          <a-table-column title="实际条件" ellipsis>
+          <a-table-column data-index="actual_period_start" title="实际条件" ellipsis>
             <template #cell="{ record }">
               <span v-if="record.actual_period_start">{{ record.actual_period_start }} ~ {{ record.actual_period_end }}</span>
               <span v-if="record.actual_app_numbers" style="margin-left: 4px; color: #666">{{ formatApps(record.actual_app_numbers) }}</span>
             </template>
           </a-table-column>
-          <a-table-column title="结果 / 失败原因" :width="200" ellipsis>
+          <a-table-column data-index="error_msg" title="结果 / 失败原因" :width="200" ellipsis>
             <template #cell="{ record }">
               <a-tooltip v-if="recordOutcomeFull(record)" :content="recordOutcomeFull(record)">
                 <span :style="record.error_msg && record.status !== 'success' ? 'color: #f53f3f' : ''">{{ recordOutcome(record) }}</span>
@@ -229,9 +229,9 @@
               <span v-else>-</span>
             </template>
           </a-table-column>
-          <a-table-column title="时间" :width="130"><template #cell="{ record }">{{ formatTime(record.created_at) }}</template></a-table-column>
+          <a-table-column data-index="created_at" title="时间" :width="130"><template #cell="{ record }">{{ formatTime(record.created_at) }}</template></a-table-column>
         </template>
-      </a-table>
+      </data-table>
     </a-drawer>
   </div>
 </template>

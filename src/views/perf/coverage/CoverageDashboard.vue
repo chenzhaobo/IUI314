@@ -87,7 +87,7 @@
           <!-- 明细表格（按钮级，服务端分页） -->
           <div ref="tableWrap" style="flex: 1; min-height: 0">
           <!-- scroll 用 minWidth 而非 x：x 会被 Arco 当成固定 width，容器更宽时表格停在那个宽度、右边留白 -->
-          <a-table
+          <data-table
             :data="detailList"
             :loading="detailLoading"
             :pagination="{ current: detailPage, pageSize: detailPageSize, total: detailTotal, showTotal: true, showPageSize: true }"
@@ -125,7 +125,7 @@
                 </template>
               </a-table-column>
             </template>
-          </a-table>
+          </data-table>
           </div>
         </div>
       </div>

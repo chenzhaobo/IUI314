@@ -185,7 +185,7 @@
             用 minWidth 而非 x：x 会被当成固定 width，容器更宽时表格停在那个宽度、
             右边留白。新增项目组、业务领域后列宽合计约 2215px。
           -->
-            <a-table
+            <data-table
               :data="tableData"
               :loading="loading"
               :pagination="pagination"
@@ -361,7 +361,7 @@
               <template #filter-updated_at>
                 <ColumnFilterPanel v-model="columnFilters.updated_at" @change="onColumnFilterChange" />
               </template>
-            </a-table>
+            </data-table>
         </template>
       </ListPage>
       </a-card>

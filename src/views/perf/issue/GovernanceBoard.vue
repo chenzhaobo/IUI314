@@ -99,9 +99,9 @@ onMounted(() => {
         </span>
       </template>
       <template #default="{ tableHeight }">
-        <a-table :data="rows" :loading="loading" :pagination="false" row-key="project_group_code" :scroll="{ minWidth: 1500, y: tableHeight }" :bordered="{ cell: true }">
+        <data-table :data="rows" :loading="loading" :pagination="false" row-key="project_group_code" :scroll="{ minWidth: 1500, y: tableHeight }" :bordered="{ cell: true }">
           <template #columns>
-            <a-table-column title="项目组" :width="180" fixed="left">
+            <a-table-column data-index="project_group_name" title="项目组" :width="180" fixed="left">
               <template #cell="{ record }">
                 <a-link v-if="record.project_group_code !== TOTAL_CODE" @click="openPlan(record.project_group_code)">
                   {{ record.project_group_name || record.project_group_code }}
@@ -111,7 +111,7 @@ onMounted(() => {
             </a-table-column>
             <a-table-column title="业务领域" data-index="business_area" :width="110" ellipsis tooltip />
             <a-table-column title="达标率">
-              <a-table-column title="达标率" :width="96">
+              <a-table-column data-index="rate" title="达标率" :width="96">
                 <template #cell="{ record }">
                   <span :class="record.pass ? '' : 'fail'">{{ fmtRate(record.rate) }}</span>
                 </template>
@@ -136,7 +136,7 @@ onMounted(() => {
               <a-table-column title="有计划" data-index="issue_with_plan" :width="76" />
               <a-table-column title="未认领" data-index="issue_unclaimed" :width="76" />
               <a-table-column title="处理中" data-index="issue_in_progress" :width="76" />
-              <a-table-column title="逾期" :width="70">
+              <a-table-column data-index="issue_overdue" title="逾期" :width="70">
                 <template #cell="{ record }">
                   <span :class="record.issue_overdue > 0 ? 'fail' : ''">{{ record.issue_overdue }}</span>
                 </template>
@@ -148,7 +148,7 @@ onMounted(() => {
               <a-table-column title="不处理" data-index="issue_wont_fix" :width="76" />
             </a-table-column>
           </template>
-        </a-table>
+        </data-table>
       </template>
     </ListPage>
     <GovernancePlanDrawer v-model:visible="drawerVisible" :query="planQuery" />

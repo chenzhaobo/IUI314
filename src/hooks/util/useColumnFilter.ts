@@ -116,13 +116,18 @@ export function matchFilter(raw: unknown, f: ColumnFilterState): boolean {
   }
 
   const needle = (f.value ?? '').trim()
-  const hay = text.toLowerCase()
   const nee = needle.toLowerCase()
+  // 布尔列展示为 是/否，兼容用户输入 是/否、true/false、1/0
+  const candidates = typeof raw === 'boolean'
+    ? [text, raw ? '是' : '否', raw ? '1' : '0']
+    : [text]
+  const contains = candidates.some(item => item.toLowerCase().includes(nee))
+  const equals = candidates.some(item => item === needle)
   switch (f.op) {
-    case 'eq': return text === needle
-    case 'ne': return text !== needle
-    case 'notContains': return !hay.includes(nee)
-    default: return hay.includes(nee)
+    case 'eq': return equals
+    case 'ne': return !equals
+    case 'notContains': return !contains
+    default: return contains
   }
 }
 

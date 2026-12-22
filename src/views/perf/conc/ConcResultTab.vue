@@ -134,7 +134,7 @@ const columns: TableColumnData[] = withTableDefaults([
     </div>
 
     <div v-else ref="tableWrap">
-      <a-table
+      <data-table
         :columns="columns"
         :data="rows"
         :loading="loading"
@@ -190,7 +190,7 @@ const columns: TableColumnData[] = withTableDefaults([
             </a-button>
           </a-popconfirm>
         </template>
-      </a-table>
+      </data-table>
     </div>
   </div>
 </template>

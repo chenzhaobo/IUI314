@@ -67,7 +67,7 @@ onMounted(() => {
       </template>
 
       <template #default="{ tableHeight }">
-        <a-table
+        <data-table
           column-resizable
           :data="tableRows"
           :loading="loading"
@@ -76,7 +76,7 @@ onMounted(() => {
           :scroll="{ minWidth: 1560, y: tableHeight }"
         >
           <template #columns>
-            <a-table-column title="服务类型" :width="110" fixed="left">
+            <a-table-column data-index="service_type" title="服务类型" :width="110" fixed="left">
               <template #cell="{ record }">
                 <a-tag v-if="record.groupStart" color="arcoblue" size="small">
                   {{ serviceTypeText(record.service_type) }}
@@ -86,31 +86,31 @@ onMounted(() => {
             <a-table-column title="指标 key" data-index="metric_key" :width="170" />
             <a-table-column title="显示名" data-index="display_name" :width="170" />
             <a-table-column title="单位" data-index="unit" :width="70" />
-            <a-table-column title="口径" :width="80">
+            <a-table-column data-index="agg" title="口径" :width="80">
               <template #cell="{ record }">
                 {{ aggText(record.agg) }}
               </template>
             </a-table-column>
-            <a-table-column title="数据源" :width="150">
+            <a-table-column data-index="prom_purpose" title="数据源" :width="150">
               <template #cell="{ record }">
                 {{ promPurposeText(record.prom_purpose) }}
               </template>
             </a-table-column>
-            <a-table-column title="PromQL 模板" :width="320">
+            <a-table-column data-index="promql_tpl" title="PromQL 模板" :width="320">
               <template #cell="{ record }">
                 <a-tooltip :content="record.promql_tpl" position="top">
                   <span class="mt-ellipsis">{{ record.promql_tpl }}</span>
                 </a-tooltip>
               </template>
             </a-table-column>
-            <a-table-column title="来源" :width="90">
+            <a-table-column data-index="source" title="来源" :width="90">
               <template #cell="{ record }">
                 <a-tag :color="isBuiltin(record) ? 'blue' : 'orange'" size="small">
                   {{ isBuiltin(record) ? '内置' : '自定义' }}
                 </a-tag>
               </template>
             </a-table-column>
-            <a-table-column title="启用" :width="80">
+            <a-table-column data-index="enabled" title="启用" :width="80">
               <template #cell="{ record }">
                 <a-switch
                   :model-value="record.enabled"
@@ -121,7 +121,7 @@ onMounted(() => {
               </template>
             </a-table-column>
             <a-table-column title="排序" data-index="sort" :width="70" />
-            <a-table-column title="备注" :width="220">
+            <a-table-column data-index="remark" title="备注" :width="220">
               <template #cell="{ record }">
                 <a-tooltip :content="record.remark || '—'" position="top">
                   <span class="mt-ellipsis">{{ record.remark || '—' }}</span>
@@ -147,7 +147,7 @@ onMounted(() => {
               </template>
             </a-table-column>
           </template>
-        </a-table>
+        </data-table>
       </template>
     </ListPage>
 

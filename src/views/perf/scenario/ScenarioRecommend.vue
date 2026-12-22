@@ -26,7 +26,7 @@
       </a-alert>
 
       <div v-if="recommendList.length > 0" ref="tableWrap">
-      <a-table :data="recommendList" :loading="loading" :pagination="{ pageSize: 20 }" row-key="id" :scroll="{ y: tableHeight }">
+      <data-table :data="recommendList" :loading="loading" :pagination="{ pageSize: 20 }" row-key="id" :scroll="{ y: tableHeight }">
         <template #columns>
           <a-table-column title="应用" data-index="app_name" :width="120" />
           <a-table-column title="表单" data-index="form_name" :width="150" />
@@ -54,7 +54,7 @@
             </template>
           </a-table-column>
         </template>
-      </a-table>
+      </data-table>
       </div>
     </a-card>
   </div>
