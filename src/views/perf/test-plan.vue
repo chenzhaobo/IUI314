@@ -2,9 +2,9 @@
 import type { ColumnFilterState } from '@/hooks'
 import { ref, computed, onMounted, watch } from 'vue'
 import { Message } from '@arco-design/web-vue'
-import { deleteAction, emptyFilter, formatTime, isFilterActive, postAction, putAction, toServerFilters, useFilterPersistence, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { deleteAction, emptyFilter, formatTime, getAction, isFilterActive, postAction, putAction, toServerFilters, useFilterPersistence, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
 import ColumnFilterPanel from '@/components/common/ColumnFilterPanel.vue'
-import { ApiPerfTestPlan, ApiPerfScript, ApiPerfEnv, ApiPerfIteration, ApiSysDictData, ApiPerfLoadNode } from '@/api/apis'
+import { ApiPerfTestPlan, ApiPerfScript, ApiPerfEnv, ApiPerfIteration, ApiPerfLoadNode } from '@/api/apis'
 import ConcProfileSummary from './conc/ConcProfileSummary.vue'
 import { BENCH_MODE_OPTIONS } from './conc/service'
 import { BENCH_MODE_CONCURRENT, BENCH_MODE_SINGLE } from './conc/types'
@@ -88,11 +88,74 @@ const columns = computed(() => withTableDefaults([
   { title: '操作', dataIndex: 'operations', slotName: 'operations', width: 240, fixed: 'right' as const },
 ]))
 
-// ── 业务领域字典（sec_pg_business_area） ──────────────────────────────────
-const { data: domainDictRaw } = useGet<any>(ApiSysDictData.getByType, { dict_type: 'sec_pg_business_area' }, { immediate: true })
-const domainOptions = computed(() => {
-  const list = domainDictRaw.value?.list || domainDictRaw.value || []
-  return list.map((d: any) => ({ label: d.dict_label, value: d.dict_value }))
+// ── 多维度领域配置 ─────────────────────────────────────────────
+interface PlanDimensionItem {
+  dimension_type: string
+  domain_code: string
+  action: string
+  label?: string
+}
+
+interface PlanDimensionOption {
+  value: string
+  label: string
+  count: number
+}
+
+const DIMENSION_TYPE_OPTIONS = [
+  { label: '业务领域', value: 'business_area' },
+  { label: '产品领域', value: 'product_domain' },
+  { label: '项目组', value: 'project_group' },
+  { label: '应用', value: 'app' },
+  { label: '云', value: 'cloud' },
+  { label: '表单', value: 'form' },
+]
+const DIMENSION_TYPE_LABELS: Record<string, string> = {
+  legacy_domain: '旧业务领域',
+  business_area: '业务领域',
+  product_domain: '产品领域',
+  project_group: '项目组',
+  app: '应用',
+  cloud: '云',
+  form: '表单',
+}
+const selectedDimensionType = ref('business_area')
+const dimensionKeyword = ref('')
+const dimensionOptions = ref<PlanDimensionOption[]>([])
+const dimensionLoading = ref(false)
+
+function dimensionTypeLabel(type?: string) {
+  return DIMENSION_TYPE_LABELS[type || 'legacy_domain'] || type || '维度'
+}
+
+function domainKey(type: string, value: string) {
+  return `${type || 'legacy_domain'}:${value}`
+}
+
+async function loadDimensionOptions() {
+  dimensionLoading.value = true
+  try {
+    const data = await getAction<PlanDimensionOption[]>(ApiPerfTestPlan.dimensionOptions, {
+      dimension_type: selectedDimensionType.value,
+      product_line: '星瀚',
+    })
+    dimensionOptions.value = Array.isArray(data) ? data : []
+  }
+  finally {
+    dimensionLoading.value = false
+  }
+}
+
+const filteredDimensionOptions = computed(() => {
+  const kw = dimensionKeyword.value.trim().toLowerCase()
+  if (!kw)
+    return dimensionOptions.value
+  return dimensionOptions.value.filter(opt => opt.label.toLowerCase().includes(kw) || opt.value.toLowerCase().includes(kw))
+})
+
+watch(selectedDimensionType, () => {
+  dimensionKeyword.value = ''
+  loadDimensionOptions()
 })
 
 // ── 脚本列表（额外添加用） ──────────────────────────────────
@@ -110,6 +173,11 @@ const filteredScripts = computed(() => {
 // ── 环境列表 ──────────────────────────────────
 const { data: envData } = useGet<any>(ApiPerfEnv.getList, { page_num: 1, page_size: 100 }, { immediate: true })
 const envOptions = computed(() => (envData.value?.list || []).map((e: any) => ({ label: e.env_name, value: e.id })))
+watch(envOptions, (opts) => {
+  if (viewMode.value === 'edit' && !isEdit.value && !editForm.value.env_id && opts.length)
+    editForm.value.env_id = opts[0].value
+})
+
 function envName(envId?: string | null) {
   if (!envId) return '-'
   const e = envOptions.value.find((o: { label: string; value: string }) => o.value === envId)
@@ -156,7 +224,7 @@ const editForm = ref({
   cron_expr: '',
   schedule_enabled: '0',
   default_iteration_id: '',
-  domains: [] as { domain_code: string; action: string }[],
+  domains: [] as PlanDimensionItem[],
   scripts: [] as { script_id: string; action: string }[],
 })
 
@@ -167,11 +235,13 @@ const scriptDetails = ref<any[]>([])
 
 function handleAdd() {
   isEdit.value = false
+  selectedDimensionType.value = 'business_area'
+  dimensionKeyword.value = ''
   editForm.value = {
     id: '',
     name: '',
     description: '',
-    env_id: '',
+    env_id: envOptions.value[0]?.value || '',
     task_type: 'sequential',
     bench_mode: BENCH_MODE_SINGLE,
     max_concurrency: 1,
@@ -186,6 +256,7 @@ function handleAdd() {
   domainScriptCounts.value = {}
   scriptDetails.value = []
   scriptSearchKeyword.value = ''
+  loadDimensionOptions()
   viewMode.value = 'edit'
 }
 
@@ -199,7 +270,7 @@ async function handleEdit(record: any) {
       id: data.value.plan.id,
       name: data.value.plan.name,
       description: data.value.plan.description || '',
-      env_id: data.value.plan.env_id || '',
+      env_id: data.value.plan.env_id || envOptions.value[0]?.value || '',
       task_type: data.value.plan.task_type,
       bench_mode: data.value.plan.bench_mode === BENCH_MODE_CONCURRENT ? BENCH_MODE_CONCURRENT : BENCH_MODE_SINGLE,
       max_concurrency: data.value.plan.max_concurrency,
@@ -216,16 +287,22 @@ async function handleEdit(record: any) {
       cron_expr: data.value.plan.cron_expr || '',
       schedule_enabled: data.value.plan.schedule_enabled || '0',
       default_iteration_id: data.value.plan.default_iteration_id || '',
-      domains: (data.value.domains || []).map((d: any) => ({ domain_code: d.domain_code, action: d.action })),
+      domains: (data.value.domains || []).map((d: any) => ({
+        dimension_type: d.dimension_type || 'legacy_domain',
+        domain_code: d.domain_code,
+        action: d.action,
+        label: d.label || d.domain_code,
+      })),
       scripts: (data.value.scripts || []).map((s: any) => ({ script_id: s.script_id, action: s.action })),
     }
-    // 存储领域脚本数和脚本详情
+    // 存储各维度选项脚本数和脚本详情
     domainScriptCounts.value = {}
     for (const d of (data.value.domains || [])) {
-      domainScriptCounts.value[d.domain_code] = d.script_count || 0
+      domainScriptCounts.value[domainKey(d.dimension_type || 'legacy_domain', d.domain_code)] = d.script_count || 0
     }
     scriptDetails.value = data.value.script_details || []
     scriptSearchKeyword.value = ''
+    loadDimensionOptions()
     viewMode.value = 'edit'
   }
 }
@@ -235,9 +312,10 @@ function handleBack() {
   getList()
 }
 
-// 领域多选/排除
-function toggleDomain(code: string) {
-  const idx = editForm.value.domains.findIndex(d => d.domain_code === code)
+// 当前维度下多选/排除：包含 -> 排除 -> 移除
+function toggleDomain(value: string) {
+  const type = selectedDimensionType.value
+  const idx = editForm.value.domains.findIndex(d => d.dimension_type === type && d.domain_code === value)
   if (idx >= 0) {
     const d = editForm.value.domains[idx]
     if (d.action === '1') {
@@ -246,14 +324,53 @@ function toggleDomain(code: string) {
       editForm.value.domains.splice(idx, 1)
     }
   } else {
-    editForm.value.domains.push({ domain_code: code, action: '1' })
+    const opt = dimensionOptions.value.find(o => o.value === value)
+    editForm.value.domains.push({ dimension_type: type, domain_code: value, action: '1', label: opt?.label || value })
   }
 }
 
-function domainAction(code: string): string {
-  const d = editForm.value.domains.find(d => d.domain_code === code)
+function domainAction(value: string): string {
+  const d = editForm.value.domains.find(item => item.dimension_type === selectedDimensionType.value && item.domain_code === value)
   return d ? d.action : ''
 }
+
+function domainCount(value: string): number {
+  const key = domainKey(selectedDimensionType.value, value)
+  if (domainScriptCounts.value[key] !== undefined)
+    return domainScriptCounts.value[key]
+  return dimensionOptions.value.find(o => o.value === value)?.count ?? 0
+}
+
+function removeDomainItem(item: PlanDimensionItem) {
+  const idx = editForm.value.domains.indexOf(item)
+  if (idx >= 0)
+    editForm.value.domains.splice(idx, 1)
+}
+
+function selectedDimensionText(item: PlanDimensionItem) {
+  return `${dimensionTypeLabel(item.dimension_type)}: ${item.label || item.domain_code}`
+}
+
+function domainItemCount(item: PlanDimensionItem): number {
+  const key = domainKey(item.dimension_type, item.domain_code)
+  if (domainScriptCounts.value[key] !== undefined)
+    return domainScriptCounts.value[key]
+  if (item.dimension_type === selectedDimensionType.value)
+    return dimensionOptions.value.find(o => o.value === item.domain_code)?.count ?? 0
+  return 0
+}
+
+const selectedDomainSummary = computed(() => {
+  const included = editForm.value.domains.filter(d => d.action === '1')
+  return {
+    count: included.length,
+    scripts: included.reduce((sum, d) => sum + domainItemCount(d), 0),
+  }
+})
+
+onMounted(() => {
+  loadDimensionOptions()
+})
 
 // 脚本多选/排除
 function toggleScript(sid: string) {
@@ -296,7 +413,7 @@ async function handleSave() {
     cron_expr: editForm.value.cron_expr || undefined,
     schedule_enabled: editForm.value.schedule_enabled,
     default_iteration_id: editForm.value.default_iteration_id || undefined,
-    domains: editForm.value.domains,
+    domains: editForm.value.domains.map(d => ({ dimension_type: d.dimension_type, domain_code: d.domain_code, action: d.action })),
     scripts: editForm.value.scripts,
   }
   if (isEdit.value) {
@@ -377,7 +494,7 @@ function handleTrigger(record: any) {
   triggerForm.value = {
     plan_id: record.id,
     iteration_id: currentIterData.value?.id || '',
-    env_id: record.env_id || '',
+    env_id: record.env_id || envOptions.value[0]?.value || '',
     task_name: '',
     threads: undefined,
     rampup: undefined,
@@ -510,7 +627,7 @@ async function handleTriggerSubmit() {
             </a-col>
             <a-col :span="8">
               <a-form-item label="默认环境">
-                <a-select v-model="editForm.env_id" :options="envOptions" placeholder="选择环境" allow-clear />
+                <a-select v-model="editForm.env_id" :options="envOptions" placeholder="选择环境" allow-search allow-clear />
               </a-form-item>
             </a-col>
             <a-col :span="4">
@@ -587,24 +704,52 @@ async function handleTriggerSubmit() {
             </a-col>
           </a-row>
 
-          <a-divider orientation="left">领域配置（点击切换：包含 ✓ → 排除 ✗ → 移除）</a-divider>
-          <div class="domain-tags">
-            <a-tag
-              v-for="opt in domainOptions"
-              :key="opt.value"
-              :color="domainAction(opt.value) === '1' ? 'green' : (domainAction(opt.value) === '0' ? 'red' : 'gray')"
-              class="domain-tag"
-              @click="toggleDomain(opt.value)"
-            >
-              {{ opt.label }}
-              <span v-if="domainAction(opt.value) === '1'"> ✓ ({{ domainScriptCounts[opt.value] ?? 0 }}脚本)</span>
-              <span v-else-if="domainAction(opt.value) === '0'"> ✗</span>
-            </a-tag>
+          <a-divider orientation="left">领域配置（多维度：不同维度为且，同维度多选为或；点击切换 包含 ✓ → 排除 ✗ → 移除）</a-divider>
+          <a-row :gutter="12" align="center">
+            <a-col :span="7">
+              <a-select v-model="selectedDimensionType" :options="DIMENSION_TYPE_OPTIONS" placeholder="选择维度类型" />
+            </a-col>
+            <a-col :span="8">
+              <a-input-search v-model="dimensionKeyword" placeholder="搜索当前维度值" allow-clear />
+            </a-col>
+            <a-col :span="9">
+              <span class="dimension-hint">当前维度：{{ dimensionTypeLabel(selectedDimensionType) }}，点击条目循环切换 包含/排除/移除</span>
+            </a-col>
+          </a-row>
+          <a-spin :loading="dimensionLoading" style="width: 100%; margin-top: 10px">
+            <div class="domain-tags">
+              <a-tag
+                v-for="opt in filteredDimensionOptions"
+                :key="opt.value"
+                :color="domainAction(opt.value) === '1' ? 'green' : (domainAction(opt.value) === '0' ? 'red' : 'gray')"
+                class="domain-tag"
+                @click="toggleDomain(opt.value)"
+              >
+                {{ opt.label }}<span v-if="opt.label !== opt.value" class="dimension-code"> ({{ opt.value }})</span>
+                <span v-if="domainAction(opt.value) === '1'"> ✓ ({{ domainCount(opt.value) }}脚本)</span>
+                <span v-else-if="domainAction(opt.value) === '0'"> ✗</span>
+                <span v-else class="dimension-count"> ({{ opt.count }}脚本)</span>
+              </a-tag>
+              <span v-if="!dimensionLoading && !filteredDimensionOptions.length" class="dimension-empty">当前维度暂无可选值</span>
+            </div>
+          </a-spin>
+          <div v-if="editForm.domains.length" class="domain-summary">
+            <div class="selected-domain-label">已选领域条件（包含与排除同时存在时，排除优先）：</div>
+            <a-space wrap>
+              <a-tag
+                v-for="d in editForm.domains"
+                :key="`${d.dimension_type}:${d.domain_code}`"
+                :color="d.action === '1' ? 'green' : 'red'"
+                closable
+                @close="removeDomainItem(d)"
+              >
+                {{ selectedDimensionText(d) }} · {{ d.action === '1' ? '包含' : '排除' }}
+              </a-tag>
+            </a-space>
           </div>
-          <div v-if="editForm.domains.filter(d => d.action === '1').length > 0" class="domain-summary">
+          <div v-if="selectedDomainSummary.count > 0" class="domain-summary">
             <a-alert type="info" :show-icon="true">
-              包含领域 {{ editForm.domains.filter(d => d.action === '1').length }} 个，
-              领域脚本共 {{ editForm.domains.filter(d => d.action === '1').reduce((sum, d) => sum + (domainScriptCounts[d.domain_code] ?? 0), 0) }} 个
+              已选包含条件 {{ selectedDomainSummary.count }} 个，按脚本维度预估匹配 {{ selectedDomainSummary.scripts }} 个（最终以预览为准）
             </a-alert>
           </div>
 
@@ -691,7 +836,7 @@ async function handleTriggerSubmit() {
           </a-col>
           <a-col :span="12">
             <a-form-item label="环境（覆盖计划默认）">
-              <a-select v-model="triggerForm.env_id" :options="envOptions" placeholder="选择环境" allow-clear />
+              <a-select v-model="triggerForm.env_id" :options="envOptions" placeholder="选择环境" allow-search allow-clear />
             </a-form-item>
           </a-col>
         </a-row>
@@ -746,6 +891,10 @@ async function handleTriggerSubmit() {
 .perf-test-plan { padding: 0; }
 .domain-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .domain-tag { cursor: pointer; user-select: none; }
+.dimension-hint { color: var(--color-text-3); font-size: 12px; }
+.dimension-code, .dimension-count { color: var(--color-text-3); font-size: 12px; }
+.dimension-empty { color: var(--color-text-3); font-size: 13px; }
+.selected-domain-label { margin-bottom: 6px; color: var(--color-text-2); font-size: 13px; }
 .preview-summary { display: flex; align-items: center; gap: 16px; padding: 8px 0; }
 .domain-summary { margin-top: 8px; }
 .edit-header { display: flex; align-items: center; gap: 12px; }

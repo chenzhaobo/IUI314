@@ -59,7 +59,7 @@ const statusTextMap: Record<string, string> = {
 }
 
 const columns = withTableDefaults([
-  { title: '任务名称', dataIndex: 'name', width: 180 },
+  { title: '执行名称', dataIndex: 'name', width: 180 },
   { title: '领域', dataIndex: 'domain', width: 120 },
   { title: '迭代', dataIndex: 'iteration_name', width: 140 },
   { title: '执行策略', dataIndex: 'task_type', width: 90, slotName: 'task_type' },
@@ -367,7 +367,7 @@ function getProgress(record: any): number {
     <a-card :bordered="false" class="m-b-8px">
       <a-row :gutter="16">
         <a-col :span="6">
-          <a-input-search v-model="queryParams.keyword" placeholder="搜索任务名称" allow-clear @search="handleSearch" @press-enter="handleSearch" />
+          <a-input-search v-model="queryParams.keyword" placeholder="搜索执行名称" allow-clear @search="handleSearch" @press-enter="handleSearch" />
         </a-col>
         <a-col :span="4">
           <a-select v-model="queryParams.iteration_id" :options="iterOptions" placeholder="选择迭代" allow-clear @change="handleSearch" />
@@ -389,7 +389,7 @@ function getProgress(record: any): number {
             <a-button type="primary" @click="handleSearch">搜索</a-button>
             <a-button type="primary" status="success" @click="handleTriggerClick">
               <template #icon><icon-launch /></template>
-              触发任务
+              触发执行
             </a-button>
           </a-space>
         </a-col>
@@ -445,9 +445,9 @@ function getProgress(record: any): number {
     </div>
 
     <!-- 触发任务弹窗 -->
-    <a-modal v-model:visible="triggerVisible" title="触发执行任务" :width="640" :ok-loading="triggerSubmitting" @ok="handleTriggerSubmit">
+    <a-modal v-model:visible="triggerVisible" title="触发执行" :width="640" :ok-loading="triggerSubmitting" @ok="handleTriggerSubmit">
       <a-form :model="triggerForm" layout="vertical">
-        <a-form-item label="任务名称" required>
+        <a-form-item label="执行名称" required>
           <a-input v-model="triggerForm.name" placeholder="如：账户管理-2026Q2迭代" />
         </a-form-item>
         <a-row :gutter="16">

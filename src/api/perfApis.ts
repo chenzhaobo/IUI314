@@ -213,6 +213,7 @@ export enum ApiPerfTestPlan {
   edit = '/perf/test-plan/edit',
   delete = '/perf/test-plan/delete',
   preview = '/perf/test-plan/preview',
+  dimensionOptions = '/perf/test-plan/dimension_options',
   trigger = '/perf/test-plan/trigger',
   estimateTime = '/perf/test-plan/estimate_time',
 }

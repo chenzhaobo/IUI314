@@ -309,7 +309,7 @@ async function handleBatchSubmit() {
         <a-col v-if="filterTaskId" :span="6">
           <a-button @click="router.push(PERF_TASK_PATH)">
             <template #icon><icon-left /></template>
-            返回任务列表
+            返回执行记录
           </a-button>
         </a-col>
         <a-col :span="6">
