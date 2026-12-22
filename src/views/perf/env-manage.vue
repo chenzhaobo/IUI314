@@ -3,7 +3,7 @@ import type { ColumnFilterState } from '@/hooks'
 import { ref, computed, watch, onMounted } from 'vue'
 import { Message } from '@arco-design/web-vue'
 import ColumnFilterPanel from '@/components/common/ColumnFilterPanel.vue'
-import { formatTime, useGet, useToken, postAction, putAction, deleteAction, emptyFilter, isFilterActive, toServerFilters, useFilterPersistence, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { formatTime, useGet, useToken, postAction, putAction, deleteAction, emptyFilter, isFilterActive, toServerFilters, mergeServerFilters, remoteTableQueryPatch, type RemoteTableChange, useFilterPersistence, useTableAutoHeight, withTableDefaults } from '@/hooks'
 import { ApiPerfEnv, ApiSysDictData } from '@/api/apis'
 
 defineOptions({ name: 'env-manage' })
@@ -17,6 +17,8 @@ const queryParams = ref({
   status: '',
   product_line: '',
   filters: undefined as string | undefined,
+  sort_by: undefined as string | undefined,
+  sort_order: undefined as string | undefined,
 })
 
 // ── 产品线字典 ──────────────────────────────────
@@ -60,6 +62,7 @@ const FILTERABLE_COLUMNS = ['env_name', 'env_code', 'db_host', 'meta_db_name', '
 const columnFilters = ref<Record<string, ColumnFilterState>>(
   Object.fromEntries(FILTERABLE_COLUMNS.map(k => [k, emptyFilter('text')])),
 )
+const autoFilters = ref<string | undefined>(undefined)
 
 function filterableOf(key: string) {
   return {
@@ -71,8 +74,13 @@ function filterableOf(key: string) {
 }
 
 function onColumnFilterChange() {
-  queryParams.value.filters = toServerFilters(columnFilters.value)
+  queryParams.value.filters = mergeServerFilters(toServerFilters(columnFilters.value), autoFilters.value)
   queryParams.value.page_num = 1
+  getList()
+}
+function handleRemoteChange(change: RemoteTableChange) {
+  autoFilters.value = change.filtersJson
+  Object.assign(queryParams.value, remoteTableQueryPatch(change, toServerFilters(columnFilters.value)))
   getList()
 }
 
@@ -106,7 +114,7 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
 // 列筛选条件按标签页暂存；恢复后同步到查询参数并重查一次
 useFilterPersistence('perf-env-manage', { columnFilters })
 onMounted(() => {
-  const restored = toServerFilters(columnFilters.value)
+  const restored = mergeServerFilters(toServerFilters(columnFilters.value), autoFilters.value)
   if (restored) {
     queryParams.value.filters = restored
     queryParams.value.page_num = 1
@@ -239,6 +247,8 @@ async function handleHealthCheck(record: any) {
         :scroll="{ y: tableHeight }"
         @page-change="handlePageChange"
         @page-size-change="handlePageSizeChange"
+        @remote-change="handleRemoteChange"
+        remote
       >
         <template v-for="key in FILTERABLE_COLUMNS" #[`filter-${key}`] :key="key">
           <ColumnFilterPanel v-model="columnFilters[key]" @change="onColumnFilterChange" />

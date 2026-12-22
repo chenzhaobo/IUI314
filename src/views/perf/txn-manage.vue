@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { ref, computed, watch, onMounted, h } from 'vue'
 import { Message, type TableColumnData } from '@arco-design/web-vue'
-import { formatTime, isRequestFailed, postAction, useGet, usePut, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { formatTime, isRequestFailed, postAction, type RemoteTableChange, useGet, usePut, useTableAutoHeight, withTableDefaults } from '@/hooks'
 import { ApiPerfBenchmark, ApiSysDictData } from '@/api/apis'
 import * as XLSX from 'xlsx'
 import ConcBaselineTab from './conc/ConcBaselineTab.vue'
@@ -60,6 +60,8 @@ const queryParams = ref({
   app: '',
   menu_key: '',
   filters: '',
+  sort_by: '',
+  sort_order: '',
 })
 
 const { isFetching: isLoading, data: rawListData, execute: getList } = useGet<any>(
@@ -397,6 +399,13 @@ function makeFilterRender(isNumeric: boolean) {
 const stringFilterRender = makeFilterRender(false)
 const numericFilterRender = makeFilterRender(true)
 
+function handleRemoteChange(change: RemoteTableChange) {
+  queryParams.value.sort_by = change.sortBy || ''
+  queryParams.value.sort_order = change.sortBy ? (change.sortOrder || 'desc') : ''
+  queryParams.value.page_num = 1
+  fetchAll()
+}
+
 function handleTableFilterChange(dataIndex: string, filteredValues: string[]) {
   const result: Record<string, { action: string; value: string }> = {}
   // 当前列的过滤值
@@ -600,7 +609,9 @@ const scriptColumns = [
           size="small"
           @page-change="handlePageChange"
           @page-size-change="handlePageSizeChange"
+          @remote-change="handleRemoteChange"
           @filter-change="handleTableFilterChange"
+          remote
         >
           <template #txn_type="{ record }">{{ fmtTxnType(record.txn_type) }}</template>
           <template #script_count="{ record }">

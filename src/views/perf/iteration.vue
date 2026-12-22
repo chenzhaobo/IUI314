@@ -5,7 +5,7 @@ import { Message } from '@arco-design/web-vue'
 import { computed, onMounted, ref } from 'vue'
 import { ApiPerfIteration, ApiSysDictData } from '@/api/apis'
 import ColumnFilterPanel from '@/components/common/ColumnFilterPanel.vue'
-import { deleteAction, emptyFilter, isFilterActive, postAction, putAction, toServerFilters, useFilterPersistence, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { deleteAction, emptyFilter, isFilterActive, postAction, putAction, toServerFilters, mergeServerFilters, remoteTableQueryPatch, type RemoteTableChange, useFilterPersistence, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
 import IterationFormModal from './components/IterationFormModal.vue'
 
 defineOptions({ name: 'Iteration' })
@@ -39,6 +39,8 @@ const queryParams = ref({
   build_no: '',
   product_line: '',
   filters: undefined as string | undefined,
+  sort_by: undefined as string | undefined,
+  sort_order: undefined as string | undefined,
 })
 
 const { isFetching: isLoading, data: rawListData, execute: getList } = useGet<any>(ApiPerfIteration.getList, queryParams, { immediate: true })
@@ -51,6 +53,7 @@ const FILTERABLE_COLUMNS = ['code', 'name', 'project_name', 'build_no'] as const
 const columnFilters = ref<Record<string, ColumnFilterState>>(
   Object.fromEntries(FILTERABLE_COLUMNS.map(k => [k, emptyFilter('text')])),
 )
+const autoFilters = ref<string | undefined>(undefined)
 
 function filterableOf(key: string) {
   return {
@@ -63,8 +66,13 @@ function filterableOf(key: string) {
 
 function onColumnFilterChange() {
   // 条件变了：把列筛选序列化成后端 filters 参数，复位到第一页再查
-  queryParams.value.filters = toServerFilters(columnFilters.value)
+  queryParams.value.filters = mergeServerFilters(toServerFilters(columnFilters.value), autoFilters.value)
   queryParams.value.page_num = 1
+  getList()
+}
+function handleRemoteChange(change: RemoteTableChange) {
+  autoFilters.value = change.filtersJson
+  Object.assign(queryParams.value, remoteTableQueryPatch(change, toServerFilters(columnFilters.value)))
   getList()
 }
 
@@ -117,7 +125,7 @@ useFilterPersistence('perf-iteration', {
   columnFilters,
 })
 onMounted(() => {
-  const restored = toServerFilters(columnFilters.value)
+  const restored = mergeServerFilters(toServerFilters(columnFilters.value), autoFilters.value)
   if (restored) {
     queryParams.value.filters = restored
     queryParams.value.page_num = 1
@@ -237,6 +245,8 @@ async function handleSetCurrent(record: any) {
           :scroll="{ y: tableHeight }"
           @page-change="handlePageChange"
           @page-size-change="handlePageSizeChange"
+          @remote-change="handleRemoteChange"
+          remote
         >
           <template v-for="key in FILTERABLE_COLUMNS" #[`filter-${key}`] :key="key">
             <ColumnFilterPanel v-model="columnFilters[key]" @change="onColumnFilterChange" />

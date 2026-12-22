@@ -7,7 +7,8 @@
  */
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { Message, type TableColumnData } from '@arco-design/web-vue'
-import { formatTime, getAction, postAction, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { formatTime, getAction, postAction, remoteTableQueryPatch, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import type { RemoteTableChange } from '@/hooks'
 import { ApiPerfEnv, ApiPerfTableStats, ApiSysDictData } from '@/api/apis'
 
 // 组件名必须与路由 name（= sys_menu.path）一致，keep-alive :include 按它对上缓存
@@ -74,11 +75,13 @@ const statsQuery = ref({
 })
 const statsPage = ref(1)
 const statsPageSize = ref(50)
+const statsTableQuery = ref<{ filters?: string; sort_by?: string; sort_order?: string }>({})
 
 const { isFetching: statsLoading, data: statsRawData, execute: fetchTableStatsList } = useGet<any>(ApiPerfTableStats.list, computed(() => {
   const params: Record<string, any> = {
     env_id: sourceEnvId.value,
     product_line: productLine.value,
+    ...statsTableQuery.value,
     page_num: statsPage.value,
     page_size: statsPageSize.value,
   }
@@ -103,6 +106,12 @@ function handleStatsPageChange(page: number) {
 
 function handleStatsPageSizeChange(size: number) {
   statsPageSize.value = size
+  statsPage.value = 1
+  fetchTableStatsList()
+}
+function handleStatsRemoteChange(change: RemoteTableChange) {
+  const patch = remoteTableQueryPatch(change)
+  statsTableQuery.value = { filters: patch.filters, sort_by: patch.sort_by, sort_order: patch.sort_order }
   statsPage.value = 1
   fetchTableStatsList()
 }
@@ -393,6 +402,8 @@ onUnmounted(() => {
       <!-- 表统计列表 -->
 <data-table
   column-resizable
+  remote
+  @remote-change="handleStatsRemoteChange"
         v-if="activeTab === 'stats'"
         :loading="statsLoading"
         :data="statsList"

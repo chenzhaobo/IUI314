@@ -28,6 +28,7 @@ export interface SortExtra {
 
 export type ColumnSorter = (a: TableRow, b: TableRow, extra: SortExtra) => number
 
+
 /** 读取单元格值：支持 `a.b` 形式的嵌套路径，与 Arco Table 的 dataIndex 语义保持一致 */
 export function readCellValue(row: unknown, dataIndex: string): unknown {
   if (!row || typeof row !== 'object' || !dataIndex)
@@ -63,6 +64,17 @@ export function inferFilterKind(rows: TableRow[], dataIndex: string): ColumnFilt
     return 'text'
   }
   return 'text'
+}
+
+/** 判断该列原始值是否为布尔列（用于服务端过滤值转换 是/否 -> true/false） */
+export function isBooleanColumn(rows: TableRow[], dataIndex: string): boolean {
+  for (const row of rows) {
+    const value = readCellValue(row, dataIndex)
+    if (isEmptyValue(value))
+      continue
+    return typeof value === 'boolean'
+  }
+  return false
 }
 
 /** 操作/勾选等纯展示列不注入筛选与排序 */

@@ -15,7 +15,8 @@ import { type TableColumnData } from '@arco-design/web-vue'
 import { ApiSysDictData } from '@/api/apis'
 import { ApiMetadataEntityMeta } from '@/api/metadataApis'
 import ListPage from '@/components/common/ListPage.vue'
-import { useGet, withTableDefaults } from '@/hooks'
+import { remoteTableQueryPatch, useGet, withTableDefaults } from '@/hooks'
+import type { RemoteTableChange } from '@/hooks'
 import EntityMetaTree, { type TreeScope } from '@/views/metadata/components/EntityMetaTree.vue'
 
 // 组件名必须与路由 name（= sys_menu.path）一致，keep-alive :include 按它对上缓存
@@ -49,6 +50,7 @@ watch(dictRaw, (val) => {
 
 // ── 右表筛选 / 分页 ───────────────────────────────
 const searchForm = ref({ keyword: '' })
+const tableQuery = ref<{ filters?: string; sort_by?: string; sort_order?: string }>({})
 const pageNum = ref(1)
 const pageSize = ref(20)
 
@@ -79,6 +81,7 @@ const { isFetching: loading, data: rawData, execute: fetchList } = useGet<Record
   ApiMetadataEntityMeta.list,
   computed(() => ({
     product_line: productLine.value || undefined,
+    ...tableQuery.value,
     page_num: pageNum.value,
     page_size: pageSize.value,
     keyword: searchForm.value.keyword || undefined,
@@ -112,6 +115,12 @@ function handlePageChange(page: number) {
 
 function handlePageSizeChange(size: number) {
   pageSize.value = size
+  pageNum.value = 1
+  fetchList()
+}
+function handleRemoteChange(change: RemoteTableChange) {
+  const patch = remoteTableQueryPatch(change)
+  tableQuery.value = { filters: patch.filters, sort_by: patch.sort_by, sort_order: patch.sort_order }
   pageNum.value = 1
   fetchList()
 }
@@ -212,6 +221,8 @@ const columns: TableColumnData[] = withTableDefaults([
 
       <template #default="{ tableHeight }">
         <data-table
+          remote
+          @remote-change="handleRemoteChange"
           :data="rows"
           :columns="columns"
           :loading="loading"

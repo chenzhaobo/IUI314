@@ -2,7 +2,7 @@
 import type { ColumnFilterState } from '@/hooks'
 import { ref, computed, onMounted, watch } from 'vue'
 import { Message, Modal } from '@arco-design/web-vue'
-import { deleteAction, emptyFilter, formatTime, isFilterActive, postAction, putAction, toServerFilters, useFilterPersistence, useGet, useTableAutoHeight, useToken, withTableDefaults } from '@/hooks'
+import { deleteAction, emptyFilter, formatTime, isFilterActive, postAction, putAction, toServerFilters, mergeServerFilters, remoteTableQueryPatch, type RemoteTableChange, useFilterPersistence, useGet, useTableAutoHeight, useToken, withTableDefaults } from '@/hooks'
 import ColumnFilterPanel from '@/components/common/ColumnFilterPanel.vue'
 import { ApiPerfScript, ApiSecProjectGroup, ApiSysDictData, ApiPerfAttachment } from '@/api/apis'
 import ScriptTriggerModal from './components/ScriptTriggerModal.vue'
@@ -21,6 +21,9 @@ const queryParams = ref({
   project_group_id: '',
   bind_status: '',
   owner: '',
+  filters: undefined as string | undefined,
+  sort_by: undefined as string | undefined,
+  sort_order: undefined as string | undefined,
 })
 
 // 列筛选：只给文本主键字段加（服务端分页，必须走 toServerFilters 交后端）
@@ -28,6 +31,7 @@ const FILTERABLE_COLUMNS = ['name', 'code', 'owner', 'jmx_file_name'] as const
 const columnFilters = ref<Record<string, ColumnFilterState>>(
   Object.fromEntries(FILTERABLE_COLUMNS.map(k => [k, emptyFilter('text')])),
 )
+const autoFilters = ref<string | undefined>(undefined)
 function filterableOf(key: string) {
   return {
     slotName: `filter-${key}`,
@@ -40,6 +44,12 @@ function onColumnFilterChange() {
   queryParams.value.page_num = 1
   getList()
 }
+function handleRemoteChange(change: RemoteTableChange) {
+  autoFilters.value = change.filtersJson
+  Object.assign(queryParams.value, remoteTableQueryPatch(change, toServerFilters(columnFilters.value)))
+  selectedIds.value = []
+  getList()
+}
 
 // 动态构建请求参数，空值不传后端
 const listParams = computed(() => {
@@ -48,8 +58,10 @@ const listParams = computed(() => {
   if (queryParams.value.project_group_id) p.project_group_id = queryParams.value.project_group_id
   if (queryParams.value.bind_status) p.bind_status = queryParams.value.bind_status
   if (queryParams.value.owner) p.owner = queryParams.value.owner
-  const filters = toServerFilters(columnFilters.value)
+  const filters = mergeServerFilters(toServerFilters(columnFilters.value), autoFilters.value)
   if (filters) p.filters = filters
+  if (queryParams.value.sort_by) p.sort_by = queryParams.value.sort_by
+  if (queryParams.value.sort_order) p.sort_order = queryParams.value.sort_order
   return p
 })
 
@@ -987,6 +999,10 @@ const layoutOnlyModel = {}
         :scroll="{ y: tableHeight }"
         @page-change="handlePageChange"
         @page-size-change="handlePageSizeChange"
+        @remote-change="handleRemoteChange"
+        :disabled-filter-columns="['txn_summary']"
+        :disabled-sort-columns="['txn_summary']"
+        remote
       >
         <template v-for="key in FILTERABLE_COLUMNS" #[`filter-${key}`] :key="key">
           <ColumnFilterPanel v-model="columnFilters[key]" @change="onColumnFilterChange" />

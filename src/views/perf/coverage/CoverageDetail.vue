@@ -38,7 +38,7 @@
 
       <!-- 数据表格（按钮级明细） -->
       <div ref="tableWrap">
-      <data-table :data="tableData" :loading="loading" :pagination="pagination" @page-change="handlePageChange"
+      <data-table remote @remote-change="handleRemoteChange" :data="tableData" :loading="loading" :pagination="pagination" @page-change="handlePageChange"
  @page-size-change="handlePageSizeChange" row-key="button_key" size="small" :scroll="{ y: tableHeight }">
         <template #columns>
           <a-table-column title="云" data-index="cloud_name" :width="100" ellipsis />
@@ -78,7 +78,8 @@
 import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiPerfCoverage } from '@/api/perfApis'
-import { useDownload, useGet, useTableAutoHeight } from '@/hooks'
+import { remoteTableQueryPatch, useDownload, useGet, useTableAutoHeight } from '@/hooks'
+import type { RemoteTableChange } from '@/hooks'
 
 const { downloadWithTip } = useDownload()
 
@@ -98,8 +99,10 @@ const isQuery = ref('')
 const pageNum = ref(1)
 const pageSize = ref(20)
 
+const tableQuery = ref<{ filters?: string; sort_by?: string; sort_order?: string }>({})
 const queryParams = computed(() => {
   const params: any = {
+    ...tableQuery.value,
     page_num: pageNum.value,
     page_size: pageSize.value,
   }
@@ -120,6 +123,12 @@ const handlePageChange = (page: number) => { pageNum.value = page; fetchData() }
 // 改每页条数必须同时回到第 1 页：原本停在第 5 页、条数改大后该页往往已超出总页数，
 // 后端返回空列表，看起来像"数据没了"。
 const handlePageSizeChange = (size: number) => { pageSize.value = size; pageNum.value = 1; fetchData() }
+function handleRemoteChange(change: RemoteTableChange) {
+  const patch = remoteTableQueryPatch(change)
+  tableQuery.value = { filters: patch.filters, sort_by: patch.sort_by, sort_order: patch.sort_order }
+  pageNum.value = 1
+  fetchData()
+}
 
 const handleExport = () => {
   const params: any = {}

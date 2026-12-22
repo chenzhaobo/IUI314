@@ -1,11 +1,12 @@
-import type { Component, Slot, Slots, VNode, VNodeChild } from 'vue'
+import type { Component, PropType, Slot, Slots, VNode, VNodeChild } from 'vue'
 import type { ColumnFilterState } from '@/hooks'
+import type { RemoteTableChange } from '@/hooks'
 import type { ColumnSorter, FilterRenderPayload, TableColumnLike, TableRow } from './tableEnhance'
 import { Fragment, cloneVNode, createVNode, defineComponent, h, isVNode, ref } from 'vue'
 import { Table } from '@arco-design/web-vue'
-import { isFilterActive, matchFilter } from '@/hooks'
+import { isFilterActive, matchFilter, toServerFilters } from '@/hooks'
 import DataTableFilter from './DataTableFilter.vue'
-import { createColumnSorter, encodeFilterState, isOperationColumn, normalizeFilterState, readCellValue } from './tableEnhance'
+import { createColumnSorter, encodeFilterState, isBooleanColumn, isOperationColumn, normalizeFilterState, readCellValue } from './tableEnhance'
 
 /**
  * 平台通用表格（全局注册为 <data-table>）：在 Arco a-table 之上默认补齐
@@ -15,7 +16,7 @@ import { createColumnSorter, encodeFilterState, isOperationColumn, normalizeFilt
  *   服务端分页表至少也能对当前页做展示筛选（页面若已有服务端筛选/排序仍照常工作）。
  * - 同时支持 `:columns` 数组与 `<template #columns><a-table-column /></template>` 两种写法。
  * - 列已显式声明 `filterable` / `sortable` 时保留原配置；操作列、无 dataIndex 列自动跳过。
- * - 需要单列关闭增强时，可显式写 `:filterable="false"` / `:sortable="false"`。
+ * - 需要单列关闭增强时，用 `:disabled-filter-columns="['col']"` / `:disabled-sort-columns="['col']"`。
  */
 interface SortState {
   field?: string
@@ -32,6 +33,9 @@ interface RenderContext {
   autoSortKeys: Set<string>
   sortableKeys: Set<string>
   sorterMap: Map<string, ColumnSorter | true>
+  booleanFilterFields: Set<string>
+  disabledFilterKeys: Set<string>
+  disabledSortKeys: Set<string>
   defaultSort?: { field: string, direction: 'ascend' | 'descend' }
 }
 
@@ -120,6 +124,8 @@ function enhanceFilterable(dataIndex: string, existingFilterable: unknown, ctx: 
   }
 
   ctx.autoFilterKeys.add(dataIndex)
+  if (isBooleanColumn(ctx.rawData, dataIndex))
+    ctx.booleanFilterFields.add(dataIndex)
   const state = ctx.filterState[dataIndex]
   const active = Boolean(state && isFilterActive(state))
   return {
@@ -150,17 +156,21 @@ function enhanceColumnObject(column: TableColumnLike, ctx: RenderContext): Table
   if (isOperationColumn({ dataIndex, title, slotName }))
     return next
 
-  const sortable = enhanceSortable(dataIndex, column.sortable, ctx)
-  if (sortable)
-    next = { ...next, sortable }
-  else if (column.sortable === false)
-    next = { ...next, sortable: false }
+  if (ctx.disabledSortKeys.has(dataIndex))
+    next = { ...next, sortable: undefined }
+  else {
+    const sortable = enhanceSortable(dataIndex, column.sortable, ctx)
+    if (sortable)
+      next = { ...next, sortable }
+  }
 
-  const filterable = enhanceFilterable(dataIndex, column.filterable, ctx)
-  if (filterable !== undefined)
-    next = { ...next, filterable }
-  else if (column.filterable === false)
-    next = { ...next, filterable: false }
+  if (ctx.disabledFilterKeys.has(dataIndex))
+    next = { ...next, filterable: undefined }
+  else {
+    const filterable = enhanceFilterable(dataIndex, column.filterable, ctx)
+    if (filterable !== undefined)
+      next = { ...next, filterable }
+  }
 
   return next
 }
@@ -181,19 +191,18 @@ function transformTableColumnVNode(node: VNode, ctx: RenderContext): VNode {
     const rawSlotName = readProp(props, 'slot-name', 'slotName')
     const slotName = typeof rawSlotName === 'string' ? rawSlotName : undefined
     if (!isOperationColumn({ dataIndex, title, slotName })) {
-      const existingSortable = readProp(props, 'sortable')
-      const sortable = enhanceSortable(dataIndex, existingSortable, ctx)
-      if (sortable)
-        extra.sortable = sortable
-      else if (existingSortable === false)
-        extra.sortable = false
-
-      const existingFilterable = readProp(props, 'filterable')
-      const filterable = enhanceFilterable(dataIndex, existingFilterable, ctx)
-      if (filterable !== undefined)
-        extra.filterable = filterable
-      else if (existingFilterable === false)
-        extra.filterable = false
+      if (!ctx.disabledSortKeys.has(dataIndex)) {
+        const existingSortable = readProp(props, 'sortable')
+        const sortable = enhanceSortable(dataIndex, existingSortable, ctx)
+        if (sortable)
+          extra.sortable = sortable
+      }
+      if (!ctx.disabledFilterKeys.has(dataIndex)) {
+        const existingFilterable = readProp(props, 'filterable')
+        const filterable = enhanceFilterable(dataIndex, existingFilterable, ctx)
+        if (filterable !== undefined)
+          extra.filterable = filterable
+      }
     }
   }
 
@@ -264,7 +273,25 @@ function sortRows(rows: TableRow[], field: string, direction: 'ascend' | 'descen
 export default defineComponent({
   name: 'DataTable',
   inheritAttrs: false,
-  setup(_, { attrs, slots }) {
+  props: {
+    /** 服务端分页模式：过滤/排序不在本地处理，改为监听 remote-change 把条件交给后端 */
+    remote: {
+      type: Boolean,
+      default: false,
+    },
+    /** 不注入列筛选的 dataIndex 列表（如派生展示列/后端不支持筛选的列） */
+    disabledFilterColumns: {
+      type: Array as PropType<string[]>,
+      default: () => [],
+    },
+    /** 不注入列排序的 dataIndex 列表 */
+    disabledSortColumns: {
+      type: Array as PropType<string[]>,
+      default: () => [],
+    },
+  },
+  emits: ['remote-change'],
+  setup(props, { attrs, slots, emit }) {
     const filters = ref<Record<string, ColumnFilterState>>({})
     const externalFilters = ref<Record<string, string[]>>({})
     const sortState = ref<SortState>({})
@@ -296,6 +323,9 @@ export default defineComponent({
         autoSortKeys: new Set(),
         sortableKeys: new Set(),
         sorterMap: new Map(),
+        booleanFilterFields: new Set(),
+        disabledFilterKeys: new Set(props.disabledFilterColumns),
+        disabledSortKeys: new Set(props.disabledSortColumns),
       }
 
       const forwarded: Record<string, unknown> = { ...rawAttrs }
@@ -317,23 +347,38 @@ export default defineComponent({
         }
       }
 
-      const activeFilters = Object.entries(ctx.filterState).filter(([, state]) => isFilterActive(state))
+      const activeFilters = props.remote ? [] : Object.entries(ctx.filterState).filter(([, state]) => isFilterActive(state))
       const filteredData = filterRows(rawData, activeFilters)
-      const effectiveSort = ctx.sortState.field && ctx.sortState.direction
+      const effectiveSort = !props.remote && ctx.sortState.field && ctx.sortState.direction
         ? { field: ctx.sortState.field, direction: ctx.sortState.direction }
-        : ctx.defaultSort
+        : (!props.remote ? ctx.defaultSort : undefined)
       const sorter = effectiveSort ? ctx.sorterMap.get(effectiveSort.field) : undefined
       const displayData = effectiveSort && sorter
         ? sortRows(filteredData, effectiveSort.field, effectiveSort.direction, sorter)
         : filteredData
       forwarded.data = displayData
 
+      const emitRemote = () => {
+        if (!props.remote)
+          return
+        const payload: RemoteTableChange = {
+          filters: { ...filters.value },
+          filtersJson: toServerFilters(filters.value, { booleanFields: ctx.booleanFilterFields }),
+          sortBy: sortState.value.field ?? '',
+          sortOrder: sortState.value.direction === 'ascend' ? 'asc' : sortState.value.direction === 'descend' ? 'desc' : '',
+        }
+        emit('remote-change', payload)
+      }
+
       const userFilterChange = rawAttrs.onFilterChange
       forwarded.onFilterChange = (dataIndex: string, values: string[]) => {
-        if (ctx.autoFilterKeys.has(dataIndex))
+        if (ctx.autoFilterKeys.has(dataIndex)) {
           updateAutoFilter(dataIndex, values)
-        else if (ctx.externalFilterKeys.has(dataIndex))
+          emitRemote()
+        }
+        else if (ctx.externalFilterKeys.has(dataIndex)) {
           updateExternalFilter(dataIndex, values)
+        }
         invokeHandler(userFilterChange, dataIndex, values)
       }
 
@@ -344,6 +389,7 @@ export default defineComponent({
             sortState.value = { field: dataIndex, direction }
           else
             sortState.value = {}
+          emitRemote()
         }
         invokeHandler(userSorterChange, dataIndex, direction)
       }

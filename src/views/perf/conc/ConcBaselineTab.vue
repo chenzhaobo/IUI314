@@ -13,7 +13,7 @@ import type { TableColumnData } from '@arco-design/web-vue'
 import type { ConcBaselineRow, ConcProfileRow } from './types'
 import { Message } from '@arco-design/web-vue'
 import { nextTick, onMounted, ref } from 'vue'
-import { formatTime, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { formatTime, remoteTableQueryPatch, type RemoteTableChange, useTableAutoHeight, withTableDefaults } from '@/hooks'
 import { deleteProfiles, fetchBaselines, fetchProfiles } from './service'
 import { fmtCpuPerTps, fmtErrorPct, fmtMs, fmtTps, hwShort, idShort, profileSummary } from './types'
 
@@ -23,14 +23,20 @@ defineOptions({ name: 'ConcBaselineTab' })
 const rows = ref<ConcProfileRow[]>([])
 const loading = ref(false)
 const total = ref(0)
-const queryParams = ref({ page_num: 1, page_size: 10 })
+const queryParams = ref({ page_num: 1, page_size: 10, filters: undefined as string | undefined, sort_by: undefined as string | undefined, sort_order: undefined as string | undefined })
 
 const tableWrap = ref<HTMLElement>()
 const { tableHeight, measure } = useTableAutoHeight(tableWrap)
 
 async function fetchList() {
   loading.value = true
-  const page = await fetchProfiles({ page_num: queryParams.value.page_num, page_size: queryParams.value.page_size })
+  const page = await fetchProfiles({
+    page_num: queryParams.value.page_num,
+    page_size: queryParams.value.page_size,
+    filters: queryParams.value.filters,
+    sort_by: queryParams.value.sort_by,
+    sort_order: queryParams.value.sort_order,
+  })
   loading.value = false
   if (!page)
     return
@@ -52,6 +58,10 @@ function handlePageChange(page: number) {
 function handlePageSizeChange(size: number) {
   queryParams.value.page_size = size
   queryParams.value.page_num = 1
+  fetchList()
+}
+function handleRemoteChange(change: RemoteTableChange) {
+  Object.assign(queryParams.value, remoteTableQueryPatch(change))
   fetchList()
 }
 
@@ -136,6 +146,8 @@ const detailColumns: TableColumnData[] = withTableDefaults([
         }"
         @page-change="handlePageChange"
         @page-size-change="handlePageSizeChange"
+        @remote-change="handleRemoteChange"
+        remote
       >
         <template #window="{ record }">
           爬坡 {{ record.rampup_sec }}s · 稳态 {{ record.steady_sec }}s

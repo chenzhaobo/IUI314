@@ -2,7 +2,7 @@
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Message } from '@arco-design/web-vue'
-import { deleteAction, formatTime, postAction, putAction, useGet, usePost, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { deleteAction, formatTime, postAction, putAction, remoteTableQueryPatch, type RemoteTableChange, useGet, usePost, useTableAutoHeight, withTableDefaults } from '@/hooks'
 import { ApiPerfTask, ApiPerfScript, ApiPerfIteration, ApiPerfDomain, ApiPerfLoadNode } from '@/api/apis'
 import ConcProfileSummary from './conc/ConcProfileSummary.vue'
 import { BENCH_MODE_OPTIONS } from './conc/service'
@@ -24,6 +24,9 @@ const queryParams = ref({
   iteration_id: '',
   domain: '',
   task_status: '',
+  filters: undefined as string | undefined,
+  sort_by: undefined as string | undefined,
+  sort_order: undefined as string | undefined,
 })
 const { isFetching: isLoading, data: rawListData, execute: getList } = useGet<any>(ApiPerfTask.getList, queryParams, { immediate: true })
 const dataList = computed(() => rawListData.value?.list || [])
@@ -44,6 +47,11 @@ function handlePageChange(page: number) {
 function handlePageSizeChange(size: number) {
   queryParams.value.page_size = size
   queryParams.value.page_num = 1
+  getList()
+  resetPollTimer()
+}
+function handleRemoteChange(change: RemoteTableChange) {
+  Object.assign(queryParams.value, remoteTableQueryPatch(change))
   getList()
   resetPollTimer()
 }
@@ -408,6 +416,10 @@ function getProgress(record: any): number {
         :scroll="{ y: tableHeight }"
         @page-change="handlePageChange"
         @page-size-change="handlePageSizeChange"
+        @remote-change="handleRemoteChange"
+        :disabled-filter-columns="['progress', 'counts']"
+        :disabled-sort-columns="['progress', 'counts']"
+        remote
       >
         <template #started_at="{ record }">{{ formatTime(record.started_at) }}</template>
         <template #finished_at="{ record }">{{ formatTime(record.finished_at) }}</template>

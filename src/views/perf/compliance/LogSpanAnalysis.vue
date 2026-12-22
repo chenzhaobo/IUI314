@@ -16,7 +16,7 @@ const {
   onProductDomainFilterChange, onBusinessAreaFilterChange, onCustomerFilterChange, onVersionFilterChange,
   searchCustomerOptions, searchProductVersionOptions, searchCosmicVersionOptions,
   loadTree, loadList, loadStats, handleTreeSelect, handleSearch,
-  handlePageChange, handleSorterChange, handleBackfill, handleDimensionChange,
+  handlePageChange, handleRemoteChange, handleBackfill, handleDimensionChange,
 } = useLogSpanAnalysis()
 
 const statStyle = { fontSize: '16px' }
@@ -179,7 +179,10 @@ onMounted(() => { loadFormOptions(); loadTree(); loadList(); loadStats() })
         row-key="id"
         size="small"
         @page-change="handlePageChange"
-        @sorter-change="handleSorterChange"
+        @remote-change="handleRemoteChange"
+        :disabled-filter-columns="['ratio']"
+        :disabled-sort-columns="['ratio']"
+        remote
       >
         <template #columns>
           <a-table-column title="日期" data-index="log_date" :width="100" />

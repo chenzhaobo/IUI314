@@ -9,7 +9,7 @@ interface CatalogTreeNode extends TreeNodeData {
   is_leaf?: boolean
   children?: CatalogTreeNode[]
 }
-import { formatTime, postAction, putAction, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { formatTime, postAction, putAction, remoteTableQueryPatch, type RemoteTableChange, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
 import { ApiPerfEnv, ApiPerfApp, ApiPerfMenu, ApiSysDictData, ApiSecProjectGroup } from '@/api/apis'
 import SyncMenuModal from './components/SyncMenuModal.vue'
 import AutoMatchModal from './components/AutoMatchModal.vue'
@@ -58,6 +58,9 @@ const menuQuery = ref({
   in_test_scope: '',
   domain_code: '',
   project_group_name: '',
+  filters: undefined as string | undefined,
+  sort_by: undefined as string | undefined,
+  sort_order: undefined as string | undefined,
 })
 
 // 领域默认选择（读取 is_default='Y' 的字典项，必须在 menuQuery 定义之后）
@@ -99,6 +102,10 @@ function handleMenuPageChange(page: number) {
 function handleMenuPageSizeChange(size: number) {
   menuQuery.value.page_size = size
   menuQuery.value.page_num = 1
+  getMenuList()
+}
+function handleRemoteChange(change: RemoteTableChange) {
+  Object.assign(menuQuery.value, remoteTableQueryPatch(change))
   getMenuList()
 }
 
@@ -651,6 +658,8 @@ const { tableHeight: buttonTableHeight } = useTableAutoHeight(buttonTableWrap, {
             @selection-change="handleSelectionChange"
             @page-change="handleMenuPageChange"
             @page-size-change="handleMenuPageSizeChange"
+            @remote-change="handleRemoteChange"
+            remote
           >
             <template #synced_at="{ record }">{{ formatTime(record.synced_at) }}</template>
             <template #in_test_scope="{ record }">

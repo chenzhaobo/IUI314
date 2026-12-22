@@ -4,7 +4,8 @@ import { MdEditor, MdPreview } from 'md-editor-v3'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ApiPerfReportV2 } from '@/api/perfApis'
-import { formatTime, useDelete, useDownload, useGet, usePost, usePut, useTableAutoHeight } from '@/hooks'
+import { formatTime, remoteTableQueryPatch, useDelete, useDownload, useGet, usePost, usePut, useTableAutoHeight } from '@/hooks'
+import type { RemoteTableChange } from '@/hooks'
 import 'md-editor-v3/lib/style.css'
 
 defineOptions({ name: 'ReportList' })
@@ -43,7 +44,8 @@ const dimensionTypeText = (t: string) => ({ product_domain: '产品领域', busi
 const statusText = (s: string) => ({ draft: '草稿', published: '已发布', archived: '已归档' }[s] || s)
 const statusColor = (s: string) => ({ draft: 'gray', published: 'green', archived: 'blue' }[s] || 'gray')
 
-const queryParams = computed(() => ({ ...searchForm, page_num: pageNum.value, page_size: pageSize.value }))
+const tableQuery = ref<{ filters?: string; sort_by?: string; sort_order?: string }>({})
+const queryParams = computed(() => ({ ...searchForm, ...tableQuery.value, page_num: pageNum.value, page_size: pageSize.value }))
 const { isFetching: loading, data: rawData, execute: fetchData } = useGet<any>(ApiPerfReportV2.getList, queryParams, { immediate: true })
 const tableData = computed(() => rawData.value?.list || [])
 const pagination = computed(() => ({ current: pageNum.value, pageSize: pageSize.value, total: rawData.value?.total || 0, showTotal: true, showPageSize: true }))
@@ -64,6 +66,12 @@ function handlePageChange(page: number) {
 // 后端返回空列表，看起来像"数据没了"。
 function handlePageSizeChange(size: number) {
   pageSize.value = size
+  pageNum.value = 1
+  fetchData()
+}
+function handleRemoteChange(change: RemoteTableChange) {
+  const patch = remoteTableQueryPatch(change)
+  tableQuery.value = { filters: patch.filters, sort_by: patch.sort_by, sort_order: patch.sort_order }
   pageNum.value = 1
   fetchData()
 }
@@ -452,6 +460,7 @@ async function handleDailyExport(record: any) {
 
       <div ref="tableWrap">
         <data-table
+          remote @remote-change="handleRemoteChange"
           :data="tableData" :loading="loading" :pagination="pagination" column-resizable :scroll="{ y: tableHeight }" @page-change="handlePageChange"
           @page-size-change="handlePageSizeChange"
         >

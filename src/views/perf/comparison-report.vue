@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { Message } from '@arco-design/web-vue'
 import { useRouter } from 'vue-router'
-import { deleteAction, formatTime, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { deleteAction, formatTime, remoteTableQueryPatch, type RemoteTableChange, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
 import { ApiPerfComparison, ApiSysDictData, ApiPerfModule } from '@/api/apis'
 import { PERF_COMPARISON_CREATE_PATH, PERF_COMPARISON_DETAIL_PATH } from './routes'
 
@@ -31,6 +31,9 @@ const queryParams = ref({
   cloud: '',
   app_code: '',
   project_group_id: '',
+  filters: undefined as string | undefined,
+  sort_by: undefined as string | undefined,
+  sort_order: undefined as string | undefined,
 })
 
 const { isFetching: isLoading, data: rawListData, execute: getList } = useGet<any>(
@@ -47,6 +50,10 @@ function handleSearch() {
 }
 function handlePageChange(page: number) {
   queryParams.value.page_num = page
+  getList()
+}
+function handleRemoteChange(change: RemoteTableChange) {
+  Object.assign(queryParams.value, remoteTableQueryPatch(change))
   getList()
 }
 
@@ -140,6 +147,8 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
         row-key="id"
         :scroll="{ minWidth: 1500, y: tableHeight }"
         @page-change="handlePageChange"
+        @remote-change="handleRemoteChange"
+        remote
       >
         <template #overall_status="{ record }">
           <a-tag :color="(overallStatusMap[record.overall_status]?.color) || 'gray'">

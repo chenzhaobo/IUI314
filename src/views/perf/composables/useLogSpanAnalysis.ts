@@ -1,4 +1,5 @@
 import { ref, reactive, computed, onUnmounted } from 'vue'
+import type { RemoteTableChange } from '@/hooks'
 import { fetchSpanTree, fetchSpanList, fetchSpanStats, fetchSpanForms, triggerBackfill, type FormOption } from '../compliance/logSpanService'
 import { useComplianceFilters } from './useComplianceFilters'
 import { Message } from '@arco-design/web-vue'
@@ -144,6 +145,7 @@ export function useLogSpanAnalysis() {
   const listLoading = ref(false)
   const sortBy = ref('diff_ms')
   const sortOrder = ref<'asc' | 'desc'>('asc')
+  const serverFilters = ref<string | undefined>(undefined)
 
   const stats = ref<SpanStats | null>(null)
   const backfillLoading = ref(false)
@@ -212,7 +214,7 @@ export function useLogSpanAnalysis() {
   async function loadList() {
     listLoading.value = true
     try {
-      const res = await fetchSpanList({ ...buildParams(), page_num: pageNum.value, page_size: pageSize.value, sort_by: sortBy.value, sort_order: sortOrder.value })
+      const res = await fetchSpanList({ ...buildParams(), filters: serverFilters.value, page_num: pageNum.value, page_size: pageSize.value, sort_by: sortBy.value, sort_order: sortOrder.value })
       list.value = res?.list || []
       total.value = res?.total || 0
     } finally {
@@ -269,10 +271,16 @@ export function useLogSpanAnalysis() {
     loadList()
   }
 
-  /** Arco a-table 的 sorter-change 回调签名是 (dataIndex, direction) */
-  function handleSorterChange(dataIndex: string, direction: string) {
-    sortBy.value = dataIndex || 'diff_ms'
-    sortOrder.value = direction === 'ascend' ? 'asc' : 'desc'
+  function handleRemoteChange(change: RemoteTableChange) {
+    serverFilters.value = change.filtersJson
+    if (change.sortBy) {
+      sortBy.value = change.sortBy
+      sortOrder.value = change.sortOrder === 'asc' ? 'asc' : 'desc'
+    } else {
+      sortBy.value = 'diff_ms'
+      sortOrder.value = 'asc'
+    }
+    pageNum.value = 1
     loadList()
   }
 
@@ -312,6 +320,6 @@ export function useLogSpanAnalysis() {
     onProductDomainFilterChange, onBusinessAreaFilterChange, onCustomerFilterChange, onVersionFilterChange,
     searchCustomerOptions, searchProductVersionOptions, searchCosmicVersionOptions,
     loadTree, loadList, loadStats, handleTreeSelect, handleSearch,
-    handlePageChange, handleSorterChange, handleBackfill, handleDimensionChange,
+    handlePageChange, handleRemoteChange, handleBackfill, handleDimensionChange,
   }
 }

@@ -3,7 +3,8 @@ import { Message, Modal } from '@arco-design/web-vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiPerfAnalysisJob, ApiPerfAnalysisTask } from '@/api/perfApis'
-import { useGet, usePost, useTableAutoHeight } from '@/hooks'
+import { remoteTableQueryPatch, useGet, usePost, useTableAutoHeight } from '@/hooks'
+import type { RemoteTableChange } from '@/hooks'
 
 defineOptions({ name: 'AnalysisRuns' })
 const route = useRoute()
@@ -22,6 +23,10 @@ function changePage(page: number) {
 // 后端返回空列表，看着像"数据没了"。
 function changePageSize(size: number) {
   query.value = { ...query.value, page_size: size, page_num: 1 }
+  fetchRuns()
+}
+function handleRemoteChange(change: RemoteTableChange) {
+  query.value = { ...query.value, ...remoteTableQueryPatch(change) }
   fetchRuns()
 }
 
@@ -123,7 +128,7 @@ onUnmounted(() => {
         运行流程：收集慢请求 → 下载 Ops 日志 → AI 根因分析 → 生成问题与报告。“重新分析日志”会复用已下载文件，默认只生成新报告，不创建真实问题。
       </a-alert>
       <div ref="tableWrap">
-      <data-table :data="runs" :loading="loading" :pagination="pagination" row-key="id" column-resizable :scroll="{ y: tableHeight }" @page-change="changePage" @page-size-change="changePageSize">
+      <data-table remote @remote-change="handleRemoteChange" :data="runs" :loading="loading" :pagination="pagination" row-key="id" column-resizable :scroll="{ y: tableHeight }" @page-change="changePage" @page-size-change="changePageSize">
         <template #columns>
           <a-table-column title="运行ID" data-index="id" :width="190" ellipsis tooltip />
           <a-table-column data-index="status" title="状态" :width="90">

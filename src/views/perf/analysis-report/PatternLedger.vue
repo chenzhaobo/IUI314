@@ -249,7 +249,7 @@
           <div ref="tableWrap" class="table-fill">
           <data-table :data="tableData" :loading="loading" :pagination="pagination" @page-change="handlePageChange"
  @page-size-change="handlePageSizeChange" row-key="id" column-resizable :scroll="{ minWidth: 2140, y: tableHeight }"
- v-model:selected-keys="selectedKeys" :row-selection="rowSelection" @sorter-change="handleSorterChange"
+ v-model:selected-keys="selectedKeys" :row-selection="rowSelection" remote @remote-change="handleRemoteChange"
  @filter-change="onEnumFilterChange">
             <template #columns>
               <a-table-column title="编号" data-index="pattern_no" :width="100" ellipsis tooltip :filterable="filterableOf('pattern_no')" />
@@ -899,7 +899,7 @@ import { ApiPerfApp, ApiPerfIssue, ApiPerfPatternLedger } from '@/api/perfApis'
 import { ApiSecProjectGroup } from '@/api/sechubApis'
 import ColumnFilterPanel from '@/components/common/ColumnFilterPanel.vue'
 import type { ColumnFilterState } from '@/hooks'
-import { emptyFilter, formatTime, isFilterActive, isRequestFailed, toServerFilters, useAutoHeight, useDicts, useDownload, useGet, usePost, useTableAutoHeight } from '@/hooks'
+import { emptyFilter, formatTime, isFilterActive, isRequestFailed, mergeServerFilters, toServerFilters, type RemoteTableChange, useAutoHeight, useDicts, useDownload, useGet, usePost, useTableAutoHeight } from '@/hooks'
 import { batchActionHint, canLedgerAction, filterActionable, ledgerStateOf } from '@/views/perf/analysis-report/ledgerActions'
 import { MdPreview } from 'md-editor-v3'
 // 必须导入样式，否则 MdPreview 渲染出来没有任何格式（表格无边框、标题不分级）
@@ -1012,7 +1012,8 @@ const columnFilters = reactive<Record<string, ColumnFilterState>>({
   created_at: emptyFilter('date'),
   updated_at: emptyFilter('date'),
 })
-const activeColumnFilters = computed(() => toServerFilters(columnFilters))
+const autoFilters = ref<string | undefined>(undefined)
+const activeColumnFilters = computed(() => mergeServerFilters(toServerFilters(columnFilters), autoFilters.value))
 function filterableOf(key: string) {
   return {
     slotName: `filter-${key}`,
@@ -1486,13 +1487,14 @@ onUnmounted(stopBackfillPolling)
  *
  * 必须走后端：表格自带的 sortable 只排当前页 20 条，
  * 影响面「第一名」按那样排出来的不是全量第一名。 */
-const handleSorterChange = (dataIndex: string, direction: string) => {
-  if (!direction) {
+const handleRemoteChange = (change: RemoteTableChange) => {
+  autoFilters.value = change.filtersJson
+  if (!change.sortBy) {
     searchForm.sort_by = ''
     searchForm.sort_order = ''
   } else {
-    searchForm.sort_by = dataIndex
-    searchForm.sort_order = direction === 'ascend' ? 'asc' : 'desc'
+    searchForm.sort_by = change.sortBy
+    searchForm.sort_order = change.sortOrder === 'asc' ? 'asc' : 'desc'
   }
   pageNum.value = 1
   fetchData()

@@ -8,7 +8,7 @@
       <!-- 任务列表 -->
       <!-- 原生 div 挂 ref：组件 ref 拿到的是实例、没有 getBoundingClientRect -->
       <div ref="tableWrap">
-      <data-table :data="taskList" :loading="loading" :pagination="pagination" @page-change="handlePageChange"
+      <data-table remote @remote-change="handleRemoteChange" :data="taskList" :loading="loading" :pagination="pagination" @page-change="handlePageChange"
  @page-size-change="handlePageSizeChange" row-key="id" :scroll="{ y: tableHeight }">
         <template #columns>
           <a-table-column data-index="name" title="任务名称" :width="220">
@@ -240,7 +240,8 @@
 import { ref, reactive, computed, watch, onUnmounted, nextTick } from 'vue'
 import { Message } from '@arco-design/web-vue'
 import { ApiPerfSyncTask, ApiPerfCompliance } from '@/api/perfApis'
-import { formatTime, useGet, usePost, usePut, useDelete, useTableAutoHeight } from '@/hooks'
+import { formatTime, remoteTableQueryPatch, useGet, usePost, usePut, useDelete, useTableAutoHeight } from '@/hooks'
+import type { RemoteTableChange } from '@/hooks'
 
 defineOptions({ name: 'sync-manage' })
 
@@ -251,7 +252,8 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
 
 const pageNum = ref(1)
 const pageSize = ref(20)
-const queryParams = computed(() => ({ page_num: pageNum.value, page_size: pageSize.value }))
+const tableQuery = ref<{ filters?: string; sort_by?: string; sort_order?: string }>({})
+const queryParams = computed(() => ({ ...tableQuery.value, page_num: pageNum.value, page_size: pageSize.value }))
 const { isFetching: loading, data: rawData, execute: fetchTasks } = useGet<any>(ApiPerfSyncTask.list, queryParams, { immediate: true })
 const taskList = computed(() => rawData.value?.list || [])
 const pagination = computed(() => ({ current: pageNum.value, pageSize: pageSize.value, total: rawData.value?.total || 0, showTotal: true, showPageSize: true }))
@@ -259,6 +261,12 @@ const handlePageChange = (page: number) => { pageNum.value = page; fetchTasks() 
 // 改每页条数必须同时回到第 1 页：原本停在第 5 页、条数改大后该页往往已超出总页数，
 // 后端返回空列表，看起来像"数据没了"。
 const handlePageSizeChange = (size: number) => { pageSize.value = size; pageNum.value = 1; fetchTasks() }
+function handleRemoteChange(change: RemoteTableChange) {
+  const patch = remoteTableQueryPatch(change)
+  tableQuery.value = { filters: patch.filters, sort_by: patch.sort_by, sort_order: patch.sort_order }
+  pageNum.value = 1
+  fetchTasks()
+}
 
 // ── 维度选项（级联） ──────────────────────────────
 const domainOptions = ref<any[]>([])

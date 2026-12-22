@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { ref, computed } from 'vue'
 import { Message, type TableColumnData } from '@arco-design/web-vue'
-import { useGet, usePost, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { remoteTableQueryPatch, type RemoteTableChange, useGet, usePost, useTableAutoHeight, withTableDefaults } from '@/hooks'
 import { ApiPerfSummary, ApiPerfIteration } from '@/api/apis'
 
 defineOptions({ name: 'summary' })
@@ -16,6 +16,9 @@ const queryParams = ref({
   page_size: 10,
   iteration_id: '',
   domain_code: '',
+  filters: undefined as string | undefined,
+  sort_by: undefined as string | undefined,
+  sort_order: undefined as string | undefined,
 })
 const { isFetching: isLoading, data: rawListData, execute: getList } = useGet<any>(ApiPerfSummary.getList, queryParams, { immediate: true })
 const dataList = computed(() => rawListData.value?.list || [])
@@ -27,6 +30,10 @@ function handleSearch() {
 }
 function handlePageChange(page: number) {
   queryParams.value.page_num = page
+  getList()
+}
+function handleRemoteChange(change: RemoteTableChange) {
+  Object.assign(queryParams.value, remoteTableQueryPatch(change))
   getList()
 }
 
@@ -134,6 +141,8 @@ const txnColumns: TableColumnData[] = [
         row-key="id"
         :scroll="{ y: tableHeight }"
         @page-change="handlePageChange"
+        @remote-change="handleRemoteChange"
+        remote
       >
         <template #txn="{ record }">
           <a-space>

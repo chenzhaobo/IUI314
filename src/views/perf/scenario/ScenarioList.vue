@@ -34,7 +34,7 @@
       <!-- 数据表格 -->
       <!-- 原生 div 挂 ref：组件 ref 拿到的是实例、没有 getBoundingClientRect -->
       <div ref="tableWrap">
-      <data-table :data="tableData" :loading="loading" :pagination="pagination" @page-change="handlePageChange"
+      <data-table remote @remote-change="handleRemoteChange" :data="tableData" :loading="loading" :pagination="pagination" @page-change="handlePageChange"
  @page-size-change="handlePageSizeChange" row-key="id" :scroll="{ y: tableHeight }">
         <template #columns>
           <a-table-column title="场景名称" data-index="name" :width="200" />
@@ -146,7 +146,8 @@
 import { ref, reactive, computed } from 'vue'
 import { Message } from '@arco-design/web-vue'
 import { ApiPerfScenario } from '@/api/perfApis'
-import { useGet, usePost, usePut, useDelete, useTableAutoHeight } from '@/hooks'
+import { remoteTableQueryPatch, useGet, usePost, usePut, useDelete, useTableAutoHeight } from '@/hooks'
+import type { RemoteTableChange } from '@/hooks'
 
 defineOptions({ name: 'scenario-list' })
 
@@ -163,7 +164,8 @@ const formData = reactive<any>({
   operation_type: '', test_steps: '', expected_result: '', priority: '',
 })
 
-const queryParams = computed(() => ({ ...searchForm, page_num: pageNum.value, page_size: pageSize.value }))
+const tableQuery = ref<{ filters?: string; sort_by?: string; sort_order?: string }>({})
+const queryParams = computed(() => ({ ...searchForm, ...tableQuery.value, page_num: pageNum.value, page_size: pageSize.value }))
 const { isFetching: loading, data: rawData, execute: fetchData } = useGet<any>(ApiPerfScenario.getList, queryParams, { immediate: true })
 const tableData = computed(() => rawData.value?.list || [])
 const pagination = computed(() => ({ current: pageNum.value, pageSize: pageSize.value, total: rawData.value?.total || 0, showTotal: true, showPageSize: true }))
@@ -176,6 +178,12 @@ const handlePageChange = (page: number) => { pageNum.value = page; fetchData() }
 // 改每页条数必须同时回到第 1 页：原本停在第 5 页、条数改大后该页往往已超出总页数，
 // 后端返回空列表，看起来像"数据没了"。
 const handlePageSizeChange = (size: number) => { pageSize.value = size; pageNum.value = 1; fetchData() }
+function handleRemoteChange(change: RemoteTableChange) {
+  const patch = remoteTableQueryPatch(change)
+  tableQuery.value = { filters: patch.filters, sort_by: patch.sort_by, sort_order: patch.sort_order }
+  pageNum.value = 1
+  fetchData()
+}
 
 const handleAdd = () => {
   Object.assign(formData, { id: '', name: '', description: '', app_number: '', app_name: '', form_id: '', form_name: '', operation_type: '', test_steps: '', expected_result: '', priority: '' })

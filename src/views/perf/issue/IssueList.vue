@@ -194,10 +194,13 @@
               :scroll="{ minWidth: 2651, y: tableHeight }"
               row-key="id"
               @selection-change="onSelectionChange"
-              @sorter-change="handleSorterChange"
               @page-change="handlePageChange"
               @page-size-change="handlePageSizeChange"
+              @remote-change="handleRemoteChange"
               @filter-change="onEnumFilterChange"
+              :disabled-filter-columns="['impact_score', 'analysis_weight', 'business_area']"
+              :disabled-sort-columns="['business_area']"
+              remote
             >
               <template #columns>
                 <a-table-column title="编号" data-index="issue_no" :width="130" :filterable="filterableOf('issue_no')" />
@@ -651,7 +654,7 @@ import ColumnFilterPanel from '@/components/common/ColumnFilterPanel.vue'
 import { ApiSysUser } from '@/api/sysApis'
 import { ApiSecProjectGroup } from '@/api/sechubApis'
 import type { ColumnFilterState } from '@/hooks'
-import { emptyFilter, formatTime, isFilterActive, isRequestFailed, toServerFilters, useDelete, useDicts, useDownload, useGet, usePost, usePut } from '@/hooks'
+import { emptyFilter, formatTime, isFilterActive, isRequestFailed, mergeServerFilters, toServerFilters, type RemoteTableChange, useDelete, useDicts, useDownload, useGet, usePost, usePut } from '@/hooks'
 import { planDateHint } from '@/utils/planDate'
 import { splitTag } from '@/views/perf/components/analysisFields'
 import AnalysisWeightCell from '@/views/perf/components/AnalysisWeightCell.vue'
@@ -718,7 +721,8 @@ const columnFilters = reactive<Record<string, ColumnFilterState>>({
   created_at: emptyFilter('date'),
   updated_at: emptyFilter('date'),
 })
-const activeColumnFilters = computed(() => toServerFilters(columnFilters))
+const autoFilters = ref<string | undefined>(undefined)
+const activeColumnFilters = computed(() => mergeServerFilters(toServerFilters(columnFilters), autoFilters.value))
 function filterableOf(key: string) {
   return {
     slotName: `filter-${key}`,
@@ -1227,15 +1231,10 @@ const pagination = computed(() => ({ current: pageNum.value, pageSize: pageSize.
  *
  * 必须走后端：影响面/分析权重只算在台账上，后端用关联子查询跨表排序；
  * 前端只有当页 20 条，在那上面排出的第一名不是真正的第一名。 */
-function handleSorterChange(dataIndex: string, direction: string) {
-  if (!direction) {
-    searchForm.sort_by = ''
-    searchForm.sort_order = ''
-  }
-  else {
-    searchForm.sort_by = dataIndex
-    searchForm.sort_order = direction === 'ascend' ? 'asc' : 'desc'
-  }
+function handleRemoteChange(change: RemoteTableChange) {
+  autoFilters.value = change.filtersJson
+  searchForm.sort_by = change.sortBy || ''
+  searchForm.sort_order = change.sortBy ? (change.sortOrder || 'desc') : ''
   pageNum.value = 1
   void fetchData()
 }

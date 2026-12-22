@@ -1,17 +1,29 @@
 <script lang="ts" setup>
 import { ref, computed } from 'vue'
 import { Message } from '@arco-design/web-vue'
-import { formatTime, useGet, useToken, postAction, putAction, deleteAction } from '@/hooks'
+import { formatTime, remoteTableQueryPatch, useGet, useToken, postAction, putAction, deleteAction } from '@/hooks'
+import type { RemoteTableChange } from '@/hooks'
 import { ApiPerfLoadNode } from '@/api/apis'
 
 defineOptions({ name: 'load-node' })
 
 // ── 列表查询 ──────────────────────────────────
-const queryParams = ref({
+const queryParams = ref<{
+  page_num: number
+  page_size: number
+  keyword: string
+  status: string
+  filters?: string
+  sort_by?: string
+  sort_order?: string
+}>({
   page_num: 1,
   page_size: 10,
   keyword: '',
   status: '',
+  filters: undefined,
+  sort_by: undefined,
+  sort_order: undefined,
 })
 
 const { isFetching: isLoading, data: rawListData, execute: getList } = useGet<any>(ApiPerfLoadNode.getList, queryParams, { immediate: true })
@@ -31,6 +43,10 @@ function handlePageChange(page: number) {
 function handlePageSizeChange(size: number) {
   queryParams.value.page_size = size
   queryParams.value.page_num = 1
+  getList()
+}
+function handleRemoteChange(change: RemoteTableChange) {
+  Object.assign(queryParams.value, remoteTableQueryPatch(change))
   getList()
 }
 
@@ -173,6 +189,8 @@ const statusOptions = [
     <a-card :bordered="false">
 <data-table
   column-resizable
+  remote
+  @remote-change="handleRemoteChange"
         :loading="isLoading"
         :data="dataList"
         :columns="columns"

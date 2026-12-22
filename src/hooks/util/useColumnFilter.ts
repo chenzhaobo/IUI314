@@ -35,6 +35,14 @@ export interface ColumnFilterState {
   range?: [string, string]
 }
 
+/** `<data-table remote>` 在筛选/排序变化时抛出的服务端查询载荷 */
+export interface RemoteTableChange {
+  filters: Record<string, ColumnFilterState>
+  filtersJson?: string
+  sortBy: string
+  sortOrder: 'asc' | 'desc' | ''
+}
+
 export const TEXT_OPS: Array<{ value: TextOp, label: string }> = [
   { value: 'contains', label: '包含' },
   { value: 'notContains', label: '不包含' },
@@ -175,7 +183,9 @@ interface ServerFieldFilter {
  */
 export function toServerFilters(
   filters: Record<string, ColumnFilterState>,
+  options?: { booleanFields?: Iterable<string> },
 ): string | undefined {
+  const booleanFields = new Set(options?.booleanFields ?? [])
   const out: ServerFieldFilter[] = []
   for (const [field, f] of Object.entries(filters)) {
     if (!isFilterActive(f))
@@ -193,8 +203,55 @@ export function toServerFilters(
         out.push({ field, op: 'lte', value: `${to} 23:59:59` })
       continue
     }
+    const rawValue = (f.value ?? '').trim()
+    if (booleanFields.has(field)) {
+      const lower = rawValue.toLowerCase()
+      const normalized = ['是', 'true', '1', 'yes', 'on'].includes(lower)
+        ? 'true'
+        : ['否', 'false', '0', 'no', 'off'].includes(lower)
+          ? 'false'
+          : rawValue
+      const op = f.op === 'ne' || f.op === 'notContains' ? 'ne' : 'eq'
+      out.push({ field, op, value: normalized })
+      continue
+    }
     // 文本与数字的运算符名与后端 FilterOp 的 camelCase 完全一致，直接透传
-    out.push({ field, op: f.op ?? 'contains', value: (f.value ?? '').trim() })
+    out.push({ field, op: f.op ?? 'contains', value: rawValue })
   }
   return out.length > 0 ? JSON.stringify(out) : undefined
+}
+
+/**
+ * 把 remote-change 载荷整理成列表查询参数片段：
+ * 默认合并 DataTable 自动筛选与其他既有筛选（extraFilters），并把页码重置到第 1 页。
+ */
+export function remoteTableQueryPatch(change: RemoteTableChange, extraFilters?: string | undefined) {
+  return {
+    filters: mergeServerFilters(extraFilters, change.filtersJson),
+    sort_by: change.sortBy || undefined,
+    sort_order: change.sortBy ? (change.sortOrder || 'desc') : undefined,
+    page_num: 1,
+  }
+}
+
+/** 合并多段后端 filters JSON 数组（保留各自条件，AND 关系）。 */
+export function mergeServerFilters(...raws: Array<string | undefined | null>): string | undefined {
+  const merged: ServerFieldFilter[] = []
+  for (const raw of raws) {
+    if (!raw || !raw.trim())
+      continue
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (item && typeof item === 'object' && typeof (item as ServerFieldFilter).field === 'string')
+            merged.push(item as ServerFieldFilter)
+        }
+      }
+    }
+    catch {
+      // 忽略非法片段，避免一个坏条件让整张表筛选失效
+    }
+  }
+  return merged.length > 0 ? JSON.stringify(merged) : undefined
 }

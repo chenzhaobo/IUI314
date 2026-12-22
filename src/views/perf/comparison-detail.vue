@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { Message } from '@arco-design/web-vue'
 import { useRouter, useRoute } from 'vue-router'
-import { useGet, usePut, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { remoteTableQueryPatch, type RemoteTableChange, useGet, usePut, useTableAutoHeight, withTableDefaults } from '@/hooks'
 import { ApiPerfComparison } from '@/api/apis'
 import TxnTrendChart from './components/TxnTrendChart.vue'
 import { PERF_TASK_PATH } from './routes'
@@ -30,6 +30,9 @@ const detailQuery = ref({
   status: '',
   analysis_status: '',
   keyword: '',
+  filters: undefined as string | undefined,
+  sort_by: undefined as string | undefined,
+  sort_order: undefined as string | undefined,
 })
 
 const { execute: fetchDetails, data: detailsData } = useGet<any>(ApiPerfComparison.details, detailQuery)
@@ -58,6 +61,11 @@ function handlePageChange(page: number) {
 function handlePageSizeChange(size: number) {
   detailQuery.value.page_size = size
   detailQuery.value.page_num = 1
+  loadDetails()
+}
+
+function handleRemoteChange(change: RemoteTableChange) {
+  Object.assign(detailQuery.value, remoteTableQueryPatch(change))
   loadDetails()
 }
 
@@ -277,6 +285,8 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
         :scroll="{ minWidth: 1700, y: tableHeight }"
         @page-change="handlePageChange"
         @page-size-change="handlePageSizeChange"
+        @remote-change="handleRemoteChange"
+        remote
       >
         <template #baseline_avg="{ record }">{{ fmtSec(record.baseline_avg) }}</template>
         <template #current_avg="{ record }">{{ fmtSec(record.current_avg) }}</template>

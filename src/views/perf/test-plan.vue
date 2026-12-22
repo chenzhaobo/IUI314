@@ -2,7 +2,7 @@
 import type { ColumnFilterState } from '@/hooks'
 import { ref, computed, onMounted, watch } from 'vue'
 import { Message } from '@arco-design/web-vue'
-import { deleteAction, emptyFilter, formatTime, getAction, isFilterActive, postAction, putAction, toServerFilters, useFilterPersistence, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { deleteAction, emptyFilter, formatTime, getAction, isFilterActive, postAction, putAction, toServerFilters, mergeServerFilters, remoteTableQueryPatch, type RemoteTableChange, useFilterPersistence, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
 import ColumnFilterPanel from '@/components/common/ColumnFilterPanel.vue'
 import { ApiPerfTestPlan, ApiPerfScript, ApiPerfEnv, ApiPerfIteration, ApiPerfLoadNode } from '@/api/apis'
 import ConcProfileSummary from './conc/ConcProfileSummary.vue'
@@ -21,6 +21,9 @@ const queryParams = ref<Record<string, any>>({
   page_size: 10,
   keyword: '',
   status: '',
+  filters: undefined as string | undefined,
+  sort_by: undefined as string | undefined,
+  sort_order: undefined as string | undefined,
 })
 const { isFetching: isLoading, data: rawListData, execute: getList } = useGet<any>(ApiPerfTestPlan.getList, queryParams, { immediate: true })
 const dataList = computed(() => rawListData.value?.list || [])
@@ -47,6 +50,7 @@ const FILTERABLE_COLUMNS = ['name'] as const
 const columnFilters = ref<Record<string, ColumnFilterState>>(
   Object.fromEntries(FILTERABLE_COLUMNS.map(k => [k, emptyFilter('text')])),
 )
+const autoFilters = ref<string | undefined>(undefined)
 function filterableOf(key: string) {
   return {
     slotName: `filter-${key}`,
@@ -57,7 +61,12 @@ function filterableOf(key: string) {
 }
 function onColumnFilterChange() {
   queryParams.value.page_num = 1
-  queryParams.value.filters = toServerFilters(columnFilters.value)
+  queryParams.value.filters = mergeServerFilters(toServerFilters(columnFilters.value), autoFilters.value)
+  getList()
+}
+function handleRemoteChange(change: RemoteTableChange) {
+  autoFilters.value = change.filtersJson
+  Object.assign(queryParams.value, remoteTableQueryPatch(change, toServerFilters(columnFilters.value)))
   getList()
 }
 
@@ -73,7 +82,7 @@ useFilterPersistence('perf-test-plan', {
 onMounted(() => {
   if (FILTERABLE_COLUMNS.some(k => isFilterActive(columnFilters.value[k]))) {
     queryParams.value.page_num = 1
-    queryParams.value.filters = toServerFilters(columnFilters.value)
+    queryParams.value.filters = mergeServerFilters(toServerFilters(columnFilters.value), autoFilters.value)
     getList()
   }
 })
@@ -575,6 +584,8 @@ async function handleTriggerSubmit() {
           :scroll="{ y: tableHeight }"
           @page-change="handlePageChange"
           @page-size-change="handlePageSizeChange"
+          @remote-change="handleRemoteChange"
+          remote
         >
           <template v-for="key in FILTERABLE_COLUMNS" #[`filter-${key}`] :key="key">
             <ColumnFilterPanel v-model="columnFilters[key]" @change="onColumnFilterChange" />

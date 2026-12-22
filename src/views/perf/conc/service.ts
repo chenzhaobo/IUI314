@@ -30,7 +30,7 @@ export async function fetchProfileByScript(scriptId: string): Promise<ConcProfil
 }
 
 /** profile 分页列表（带脚本名与基线事务数） */
-export function fetchProfiles(params: { page_num: number, page_size: number }): Promise<PageList<ConcProfileRow> | null> {
+export function fetchProfiles(params: { page_num: number, page_size: number, filters?: string, sort_by?: string, sort_order?: string }): Promise<PageList<ConcProfileRow> | null> {
   return getAction<PageList<ConcProfileRow>>(ApiPerfConc.profileList, params)
 }
 

@@ -2,7 +2,7 @@
 import { ref, computed, watch } from 'vue'
 import { Message } from '@arco-design/web-vue'
 import * as XLSX from 'xlsx'
-import { formatTime, useGet, usePost, usePut, useTableAutoHeight, useToken, withTableDefaults } from '@/hooks'
+import { formatTime, remoteTableQueryPatch, type RemoteTableChange, useGet, usePost, usePut, useTableAutoHeight, useToken, withTableDefaults } from '@/hooks'
 import { ApiPerfBenchmark, ApiPerfIteration, ApiSysDictData } from '@/api/apis'
 import TxnTrendChart from './components/TxnTrendChart.vue'
 import BenchmarkScopeTree from './components/BenchmarkScopeTree.vue'
@@ -61,6 +61,9 @@ const queryParams = ref({
   pass_status: '',
   compare_status: '',
   keyword: '',
+  filters: undefined as string | undefined,
+  sort_by: undefined as string | undefined,
+  sort_order: undefined as string | undefined,
 })
 
 // 产品线变化时同步到 queryParams（实际重新查询在下方 watch 中触发）
@@ -142,6 +145,11 @@ function handlePageSizeChange(size: number) {
   queryParams.value.page_size = size
   queryParams.value.page_num = 1
   getList()
+}
+function handleRemoteChange(change: RemoteTableChange) {
+  Object.assign(queryParams.value, remoteTableQueryPatch(change))
+  getList()
+  fetchStats()
 }
 
 // ── 状态映射 ──────────────────────────────────
@@ -552,6 +560,8 @@ const { tableHeight } = useTableAutoHeight(tableWrap, { fillParent: true })
         :scroll="{ minWidth: 1600, y: tableHeight }"
         @page-change="handlePageChange"
         @page-size-change="handlePageSizeChange"
+        @remote-change="handleRemoteChange"
+        remote
       >
         <template #target_value="{ record }">{{ fmtSec(record.target_value_ms) }}</template>
         <template #baseline_value="{ record }">{{ fmtSec(record.baseline_value_ms) }}</template>

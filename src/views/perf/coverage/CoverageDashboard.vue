@@ -88,6 +88,8 @@
           <div ref="tableWrap" style="flex: 1; min-height: 0">
           <!-- scroll 用 minWidth 而非 x：x 会被 Arco 当成固定 width，容器更宽时表格停在那个宽度、右边留白 -->
           <data-table
+            remote
+            @remote-change="handleRemoteChange"
             :data="detailList"
             :loading="detailLoading"
             :pagination="{ current: detailPage, pageSize: detailPageSize, total: detailTotal, showTotal: true, showPageSize: true }"
@@ -137,7 +139,8 @@
 import { ref, computed } from 'vue'
 import { Message } from '@arco-design/web-vue'
 import { ApiPerfCoverage } from '@/api/perfApis'
-import { useDownload, useGet, usePost, useTableAutoHeight, useAutoHeight } from '@/hooks'
+import { remoteTableQueryPatch, useDownload, useGet, usePost, useTableAutoHeight, useAutoHeight } from '@/hooks'
+import type { RemoteTableChange } from '@/hooks'
 
 const { downloadWithTip } = useDownload()
 
@@ -197,9 +200,11 @@ const detailPage = ref(1)
 const detailPageSize = ref(20)
 const detailFilter = ref<any>({})
 
+const tableQuery = ref<{ filters?: string; sort_by?: string; sort_order?: string }>({})
 const detailParams = computed(() => ({
   product_line: productLine.value,
   ...detailFilter.value,
+  ...tableQuery.value,
   page_num: detailPage.value,
   page_size: detailPageSize.value,
 }))
@@ -213,6 +218,12 @@ function handleDetailPageChange(page: number) {
 }
 function handleDetailPageSizeChange(size: number) {
   detailPageSize.value = size
+  detailPage.value = 1
+  fetchDetail()
+}
+function handleRemoteChange(change: RemoteTableChange) {
+  const patch = remoteTableQueryPatch(change)
+  tableQuery.value = { filters: patch.filters, sort_by: patch.sort_by, sort_order: patch.sort_order }
   detailPage.value = 1
   fetchDetail()
 }

@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { ref, computed } from 'vue'
 import { Message } from '@arco-design/web-vue'
-import { formatTime, useGet, usePut, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { formatTime, remoteTableQueryPatch, type RemoteTableChange, useGet, usePut, useTableAutoHeight, withTableDefaults } from '@/hooks'
 import { ApiPerfBenchmark } from '@/api/apis'
 
 defineOptions({ name: 'txn-target' })
@@ -14,6 +14,9 @@ const queryParams = ref({
   app: '',
   domain: '',
   keyword: '',
+  filters: undefined as string | undefined,
+  sort_by: undefined as string | undefined,
+  sort_order: undefined as string | undefined,
 })
 
 const { isFetching: isLoading, data: rawListData, execute: getList } = useGet<any>(
@@ -30,6 +33,10 @@ function handleSearch() {
 }
 function handlePageChange(page: number) {
   queryParams.value.page_num = page
+  getList()
+}
+function handleRemoteChange(change: RemoteTableChange) {
+  Object.assign(queryParams.value, remoteTableQueryPatch(change))
   getList()
 }
 
@@ -148,6 +155,10 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
         row-key="id"
         :scroll="{ y: tableHeight }"
         @page-change="handlePageChange"
+        @remote-change="handleRemoteChange"
+        :disabled-filter-columns="['source']"
+        :disabled-sort-columns="['source']"
+        remote
       >
         <template #target_value="{ record }">{{ fmtSec(record.target_value_ms) }}</template>
         <template #baseline_value="{ record }">{{ fmtSec(record.baseline_value_ms) }}</template>

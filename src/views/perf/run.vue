@@ -3,7 +3,7 @@ import { ref, computed, watch, onUnmounted, onMounted, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { Message } from '@arco-design/web-vue'
 import { EventSourcePolyfill, type Event as SseEvent, type MessageEvent as SseMessageEvent } from 'event-source-polyfill'
-import { formatTime, getAction, postAction, putAction, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { formatTime, getAction, postAction, putAction, remoteTableQueryPatch, type RemoteTableChange, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
 import { ApiPerfRun, ApiPerfScript, ApiPerfIteration, ApiPerfTask, ApiPerfLoadNode } from '@/api/apis'
 import { useToken } from '@/hooks/app'
 import { PERF_REPORT_PATH, PERF_TASK_PATH } from './routes'
@@ -17,7 +17,7 @@ const filterTaskId = ref((route.query.task_id as string) || '')
 const initialScriptId = (route.query.script_id as string) || ''
 
 // ── 执行列表 ──────────────────────────────────
-const queryParams = ref({ page_num: 1, page_size: 10, script_id: initialScriptId, run_status: '', iteration_id: '', task_id: filterTaskId.value })
+const queryParams = ref({ page_num: 1, page_size: 10, script_id: initialScriptId, run_status: '', iteration_id: '', task_id: filterTaskId.value, filters: undefined as string | undefined, sort_by: undefined as string | undefined, sort_order: undefined as string | undefined })
 const { isFetching: isLoading, data: rawListData, execute: getList } = useGet<any>(ApiPerfRun.getList, queryParams, { immediate: true })
 const dataList = computed(() => rawListData.value?.list || [])
 const total = computed(() => rawListData.value?.total || 0)
@@ -27,6 +27,10 @@ function handlePageChange(page: number) { queryParams.value.page_num = page; get
 // 改每页条数必须同时回到第 1 页：原本停在第 5 页、条数从 10 改成 50 时，
 // 第 5 页往往已超出新的总页数，后端返回空列表，看起来像"数据没了"。
 function handlePageSizeChange(size: number) { queryParams.value.page_size = size; queryParams.value.page_num = 1; getList(); resetPollTimer() }
+function handleRemoteChange(change: RemoteTableChange) {
+  Object.assign(queryParams.value, remoteTableQueryPatch(change))
+  getList(); resetPollTimer()
+}
 
 
 const statusColorMap: Record<string, string> = {
@@ -34,9 +38,9 @@ const statusColorMap: Record<string, string> = {
 }
 
 const columns = withTableDefaults([
-  { title: '任务名称', dataIndex: 'task_id', width: 140, slotName: 'task_name' },
-  { title: '脚本名称', dataIndex: 'script_id', width: 160, slotName: 'script_name' },
-  { title: '迭代', dataIndex: 'iteration_id', width: 140, slotName: 'iteration' },
+  { title: '任务名称', dataIndex: 'task_name', width: 140, slotName: 'task_name' },
+  { title: '脚本名称', dataIndex: 'script_name', width: 160, slotName: 'script_name' },
+  { title: '迭代', dataIndex: 'iteration_name', width: 140, slotName: 'iteration' },
   { title: '触发方式', dataIndex: 'trigger_type', width: 80, slotName: 'trigger_type' },
   { title: '状态', dataIndex: 'run_status', width: 90, slotName: 'status' },
   { title: '样本数', dataIndex: 'summary_json.sample_count', width: 80, slotName: 'sample_count' },
@@ -351,7 +355,7 @@ async function handleBatchSubmit() {
       <data-table column-resizable :loading="isLoading" :data="dataList" :columns="columns"
         :pagination="{ total, current: queryParams.page_num, pageSize: queryParams.page_size, showTotal: true, showPageSize: true }"
         row-key="id" :scroll="{ y: tableHeight }" @page-change="handlePageChange"
- @page-size-change="handlePageSizeChange">
+ @page-size-change="handlePageSizeChange" @remote-change="handleRemoteChange" remote>
         <template #task_name="{ record }">{{ record.task_name || record.task_id || '-' }}</template>
         <template #started_at="{ record }">{{ formatTime(record.started_at) }}</template>
         <template #finished_at="{ record }">{{ formatTime(record.finished_at) }}</template>
@@ -359,7 +363,7 @@ async function handleBatchSubmit() {
           {{ record.script_name || record.script_id?.substring(0, 8) || '-' }}
         </template>
         <template #iteration="{ record }">
-          {{ record.iteration_id ? (iterMap[record.iteration_id]?.name || record.iteration_id) : '-' }}
+          {{ record.iteration_name || (record.iteration_id ? (iterMap[record.iteration_id]?.name || record.iteration_id) : '-') }}
         </template>
         <template #trigger_type="{ record }">
           <a-tag :color="record.trigger_type === 'task' ? 'blue' : (record.trigger_type === 'retry' ? 'orange' : 'gray')">{{ record.trigger_type }}</a-tag>

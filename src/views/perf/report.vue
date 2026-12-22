@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { Message } from '@arco-design/web-vue'
-import { formatTime, getAction, useGet, useTableAutoHeight, useToken, withTableDefaults } from '@/hooks'
+import { formatTime, getAction, remoteTableQueryPatch, type RemoteTableChange, useGet, useTableAutoHeight, useToken, withTableDefaults } from '@/hooks'
 import { ApiPerfReport, ApiPerfScript, ApiPerfIteration, ApiPerfRun } from '@/api/apis'
 import ConcPromoteButton from './conc/ConcPromoteButton.vue'
 import ProfileTab from './report/ProfileTab.vue'
@@ -17,7 +17,7 @@ const route = useRoute()
 const activeTab = ref('list')
 
 // ── 报告列表 ──────────────────────────────────
-const queryParams = ref({ page_num: 1, page_size: 10, script_id: '', iteration_id: '', keyword: '', trigger_type: '', domain_code: '' })
+const queryParams = ref({ page_num: 1, page_size: 10, script_id: '', iteration_id: '', keyword: '', trigger_type: '', domain_code: '', filters: undefined as string | undefined, sort_by: undefined as string | undefined, sort_order: undefined as string | undefined })
 const { isFetching: isLoading, data: rawListData, execute: getList } = useGet<any>(ApiPerfReport.list, queryParams, { immediate: true })
 const dataList = computed(() => rawListData.value?.list || [])
 const total = computed(() => rawListData.value?.total || 0)
@@ -27,6 +27,10 @@ function handlePageChange(page: number) { queryParams.value.page_num = page; get
 // 改每页条数必须同时回到第 1 页：原本停在第 5 页、条数从 10 改成 50 时，
 // 第 5 页往往已超出新的总页数，后端返回空列表，看起来像"数据没了"。
 function handlePageSizeChange(size: number) { queryParams.value.page_size = size; queryParams.value.page_num = 1; getList() }
+function handleRemoteChange(change: RemoteTableChange) {
+  Object.assign(queryParams.value, remoteTableQueryPatch(change))
+  getList()
+}
 
 // 脚本筛选下拉
 const { data: scriptData } = useGet<any>(ApiPerfScript.getList, { page_num: 1, page_size: 100 }, { immediate: true })
@@ -43,7 +47,7 @@ const iterMap = computed(() => {
 
 const columns = withTableDefaults([
   { title: '脚本名称', dataIndex: 'script_name', width: 200, fixed: 'left' as const },
-  { title: '迭代', dataIndex: 'iteration_id', width: 140, slotName: 'iteration' },
+  { title: '迭代', dataIndex: 'iteration_name', width: 140, slotName: 'iteration' },
   { title: '触发方式', dataIndex: 'trigger_type', width: 80, slotName: 'trigger_type' },
   { title: '样本数', dataIndex: 'summary_json.sample_count', width: 80, slotName: 'sample_count' },
   { title: '平均(ms)', dataIndex: 'summary_json.average_ms', width: 90, slotName: 'avg_ms' },
@@ -249,10 +253,12 @@ async function handleDownloadJmx(record: any) {
             :pagination="{ total, current: queryParams.page_num, pageSize: queryParams.page_size, showTotal: true, showPageSize: true }"
             @page-change="handlePageChange"
             @page-size-change="handlePageSizeChange"
+            @remote-change="handleRemoteChange"
+            remote
           >
             <template #started_at="{ record }">{{ formatTime(record.started_at) }}</template>
             <template #finished_at="{ record }">{{ formatTime(record.finished_at) }}</template>
-            <template #iteration="{ record }">{{ record.iteration_id ? (iterMap[record.iteration_id]?.name || record.iteration_id.substring(0, 8)) : '-' }}</template>
+            <template #iteration="{ record }">{{ record.iteration_name || (record.iteration_id ? (iterMap[record.iteration_id]?.name || record.iteration_id.substring(0, 8)) : '-') }}</template>
             <template #trigger_type="{ record }">
               <a-tag :color="record.trigger_type === 'task' ? 'blue' : (record.trigger_type === 'retry' ? 'orange' : 'gray')">{{ record.trigger_type }}</a-tag>
             </template>

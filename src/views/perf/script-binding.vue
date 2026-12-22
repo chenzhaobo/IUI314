@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { ref, computed, watch } from 'vue'
 import { Message, type TreeNodeData } from '@arco-design/web-vue'
-import { formatTime, useGet, postAction, deleteAction, getAction, useAutoHeight } from '@/hooks'
+import { formatTime, remoteTableQueryPatch, type RemoteTableChange, useGet, postAction, deleteAction, getAction, useAutoHeight } from '@/hooks'
 import { ApiPerfScript, ApiPerfScriptMenu, ApiPerfMenu, ApiSysDictData, ApiSecProjectGroup } from '@/api/apis'
 
 // 组件名必须与路由 name（= sys_menu.path 'script-binding'）逐字一致，keep-alive :include 才能缓存本页
@@ -184,7 +184,7 @@ function handleTreeSelect(keys: (string | number)[], data: { node?: TreeNodeData
 }
 
 // ── 右侧：脚本绑定列表 ──────────────────────────────────
-const bindListQuery = ref({ page_num: 1, page_size: 20, menu_ids: '', product_line: '', domain_code: '', project_group_name: '' })
+const bindListQuery = ref({ page_num: 1, page_size: 20, menu_ids: '', product_line: '', domain_code: '', project_group_name: '', filters: undefined as string | undefined, sort_by: undefined as string | undefined, sort_order: undefined as string | undefined })
 const { isFetching: bindLoading, data: bindListRaw, execute: fetchBindList } = useGet<any>(ApiPerfScriptMenu.getList, bindListQuery, { immediate: false })
 const bindList = computed(() => bindListRaw.value?.list || [])
 const bindTotal = computed(() => bindListRaw.value?.total || 0)
@@ -199,6 +199,10 @@ function handlePageChange(page: number) {
 function handlePageSizeChange(size: number) {
   bindListQuery.value.page_size = size
   bindListQuery.value.page_num = 1
+  fetchBindList()
+}
+function handleRemoteChange(change: RemoteTableChange) {
+  Object.assign(bindListQuery.value, remoteTableQueryPatch(change))
   fetchBindList()
 }
 
@@ -374,6 +378,10 @@ async function handleAddSubmit() {
           size="small"
           @page-change="handlePageChange"
           @page-size-change="handlePageSizeChange"
+          @remote-change="handleRemoteChange"
+          :disabled-filter-columns="['txn_buttons']"
+          :disabled-sort-columns="['txn_buttons']"
+          remote
         >
           <template #created_at="{ record }">{{ formatTime(record.created_at) }}</template>
           <template #status="{ record }">

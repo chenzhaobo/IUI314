@@ -14,7 +14,7 @@
       </a-alert>
 
       <div ref="tableWrap">
-      <data-table :data="jobs" :loading="loading" :pagination="pagination" row-key="id" column-resizable :scroll="{ y: tableHeight }" @page-change="changePage" @page-size-change="changePageSize">
+      <data-table remote @remote-change="handleRemoteChange" :data="jobs" :loading="loading" :pagination="pagination" row-key="id" column-resizable :scroll="{ y: tableHeight }" @page-change="changePage" @page-size-change="changePageSize">
         <template #columns>
           <a-table-column title="任务名称" data-index="task_name" :width="190" ellipsis tooltip />
           <a-table-column data-index="product_line" title="分析范围" :width="230">
@@ -119,7 +119,8 @@ import { useRouter } from 'vue-router'
 import { Message, Modal } from '@arco-design/web-vue'
 import { ApiAiAgent, type AiAgentOption } from '@/api/aiApis'
 import { ApiPerfAnalysisJob, ApiPerfCompliance } from '@/api/perfApis'
-import { useGet, usePost, useTableAutoHeight } from '@/hooks'
+import { remoteTableQueryPatch, useGet, usePost, useTableAutoHeight } from '@/hooks'
+import type { RemoteTableChange } from '@/hooks'
 
 defineOptions({ name: 'analysis-center' })
 
@@ -134,6 +135,10 @@ const changePage = (page: number) => { query.value = { ...query.value, page_num:
 // 改条数要回第 1 页：原本停在第 5 页、条数改大后该页往往已超出总页数，
 // 后端返回空列表，看着像"数据没了"。
 const changePageSize = (size: number) => { query.value = { ...query.value, page_size: size, page_num: 1 }; fetchJobs() }
+function handleRemoteChange(change: RemoteTableChange) {
+  query.value = { ...query.value, ...remoteTableQueryPatch(change) }
+  fetchJobs()
+}
 
 // 表格高度自适应：滚动条落在表格内，表头固定。容器必须是原生 div（组件 ref 是实例，没有 getBoundingClientRect）
 const tableWrap = ref<HTMLElement>()

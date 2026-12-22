@@ -20,7 +20,7 @@ import { ApiPerfModule } from '@/api/perfApis'
 import { ApiSecModuleRepository, ApiSecProjectGroup } from '@/api/sechubApis'
 import ColumnFilterPanel from '@/components/common/ColumnFilterPanel.vue'
 import StatusBadge from '@/components/static-scan/StatusBadge.vue'
-import { deleteAction, emptyFilter, isFilterActive, newIdempotencyKey, postAction, putAction, toServerFilters, useDicts, useFilterPersistence, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { deleteAction, emptyFilter, isFilterActive, newIdempotencyKey, postAction, putAction, toServerFilters, mergeServerFilters, remoteTableQueryPatch, type RemoteTableChange, useDicts, useFilterPersistence, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
 
 defineOptions({ name: 'ModuleMng' })
 
@@ -168,6 +168,8 @@ const queryParams = ref({
   project_group_id: '',
   parent_cloud: '',
   filters: undefined as string | undefined,
+  sort_by: undefined as string | undefined,
+  sort_order: undefined as string | undefined,
 })
 
 const { isFetching: isLoading, data: rawListData, execute: getList } = useGet<PageResult<ModuleSummary>>(
@@ -184,6 +186,7 @@ const FILTERABLE_COLUMNS = ['name', 'code', 'module_code', 'material_short_code'
 const columnFilters = ref<Record<string, ColumnFilterState>>(
   Object.fromEntries(FILTERABLE_COLUMNS.map(k => [k, emptyFilter('text')])),
 )
+const autoFilters = ref<string | undefined>(undefined)
 
 function filterableOf(key: string) {
   return {
@@ -195,8 +198,13 @@ function filterableOf(key: string) {
 }
 
 function onColumnFilterChange() {
-  queryParams.value.filters = toServerFilters(columnFilters.value)
+  queryParams.value.filters = mergeServerFilters(toServerFilters(columnFilters.value), autoFilters.value)
   queryParams.value.page_num = 1
+  void getList()
+}
+function handleRemoteChange(change: RemoteTableChange) {
+  autoFilters.value = change.filtersJson
+  Object.assign(queryParams.value, remoteTableQueryPatch(change, toServerFilters(columnFilters.value)))
   void getList()
 }
 
@@ -264,7 +272,7 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
 // 列筛选条件按标签页暂存；恢复后同步到查询参数并重查一次
 useFilterPersistence('perf-module-mng', { columnFilters })
 onMounted(() => {
-  const restored = toServerFilters(columnFilters.value)
+  const restored = mergeServerFilters(toServerFilters(columnFilters.value), autoFilters.value)
   if (restored) {
     queryParams.value.filters = restored
     queryParams.value.page_num = 1
@@ -775,6 +783,8 @@ watch(selectedRelationId, () => void loadBranches())
           :scroll="{ y: tableHeight }"
           @page-change="handlePageChange"
           @page-size-change="handlePageSizeChange"
+          @remote-change="handleRemoteChange"
+          remote
         >
           <template v-for="key in FILTERABLE_COLUMNS" #[`filter-${key}`] :key="key">
             <ColumnFilterPanel v-model="columnFilters[key]" @change="onColumnFilterChange" />
