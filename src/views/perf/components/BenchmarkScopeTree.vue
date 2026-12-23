@@ -222,7 +222,7 @@ watch(
   () => props.productLine,
   (val) => {
     if (val)
-      void reloadTree(true)
+      void reloadTree(true, false)
   },
 )
 

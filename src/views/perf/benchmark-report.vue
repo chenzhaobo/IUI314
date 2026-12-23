@@ -141,6 +141,9 @@ interface ScopeFilter {
 
 const selectedScopeTitle = ref('全部')
 const treeFilters = computed(() => ({
+  domain_code: queryParams.value.domain_code,
+  business_area: queryParams.value.business_area,
+  project_group_name: queryParams.value.project_group_name,
   txn_type: queryParams.value.txn_type,
   iteration_id: queryParams.value.iteration_id,
   pass_status: queryParams.value.pass_status,
@@ -161,9 +164,14 @@ function handleScopeChange(scope: ScopeFilter) {
   queryParams.value.cloud = scope.cloud || ''
   queryParams.value.app = scope.app || ''
   queryParams.value.menu_key = scope.menu_key || ''
-  queryParams.value.project_group_name = scope.project_group_name || ''
-  queryParams.value.business_area = scope.business_area || ''
-  queryParams.value.domain_code = scope.domain_code || ''
+  // 顶部查询条件中的产品领域/业务领域/项目组独立于左树路径，左树重载或切换维度时保留；
+  // 只有树节点自身携带这些维度（对应维度树模式）时才同步覆盖。
+  if (scope.domain_code !== undefined)
+    queryParams.value.domain_code = scope.domain_code || ''
+  if (scope.business_area !== undefined)
+    queryParams.value.business_area = scope.business_area || ''
+  if (scope.project_group_name !== undefined)
+    queryParams.value.project_group_name = scope.project_group_name || ''
   queryParams.value.page_num = 1
   selectedScopeTitle.value = scope.title || '全部'
   getList()
@@ -551,58 +559,31 @@ watch([dataList, layoutRowHeight], async () => {
     <!-- 搜索栏 + 统计 -->
     <a-card :bordered="false" class="mb-12px">
       <div class="filter-row">
-        <div class="filter-item">
-          <span class="filter-label">产品线</span>
-          <a-select v-model="productLine" :options="productLineOptions" placeholder="选择产品线" allow-search style="width: 120px" />
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">产品领域</span>
-          <a-select v-model="queryParams.domain_code" placeholder="全部" allow-clear allow-search style="width: 130px" @change="handleSearch">
-            <a-option v-for="o in productDomainOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
-          </a-select>
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">业务领域</span>
-          <a-select v-model="queryParams.business_area" placeholder="全部" allow-clear allow-search style="width: 120px" @change="handleSearch">
-            <a-option v-for="o in businessAreaOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
-          </a-select>
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">项目组</span>
-          <a-select v-model="queryParams.project_group_name" placeholder="全部" allow-clear allow-search style="width: 150px" @change="handleSearch">
-            <a-option v-for="o in projectGroupOptions" :key="o.code" :value="o.name">{{ o.name }}</a-option>
-          </a-select>
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">事务类型</span>
-          <a-select v-model="queryParams.txn_type" :options="txnTypeOptions" placeholder="全部" allow-clear style="width: 120px" @change="handleSearch" />
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">迭代</span>
-          <a-select v-model="queryParams.iteration_id" :options="iterOptions" placeholder="全部" allow-clear allow-search style="width: 130px" @change="handleSearch" />
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">达标</span>
-          <a-select v-model="queryParams.pass_status" placeholder="全部" allow-clear style="width: 100px" @change="handleSearch">
-            <a-option value="pass">是</a-option>
-            <a-option value="fail">否</a-option>
-            <a-option value="no_target">无目标值</a-option>
-          </a-select>
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">比对状态</span>
-          <a-select v-model="queryParams.compare_status" placeholder="全部" allow-clear style="width: 110px" @change="handleSearch">
-            <a-option value="improved">改善</a-option>
-            <a-option value="normal">正常</a-option>
-            <a-option value="degraded">腐化</a-option>
-            <a-option value="initial">首次</a-option>
-            <a-option value="failed">失败</a-option>
-          </a-select>
-        </div>
-        <div class="filter-item">
-          <span class="filter-label">事务名称</span>
-          <a-input v-model="queryParams.keyword" placeholder="编码/名称" allow-clear style="width: 130px" @press-enter="handleSearch" @clear="handleSearch" />
-        </div>
+        <a-select v-model="productLine" :options="productLineOptions" placeholder="产品线" allow-search style="width: 110px" />
+        <a-select v-model="queryParams.domain_code" placeholder="产品领域" allow-clear allow-search style="width: 130px" @change="handleSearch">
+          <a-option v-for="o in productDomainOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
+        </a-select>
+        <a-select v-model="queryParams.business_area" placeholder="业务领域" allow-clear allow-search style="width: 120px" @change="handleSearch">
+          <a-option v-for="o in businessAreaOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
+        </a-select>
+        <a-select v-model="queryParams.project_group_name" placeholder="项目组" allow-clear allow-search style="width: 150px" @change="handleSearch">
+          <a-option v-for="o in projectGroupOptions" :key="o.code" :value="o.name">{{ o.name }}</a-option>
+        </a-select>
+        <a-select v-model="queryParams.txn_type" :options="txnTypeOptions" placeholder="事务类型" allow-clear style="width: 120px" @change="handleSearch" />
+        <a-select v-model="queryParams.iteration_id" :options="iterOptions" placeholder="迭代" allow-clear allow-search style="width: 130px" @change="handleSearch" />
+        <a-select v-model="queryParams.pass_status" placeholder="达标" allow-clear style="width: 100px" @change="handleSearch">
+          <a-option value="pass">是</a-option>
+          <a-option value="fail">否</a-option>
+          <a-option value="no_target">无目标值</a-option>
+        </a-select>
+        <a-select v-model="queryParams.compare_status" placeholder="比对状态" allow-clear style="width: 110px" @change="handleSearch">
+          <a-option value="improved">改善</a-option>
+          <a-option value="normal">正常</a-option>
+          <a-option value="degraded">腐化</a-option>
+          <a-option value="initial">首次</a-option>
+          <a-option value="failed">失败</a-option>
+        </a-select>
+        <a-input v-model="queryParams.keyword" placeholder="事务编码/名称" allow-clear style="width: 140px" @press-enter="handleSearch" @clear="handleSearch" />
         <a-button type="primary" @click="handleSearch">
           <template #icon><icon-search /></template>
           搜索
@@ -796,16 +777,6 @@ watch([dataList, layoutRowHeight], async () => {
   gap: 8px 12px;
   align-items: center;
   margin-bottom: 8px;
-}
-.filter-item {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.filter-label {
-  font-size: 13px;
-  color: var(--color-text-2);
-  white-space: nowrap;
 }
 .stats-row {
   display: flex;
