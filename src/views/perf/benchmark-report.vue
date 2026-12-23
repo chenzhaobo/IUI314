@@ -108,6 +108,7 @@ const queryParams = ref({
   iteration_id: '',
   pass_status: '',
   compare_status: '',
+  result_pass: '',
   keyword: '',
   filters: undefined as string | undefined,
   sort_by: undefined as string | undefined,
@@ -148,6 +149,7 @@ const treeFilters = computed(() => ({
   iteration_id: queryParams.value.iteration_id,
   pass_status: queryParams.value.pass_status,
   compare_status: queryParams.value.compare_status,
+  result_pass: queryParams.value.result_pass,
   keyword: queryParams.value.keyword,
 }))
 
@@ -238,6 +240,18 @@ const compareFilterOptions = [
   { label: '失败', value: 'failed' },
 ]
 
+const resultPassMap: Record<string, { color: string; text: string }> = {
+  pass: { color: 'green', text: '是' },
+  fail: { color: 'red', text: '否' },
+  no_baseline: { color: 'gray', text: '无基线' },
+}
+
+const resultPassFilterOptions = [
+  { label: '是', value: 'pass' },
+  { label: '否', value: 'fail' },
+  { label: '无基线', value: 'no_baseline' },
+]
+
 function enumFilterable(options: Array<{ label: string, value: string }>, value: string | undefined) {
   return {
     filters: options.map(option => ({ text: option.label, value: option.value })),
@@ -256,6 +270,8 @@ function handleTableFilterChange(dataIndex: string, filteredValues: string[]) {
     queryParams.value.pass_status = value
   else if (dataIndex === 'compare_status')
     queryParams.value.compare_status = value
+  else if (dataIndex === 'result_pass')
+    queryParams.value.result_pass = value
   else
     return
   queryParams.value.page_num = 1
@@ -450,6 +466,7 @@ const allColumns = withTableDefaults([
   { key: 'improvement_pct', title: '提升', dataIndex: 'improvement_pct', width: 90, align: 'center' as const, slotName: 'improvement_pct' },
   { key: 'pass_status', title: '达标', dataIndex: 'pass_status', width: 80, align: 'center' as const, slotName: 'pass_status' },
   { key: 'compare_status', title: '比对状态', dataIndex: 'compare_status', width: 90, align: 'center' as const, slotName: 'compare_status' },
+  { key: 'result_pass', title: '结果是否通过', dataIndex: 'result_pass', width: 110, align: 'center' as const, slotName: 'result_pass' },
   { key: 'iteration_name', title: '最新结果迭代', dataIndex: 'iteration_name', width: 140 },
   { key: 'created_at', title: '最新结果时间', dataIndex: 'created_at', width: 160, slotName: 'created_at' },
   { key: 'error_pct', title: '成功率', dataIndex: 'error_pct', width: 100, align: 'center' as const, slotName: 'error_pct' },
@@ -504,6 +521,8 @@ const visibleColumns = computed(() => {
         return { ...col!, filterable: enumFilterable(passFilterOptions, queryParams.value.pass_status) }
       if (col!.dataIndex === 'compare_status')
         return { ...col!, filterable: enumFilterable(compareFilterOptions, queryParams.value.compare_status) }
+      if (col!.dataIndex === 'result_pass')
+        return { ...col!, filterable: enumFilterable(resultPassFilterOptions, queryParams.value.result_pass) }
       return col!
     }) as typeof allColumns
 })
@@ -723,6 +742,11 @@ watch([dataList, layoutRowHeight], async () => {
         <template #compare_status="{ record }">
           <a-tag :color="(compareStatusMap[record.compare_status]?.color) || 'gray'">
             {{ compareStatusMap[record.compare_status]?.text || record.compare_status || '-' }}
+          </a-tag>
+        </template>
+        <template #result_pass="{ record }">
+          <a-tag :color="(resultPassMap[record.result_pass]?.color) || 'gray'">
+            {{ resultPassMap[record.result_pass]?.text || record.result_pass || '-' }}
           </a-tag>
         </template>
         <template #baseline_updated_at="{ record }">{{ formatTime(record.baseline_updated_at) }}</template>
