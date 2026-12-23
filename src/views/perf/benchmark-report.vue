@@ -305,13 +305,34 @@ function handleTrendSelectRun(payload: { run_id?: string, txn_code?: string }) {
 }
 
 // ── 手工标记通过 ──────────────────────────────────
-const passForm = ref({ txn_code: '' })
+interface ManualPassTarget {
+  txn_code: string
+  txn_name?: string | null
+}
+
+const passVisible = ref(false)
+const passTarget = ref<ManualPassTarget | null>(null)
+const passForm = ref({ txn_code: '', reason: '' })
 const { execute: doManualPass, isFetching: passing } = usePut(ApiPerfBenchmark.manualPass, passForm)
 
-async function handleManualPass(record: any) {
-  passForm.value = { txn_code: record.txn_code }
-  await doManualPass()
+function handleManualPass(record: ManualPassTarget) {
+  passTarget.value = record
+  passForm.value = { txn_code: record.txn_code, reason: '' }
+  passVisible.value = true
+}
+
+async function submitManualPass() {
+  const reason = passForm.value.reason.trim()
+  if (!reason) {
+    Message.warning('请填写标记通过原因')
+    return
+  }
+  passForm.value.reason = reason
+  const res = await doManualPass()
+  if (!res)
+    return
   Message.success('已标记为通过')
+  passVisible.value = false
   getList()
   fetchStats()
 }
@@ -466,7 +487,7 @@ const allColumns = withTableDefaults([
   { key: 'improvement_pct', title: '提升', dataIndex: 'improvement_pct', width: 90, align: 'center' as const, slotName: 'improvement_pct' },
   { key: 'pass_status', title: '达标', dataIndex: 'pass_status', width: 80, align: 'center' as const, slotName: 'pass_status' },
   { key: 'compare_status', title: '比对状态', dataIndex: 'compare_status', width: 90, align: 'center' as const, slotName: 'compare_status' },
-  { key: 'result_pass', title: '结果是否通过', dataIndex: 'result_pass', width: 110, align: 'center' as const, slotName: 'result_pass' },
+  { key: 'result_pass', title: '通过', dataIndex: 'result_pass', width: 110, align: 'center' as const, slotName: 'result_pass' },
   { key: 'iteration_name', title: '最新结果迭代', dataIndex: 'iteration_name', width: 140 },
   { key: 'created_at', title: '最新结果时间', dataIndex: 'created_at', width: 160, slotName: 'created_at' },
   { key: 'error_pct', title: '成功率', dataIndex: 'error_pct', width: 100, align: 'center' as const, slotName: 'error_pct' },
@@ -745,7 +766,17 @@ watch([dataList, layoutRowHeight], async () => {
           </a-tag>
         </template>
         <template #result_pass="{ record }">
-          <a-tag :color="(resultPassMap[record.result_pass]?.color) || 'gray'">
+          <a-tooltip v-if="record.manual_pass_reason" :content="`通过原因：${record.manual_pass_reason}`">
+            <a-tag :color="(resultPassMap[record.result_pass]?.color) || 'gray'">
+              {{ resultPassMap[record.result_pass]?.text || record.result_pass || '-' }}
+            </a-tag>
+          </a-tooltip>
+          <a-tooltip v-else-if="record.is_manual_rerun === '1'" content="人工确认通过">
+            <a-tag :color="(resultPassMap[record.result_pass]?.color) || 'gray'">
+              {{ resultPassMap[record.result_pass]?.text || record.result_pass || '-' }}
+            </a-tag>
+          </a-tooltip>
+          <a-tag v-else :color="(resultPassMap[record.result_pass]?.color) || 'gray'">
             {{ resultPassMap[record.result_pass]?.text || record.result_pass || '-' }}
           </a-tag>
         </template>
@@ -758,9 +789,8 @@ watch([dataList, layoutRowHeight], async () => {
               type="text"
               size="small"
               status="success"
-              :loading="passing"
               @click="handleManualPass(record)"
-              v-if="record.compare_status === 'degraded'"
+              v-if="record.is_manual_rerun !== '1'"
             >
               标记通过
             </a-button>
@@ -791,6 +821,27 @@ watch([dataList, layoutRowHeight], async () => {
       :iteration-id="queryParams.iteration_id"
       @submitted="handleRerunSubmitted"
     />
+
+    <a-modal
+      v-model:visible="passVisible"
+      :title="`标记通过${passTarget ? ' - ' + passTarget.txn_code : ''}`"
+      :width="520"
+      :ok-loading="passing"
+      ok-text="确认标记"
+      @ok="submitManualPass"
+    >
+      <a-form :model="passForm" layout="vertical">
+        <a-form-item label="通过原因" required>
+          <a-textarea
+            v-model="passForm.reason"
+            placeholder="请填写标记通过的原因"
+            :max-length="500"
+            show-word-limit
+            :auto-size="{ minRows: 3, maxRows: 6 }"
+          />
+        </a-form-item>
+      </a-form>
+    </a-modal>
   </div>
 </template>
 
