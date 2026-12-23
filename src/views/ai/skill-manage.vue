@@ -82,7 +82,7 @@ const submitting = ref(false)
 function handleAdd() {
   isEdit.value = false
   form.value = {
-    skill_code: '', skill_name: '', description: '', agent_id: undefined, prompt_template: '',
+    skill_code: '', skill_name: '', description: '', domain: '', agent_id: undefined, prompt_template: '',
     work_dir_type: 'temp', work_dir_path: '', required_env_json: '', input_schema_json: '',
     output_format: 'json', output_path_pattern: '', tags_json: '[]', status: 'active', remark: '',
   }
@@ -201,6 +201,7 @@ watch(modalVisible, (v) => {
 const columns = withTableDefaults([
   { title: 'Skill Code', dataIndex: 'skill_code', width: 140 },
   { title: '名称', dataIndex: 'skill_name', width: 140 },
+  { title: '业务域', dataIndex: 'domain', width: 140 },
   { title: '关联 Agent', dataIndex: 'agent_id', width: 120, slotName: 'agent' },
   { title: '工作目录类型', dataIndex: 'work_dir_type', width: 110 },
   { title: '版本', dataIndex: 'version', width: 60 },
@@ -296,6 +297,7 @@ const { tableHeight } = useTableAutoHeight(tableWrap)
               </a-col>
               <a-col :span="12">
                 <a-form-item label="显示名称" required><a-input v-model="form.skill_name" placeholder="如：慢Trace分析" /></a-form-item>
+              <a-form-item label="业务域"><a-input v-model="form.domain" placeholder="如：public_cloud_perf（MCP 按域拉取技能）" /></a-form-item>
               </a-col>
             </a-row>
             <a-form-item label="功能描述"><a-textarea v-model="form.description" :auto-size="{ minRows: 2, maxRows: 4 }" /></a-form-item>

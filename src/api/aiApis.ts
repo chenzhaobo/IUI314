@@ -261,6 +261,7 @@ export interface AiSkill {
   skill_code: string
   skill_name: string
   description: string | null
+  domain: string
   agent_id: string | null
   prompt_template: string
   work_dir_type: string
