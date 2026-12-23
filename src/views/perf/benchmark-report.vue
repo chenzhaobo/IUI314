@@ -699,7 +699,7 @@ watch([dataList, layoutRowHeight], async () => {
         <template #baseline_value="{ record }">
           <a-tooltip v-if="record.baseline_value_ms !== null && record.baseline_value_ms !== undefined">
             <template #content>
-              <div>比对值时间：{{ formatTime(record.baseline_run_at || record.baseline_updated_at) }}</div>
+              <div>比对值时间：{{ record.baseline_run_at ? formatTime(record.baseline_run_at) : '历史基线未关联执行记录' }}</div>
               <div>运行批次：{{ record.baseline_iteration_name || '-' }}</div>
               <div v-if="record.baseline_run_id">运行记录：{{ record.baseline_run_id }}</div>
             </template>
