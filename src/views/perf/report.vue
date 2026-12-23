@@ -74,6 +74,17 @@ const detailDisplayList = computed(() =>
 )
 // 「资源数据」页签按当前明细的 run_id 懒加载（切到该页签才挂载组件）
 const detailRunId = ref('')
+const highlightTxnCode = ref('')
+
+function detailRowClass(record: any): string {
+  const classes: string[] = []
+  if (record.is_total === '1')
+    classes.push('total-row')
+  const code = highlightTxnCode.value
+  if (code && (record.txn_code === code || String(record.label || '').includes(`(${code})`)))
+    classes.push('highlight-row')
+  return classes.join(' ')
+}
 
 const detailColumns = withTableDefaults([
   { title: 'Label', dataIndex: 'label', width: 250, fixed: 'left' as const },
@@ -98,13 +109,14 @@ const { tableHeight: listTableHeight } = useTableAutoHeight(listWrap)
 const detailWrap = ref<HTMLElement>()
 const { tableHeight: detailTableHeight } = useTableAutoHeight(detailWrap)
 
-async function handleViewDetail(record: any) {
+async function handleViewDetail(record: any, highlightCode = '') {
   detailScriptName.value = record.script_name || ''
   detailRunId.value = record.id || ''
   activeTab.value = 'detail'
   detailLoading.value = true
   detailList.value = []
   detailScope.value = 'key'
+  highlightTxnCode.value = highlightCode
 
   const res = await getAction<any>(ApiPerfReport.detail, { run_id: record.id })
   if (!res) {
@@ -112,6 +124,8 @@ async function handleViewDetail(record: any) {
     return
   }
   detailList.value = res || []
+  if (highlightCode && !detailList.value.some((row: any) => row.txn_code === highlightCode || String(row.label || '').includes(`(${highlightCode})`)))
+    detailScope.value = 'all'
   detailLoading.value = false
 }
 
@@ -127,12 +141,13 @@ onMounted(async () => {
   // 从执行页“报告”按钮跳转：直接打开明细
   const rid = route.query.run_id as string
   if (rid) {
+    const txnCode = typeof route.query.txn_code === 'string' ? route.query.txn_code.trim() : ''
     setTimeout(() => {
       const record = dataList.value.find((r: any) => r.id.trim() === rid.trim())
       if (record) {
-        handleViewDetail(record)
+        handleViewDetail(record, txnCode)
       } else {
-        handleViewDetail({ id: rid, script_name: '从执行页跳转' })
+        handleViewDetail({ id: rid, script_name: '从执行页跳转' }, txnCode)
       }
     }, 500)
   }
@@ -297,6 +312,7 @@ async function handleDownloadJmx(record: any) {
               <a-radio value="key">关键事务 {{ keyDetailCount }}</a-radio>
               <a-radio value="all">全部 Label {{ allDetailCount }}</a-radio>
             </a-radio-group>
+            <span v-if="highlightTxnCode" class="detail-scope-hint">已定位事务：{{ highlightTxnCode }}</span>
             <span class="detail-scope-hint">关键事务为 [A] 标注事务；全部 Label 还包含 loaddata、waitprocess、进度条轮询等脚本辅助采样</span>
           </div>
         <a-card :bordered="false">
@@ -308,7 +324,7 @@ async function handleDownloadJmx(record: any) {
             row-key="id"
             :scroll="{ minWidth: 1700, y: detailTableHeight }"
             :pagination="false"
-            :row-class="(record: any) => record.is_total === '1' ? 'total-row' : ''"
+            :row-class="detailRowClass"
           >
             <template #d_avg="{ record }">{{ fmt(record.average_ms, 0) }}</template>
             <template #d_median="{ record }">{{ fmt(record.median_ms, 0) }}</template>
@@ -355,5 +371,8 @@ async function handleDownloadJmx(record: any) {
 :deep(.total-row) {
   background-color: var(--color-fill-2);
   font-weight: 600;
+}
+:deep(.highlight-row) {
+  background-color: var(--color-primary-light-1);
 }
 </style>

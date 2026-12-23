@@ -37,6 +37,7 @@ const props = defineProps({
 
 const emit = defineEmits<{
   (e: 'update:visible', val: boolean): void
+  (e: 'select-run', payload: { run_id: string, txn_code: string, created_at?: string | null, iteration_name?: string | null }): void
 }>()
 
 type EChartsOption = ComposeOption<
@@ -85,8 +86,9 @@ function buildOption(data: any[]): EChartsOption {
           html += `比对状态: ${d.compare_status}<br/>`
         }
         if (d.pass_status) {
-          html += `达标状态: ${d.pass_status}`
+          html += `达标状态: ${d.pass_status}<br/>`
         }
+        html += '<span style="color:#86909c">点击数据点查看该次执行结果</span>'
         return html
       },
     },
@@ -158,6 +160,20 @@ function buildOption(data: any[]): EChartsOption {
   }
 }
 
+function handleChartClick(params: { componentType?: string, dataIndex?: number }) {
+  if (params?.componentType !== 'series' || params.dataIndex === undefined)
+    return
+  const point = (trendData.value || [])[params.dataIndex]
+  if (!point?.run_id)
+    return
+  emit('select-run', {
+    run_id: point.run_id,
+    txn_code: props.txnCode,
+    created_at: point.created_at ?? null,
+    iteration_name: point.iteration_name ?? null,
+  })
+}
+
 watch(
   () => [props.visible, props.txnCode] as const,
   async ([visible, txnCode]) => {
@@ -194,6 +210,7 @@ watch(
         :option="option as ECBasicOption"
         :style="{ height: '420px', width: '100%' }"
         :autoresize="true"
+        @click="handleChartClick"
       />
       <a-empty v-else description="暂无趋势数据" style="padding: 80px 0" />
     </a-spin>

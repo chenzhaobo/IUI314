@@ -1,15 +1,18 @@
 <script lang="ts" setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
 import { Message } from '@arco-design/web-vue'
 import * as XLSX from 'xlsx'
-import { formatTime, remoteTableQueryPatch, type RemoteTableChange, useGet, usePost, usePut, useTableAutoHeight, useToken, withTableDefaults } from '@/hooks'
-import { ApiPerfBenchmark, ApiPerfIteration, ApiSysDictData } from '@/api/apis'
+import { formatTime, remoteTableQueryPatch, type RemoteTableChange, useAutoHeight, useGet, usePost, usePut, useTableAutoHeight, useToken, withTableDefaults } from '@/hooks'
+import { ApiPerfBenchmark, ApiPerfCompliance, ApiPerfIteration, ApiSysDictData } from '@/api/apis'
 import TxnTrendChart from './components/TxnTrendChart.vue'
 import BenchmarkScopeTree from './components/BenchmarkScopeTree.vue'
 import BenchmarkRerunModal from './components/BenchmarkRerunModal.vue'
 import ConcResultTab from './conc/ConcResultTab.vue'
+import { PERF_REPORT_PATH } from './routes'
 
 defineOptions({ name: 'benchmark-report' })
+const router = useRouter()
 const activeTab = ref('report')
 const selectedTxnCodes = ref<string[]>([])
 const rerunVisible = ref(false)
@@ -32,6 +35,51 @@ watch(dictRaw, (val) => {
 // ── 迭代列表（下拉用） ──────────────────────────────────
 const { data: iterData } = useGet<any>(ApiPerfIteration.getList, { page_num: 1, page_size: 100 }, { immediate: true })
 const iterOptions = computed(() => iterData.value?.list?.map((i: any) => ({ label: i.name, value: i.id })) || [])
+
+// ── 产品领域 / 业务领域 / 项目组过滤下拉 ──────────────────────────────
+interface DimensionOption {
+  code: string
+  name: string
+}
+
+function toDimensionOptions(data: unknown): DimensionOption[] {
+  if (!Array.isArray(data))
+    return []
+  return data
+    .map((item: any) => ({ code: String(item?.code ?? '').trim(), name: String(item?.name ?? item?.code ?? '').trim() }))
+    .filter(item => item.code && item.name)
+}
+
+const productDomainOptions = ref<DimensionOption[]>([])
+const businessAreaOptions = ref<DimensionOption[]>([])
+const projectGroupOptions = ref<DimensionOption[]>([])
+
+const productDomainPayload = ref<Record<string, unknown>>({ level: 'product_domain', product_line: productLine.value || '星瀚' })
+const businessAreaPayload = ref<Record<string, unknown>>({ level: 'business_area', product_line: productLine.value || '星瀚' })
+const projectGroupPayload = ref<Record<string, unknown>>({ level: 'project_group', product_line: productLine.value || '星瀚' })
+
+const { execute: fetchProductDomainOptions } = useGet<DimensionOption[]>(ApiPerfCompliance.dimensionOptions, productDomainPayload, {
+  immediate: true,
+  onSuccess(data) { productDomainOptions.value = toDimensionOptions(data) },
+})
+const { execute: fetchBusinessAreaOptions } = useGet<DimensionOption[]>(ApiPerfCompliance.dimensionOptions, businessAreaPayload, {
+  immediate: true,
+  onSuccess(data) { businessAreaOptions.value = toDimensionOptions(data) },
+})
+const { execute: fetchProjectGroupOptions } = useGet<DimensionOption[]>(ApiPerfCompliance.dimensionOptions, projectGroupPayload, {
+  immediate: true,
+  onSuccess(data) { projectGroupOptions.value = toDimensionOptions(data) },
+})
+
+function reloadDimensionOptions() {
+  const pl = productLine.value || '星瀚'
+  productDomainPayload.value = { level: 'product_domain', product_line: pl }
+  businessAreaPayload.value = { level: 'business_area', product_line: pl }
+  projectGroupPayload.value = { level: 'project_group', product_line: pl }
+  fetchProductDomainOptions()
+  fetchBusinessAreaOptions()
+  fetchProjectGroupOptions()
+}
 
 // ── 事务类型字典 ──────────────────────────────────
 const { data: txnTypeDictRaw } = useGet<any>(ApiSysDictData.getByType, { dict_type: 'sys_txn_type' }, { immediate: true })
@@ -127,6 +175,7 @@ watch(productLine, (val) => {
   queryParams.value.product_line = val
   queryParams.value.page_num = 1
   clearScopeParams()
+  reloadDimensionOptions()
   selectedScopeTitle.value = '全部'
   getList()
   fetchStats()
@@ -154,8 +203,8 @@ function handleRemoteChange(change: RemoteTableChange) {
 
 // ── 状态映射 ──────────────────────────────────
 const passStatusMap: Record<string, { color: string; text: string }> = {
-  pass: { color: 'green', text: '达标' },
-  fail: { color: 'red', text: '不达标' },
+  pass: { color: 'green', text: '是' },
+  fail: { color: 'red', text: '否' },
   no_target: { color: 'gray', text: '无目标值' },
 }
 
@@ -165,6 +214,45 @@ const compareStatusMap: Record<string, { color: string; text: string }> = {
   degraded: { color: 'red', text: '腐化' },
   initial: { color: 'orange', text: '首次' },
   failed: { color: 'red', text: '失败' },
+}
+
+const passFilterOptions = [
+  { label: '是', value: 'pass' },
+  { label: '否', value: 'fail' },
+  { label: '无目标值', value: 'no_target' },
+]
+
+const compareFilterOptions = [
+  { label: '改善', value: 'improved' },
+  { label: '正常', value: 'normal' },
+  { label: '腐化', value: 'degraded' },
+  { label: '首次', value: 'initial' },
+  { label: '失败', value: 'failed' },
+]
+
+function enumFilterable(options: Array<{ label: string, value: string }>, value: string | undefined) {
+  return {
+    filters: options.map(option => ({ text: option.label, value: option.value })),
+    filteredValue: value ? [value] : [],
+    filter: () => true,
+    multiple: false,
+    alignLeft: true,
+  }
+}
+
+function handleTableFilterChange(dataIndex: string, filteredValues: string[]) {
+  const value = filteredValues?.[0] ?? ''
+  if (dataIndex === 'txn_type')
+    queryParams.value.txn_type = value
+  else if (dataIndex === 'pass_status')
+    queryParams.value.pass_status = value
+  else if (dataIndex === 'compare_status')
+    queryParams.value.compare_status = value
+  else
+    return
+  queryParams.value.page_num = 1
+  getList()
+  fetchStats()
 }
 
 function handleRerunSubmitted(taskId: string) {
@@ -180,6 +268,16 @@ function handleViewTrend(record: any) {
   trendTxnCode.value = record.txn_code
   trendTxnName.value = record.txn_name
   trendVisible.value = true
+}
+
+function handleTrendSelectRun(payload: { run_id?: string, txn_code?: string }) {
+  if (!payload?.run_id)
+    return
+  trendVisible.value = false
+  router.push({
+    path: PERF_REPORT_PATH,
+    query: { run_id: payload.run_id, txn_code: payload.txn_code || trendTxnCode.value },
+  })
 }
 
 // ── 手工标记通过 ──────────────────────────────────
@@ -208,6 +306,18 @@ function fmtPct(v?: number | null): string {
 function fmtSuccessRate(errorPct?: number | null): string {
   if (errorPct === null || errorPct === undefined) return '-'
   return (100 - errorPct).toFixed(2) + '%'
+}
+
+function fmtImprovement(v?: number | null): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return '-'
+  return `${v > 0 ? '+' : ''}${v.toFixed(2)}%`
+}
+
+function improvementColor(v?: number | null): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return ''
+  if (v > 0) return '#00b42a'
+  if (v < 0) return '#f53f3f'
+  return ''
 }
 
 // ── 补偿重建 ──────────────────────────────────
@@ -329,11 +439,12 @@ const allColumns = withTableDefaults([
   { key: 'target_value_ms', title: '目标值', dataIndex: 'target_value_ms', width: 90, align: 'center' as const, slotName: 'target_value' },
   { key: 'baseline_value_ms', title: '比对值', dataIndex: 'baseline_value_ms', width: 90, align: 'center' as const, slotName: 'baseline_value' },
   { key: 'average_ms', title: '最新结果', dataIndex: 'average_ms', width: 100, align: 'center' as const, slotName: 'avg_value' },
+  { key: 'improvement_pct', title: '提升', dataIndex: 'improvement_pct', width: 90, align: 'center' as const, slotName: 'improvement_pct' },
+  { key: 'pass_status', title: '达标', dataIndex: 'pass_status', width: 80, align: 'center' as const, slotName: 'pass_status' },
+  { key: 'compare_status', title: '比对状态', dataIndex: 'compare_status', width: 90, align: 'center' as const, slotName: 'compare_status' },
   { key: 'iteration_name', title: '最新结果迭代', dataIndex: 'iteration_name', width: 140 },
   { key: 'created_at', title: '最新结果时间', dataIndex: 'created_at', width: 160, slotName: 'created_at' },
   { key: 'error_pct', title: '成功率', dataIndex: 'error_pct', width: 100, align: 'center' as const, slotName: 'error_pct' },
-  { key: 'pass_status', title: '达标状态', dataIndex: 'pass_status', width: 90, align: 'center' as const, slotName: 'pass_status' },
-  { key: 'compare_status', title: '比对状态', dataIndex: 'compare_status', width: 90, align: 'center' as const, slotName: 'compare_status' },
   { key: 'baseline_updated_at', title: '比对值更新时间', dataIndex: 'baseline_updated_at', width: 160, slotName: 'baseline_updated_at' },
   { key: 'baseline_iteration_name', title: '比对值更新迭代', dataIndex: 'baseline_iteration_name', width: 140 },
   { title: '操作', key: 'action', width: 150, align: 'center' as const, slotName: 'action', fixed: 'right' as const },
@@ -354,10 +465,16 @@ function loadColumnConfig(): { keys: string[]; hidden: string[] } {
         ? parsed.keys.filter((k): k is string => typeof k === 'string' && allKeys.includes(k))
         : []
       const missingKeys = allKeys.filter(k => !savedKeys.includes(k))
+      const orderedKeys = [...savedKeys]
+      for (const key of missingKeys) {
+        const defaultIndex = allKeys.indexOf(key)
+        const prevKey = allKeys.slice(0, defaultIndex).reverse().find(k => orderedKeys.includes(k))
+        orderedKeys.splice(prevKey ? orderedKeys.indexOf(prevKey) + 1 : 0, 0, key)
+      }
       const savedHidden = Array.isArray(parsed.hidden)
         ? parsed.hidden.filter((k): k is string => typeof k === 'string' && allKeys.includes(k))
         : []
-      return { keys: [...savedKeys, ...missingKeys], hidden: savedHidden }
+      return { keys: orderedKeys, hidden: savedHidden }
     }
   } catch {}
   return { keys: allKeys, hidden: [] }
@@ -367,11 +484,20 @@ const columnConfig = ref(loadColumnConfig())
 
 const visibleColumns = computed(() => {
   const hiddenSet = new Set(columnConfig.value.hidden)
-  // 按用户排序的 keys 顺序，过滤掉隐藏列
+  // 按用户排序的 keys 顺序，过滤掉隐藏列；枚举列筛选（事务类型/达标/比对状态）与顶部筛选共用 queryParams
   return columnConfig.value.keys
     .filter(k => !hiddenSet.has(k))
     .map(k => allColumns.find(c => c.key === k))
-    .filter(Boolean) as typeof allColumns
+    .filter(Boolean)
+    .map((col) => {
+      if (col!.dataIndex === 'txn_type')
+        return { ...col!, filterable: enumFilterable(txnTypeOptions.value, queryParams.value.txn_type) }
+      if (col!.dataIndex === 'pass_status')
+        return { ...col!, filterable: enumFilterable(passFilterOptions, queryParams.value.pass_status) }
+      if (col!.dataIndex === 'compare_status')
+        return { ...col!, filterable: enumFilterable(compareFilterOptions, queryParams.value.compare_status) }
+      return col!
+    }) as typeof allColumns
 })
 
 function toggleColumnVisible(key: string) {
@@ -408,8 +534,14 @@ function saveColumnConfig() {
 }
 
 // 表格高度自适应（滚动条在表格内、表头固定）
+const layoutRow = ref<HTMLElement>()
+const { height: layoutRowHeight } = useAutoHeight(layoutRow, { min: 360 })
 const tableWrap = ref<HTMLElement>()
-const { tableHeight } = useTableAutoHeight(tableWrap, { fillParent: true })
+const { tableHeight, measure: measureTableHeight } = useTableAutoHeight(tableWrap, { fillParent: true })
+watch([dataList, layoutRowHeight], async () => {
+  await nextTick()
+  measureTableHeight()
+})
 </script>
 
 <template>
@@ -421,27 +553,45 @@ const { tableHeight } = useTableAutoHeight(tableWrap, { fillParent: true })
       <div class="filter-row">
         <div class="filter-item">
           <span class="filter-label">产品线</span>
-          <a-select v-model="productLine" :options="productLineOptions" placeholder="选择产品线" allow-search style="width: 130px" />
+          <a-select v-model="productLine" :options="productLineOptions" placeholder="选择产品线" allow-search style="width: 120px" />
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">产品领域</span>
+          <a-select v-model="queryParams.domain_code" placeholder="全部" allow-clear allow-search style="width: 130px" @change="handleSearch">
+            <a-option v-for="o in productDomainOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
+          </a-select>
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">业务领域</span>
+          <a-select v-model="queryParams.business_area" placeholder="全部" allow-clear allow-search style="width: 120px" @change="handleSearch">
+            <a-option v-for="o in businessAreaOptions" :key="o.code" :value="o.code">{{ o.name }}</a-option>
+          </a-select>
+        </div>
+        <div class="filter-item">
+          <span class="filter-label">项目组</span>
+          <a-select v-model="queryParams.project_group_name" placeholder="全部" allow-clear allow-search style="width: 150px" @change="handleSearch">
+            <a-option v-for="o in projectGroupOptions" :key="o.code" :value="o.name">{{ o.name }}</a-option>
+          </a-select>
         </div>
         <div class="filter-item">
           <span class="filter-label">事务类型</span>
-          <a-select v-model="queryParams.txn_type" :options="txnTypeOptions" placeholder="全部" allow-clear style="width: 110px" />
+          <a-select v-model="queryParams.txn_type" :options="txnTypeOptions" placeholder="全部" allow-clear style="width: 120px" @change="handleSearch" />
         </div>
         <div class="filter-item">
           <span class="filter-label">迭代</span>
-          <a-select v-model="queryParams.iteration_id" :options="iterOptions" placeholder="全部" allow-clear allow-search style="width: 130px" />
+          <a-select v-model="queryParams.iteration_id" :options="iterOptions" placeholder="全部" allow-clear allow-search style="width: 130px" @change="handleSearch" />
         </div>
         <div class="filter-item">
-          <span class="filter-label">达标状态</span>
-          <a-select v-model="queryParams.pass_status" placeholder="全部" allow-clear style="width: 110px">
-            <a-option value="pass">达标</a-option>
-            <a-option value="fail">不达标</a-option>
+          <span class="filter-label">达标</span>
+          <a-select v-model="queryParams.pass_status" placeholder="全部" allow-clear style="width: 100px" @change="handleSearch">
+            <a-option value="pass">是</a-option>
+            <a-option value="fail">否</a-option>
             <a-option value="no_target">无目标值</a-option>
           </a-select>
         </div>
         <div class="filter-item">
           <span class="filter-label">比对状态</span>
-          <a-select v-model="queryParams.compare_status" placeholder="全部" allow-clear style="width: 110px">
+          <a-select v-model="queryParams.compare_status" placeholder="全部" allow-clear style="width: 110px" @change="handleSearch">
             <a-option value="improved">改善</a-option>
             <a-option value="normal">正常</a-option>
             <a-option value="degraded">腐化</a-option>
@@ -451,7 +601,7 @@ const { tableHeight } = useTableAutoHeight(tableWrap, { fillParent: true })
         </div>
         <div class="filter-item">
           <span class="filter-label">事务名称</span>
-          <a-input v-model="queryParams.keyword" placeholder="编码/名称" allow-clear style="width: 130px" @press-enter="handleSearch" />
+          <a-input v-model="queryParams.keyword" placeholder="编码/名称" allow-clear style="width: 130px" @press-enter="handleSearch" @clear="handleSearch" />
         </div>
         <a-button type="primary" @click="handleSearch">
           <template #icon><icon-search /></template>
@@ -489,7 +639,7 @@ const { tableHeight } = useTableAutoHeight(tableWrap, { fillParent: true })
     </a-card>
 
     <!-- 业务范围左树 + 列表 -->
-    <div class="benchmark-layout">
+    <div ref="layoutRow" class="benchmark-layout" :style="{ height: layoutRowHeight ? `${layoutRowHeight}px` : undefined }">
       <div class="tree-panel">
         <a-card :bordered="false" class="fill-card">
           <template #title>业务范围</template>
@@ -561,11 +711,25 @@ const { tableHeight } = useTableAutoHeight(tableWrap, { fillParent: true })
         @page-change="handlePageChange"
         @page-size-change="handlePageSizeChange"
         @remote-change="handleRemoteChange"
+        @filter-change="handleTableFilterChange"
         remote
       >
         <template #target_value="{ record }">{{ fmtSec(record.target_value_ms) }}</template>
-        <template #baseline_value="{ record }">{{ fmtSec(record.baseline_value_ms) }}</template>
+        <template #baseline_value="{ record }">
+          <a-tooltip v-if="record.baseline_value_ms !== null && record.baseline_value_ms !== undefined">
+            <template #content>
+              <div>比对值时间：{{ formatTime(record.baseline_run_at || record.baseline_updated_at) }}</div>
+              <div>运行批次：{{ record.baseline_iteration_name || '-' }}</div>
+              <div v-if="record.baseline_run_id">运行记录：{{ record.baseline_run_id }}</div>
+            </template>
+            <span class="baseline-value">{{ fmtSec(record.baseline_value_ms) }}</span>
+          </a-tooltip>
+          <span v-else>-</span>
+        </template>
         <template #avg_value="{ record }">{{ fmtSec(record.average_ms) }}</template>
+        <template #improvement_pct="{ record }">
+          <span :style="{ color: improvementColor(record.improvement_pct) }">{{ fmtImprovement(record.improvement_pct) }}</span>
+        </template>
         <template #error_pct="{ record }"><span style="white-space: nowrap">{{ fmtSuccessRate(record.error_pct) }}</span></template>
         <template #txn_type="{ record }">
           {{ txnTypeMap[record.txn_type] || '-' }}
@@ -613,6 +777,7 @@ const { tableHeight } = useTableAutoHeight(tableWrap, { fillParent: true })
       v-model:visible="trendVisible"
       :txn-code="trendTxnCode"
       :txn-name="trendTxnName"
+      @select-run="handleTrendSelectRun"
     />
 
     <BenchmarkRerunModal
@@ -628,9 +793,9 @@ const { tableHeight } = useTableAutoHeight(tableWrap, { fillParent: true })
 .filter-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px 12px;
   align-items: center;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 .filter-item {
   display: flex;
@@ -646,10 +811,10 @@ const { tableHeight } = useTableAutoHeight(tableWrap, { fillParent: true })
   display: flex;
   align-items: center;
   gap: 4px;
-  padding-top: 10px;
+  padding-top: 8px;
   border-top: 1px solid var(--color-border-2);
   position: relative;
-  min-height: 48px;
+  min-height: 44px;
 }
 .stats-loading {
   justify-content: center;
@@ -662,7 +827,7 @@ const { tableHeight } = useTableAutoHeight(tableWrap, { fillParent: true })
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 .scope-summary {
   color: var(--color-text-2);
@@ -674,13 +839,14 @@ const { tableHeight } = useTableAutoHeight(tableWrap, { fillParent: true })
 .benchmark-layout {
   display: flex;
   gap: 8px;
+  min-height: 360px;
 }
 .tree-panel {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
   width: 300px;
-  height: 650px;
+  height: 100%;
   min-height: 0;
 }
 .fill-card {
@@ -707,7 +873,12 @@ const { tableHeight } = useTableAutoHeight(tableWrap, { fillParent: true })
   display: flex;
   flex-direction: column;
   flex: 1;
+  height: 100%;
   min-width: 0;
   min-height: 0;
+}
+.baseline-value {
+  cursor: default;
+  border-bottom: 1px dashed var(--color-border-3, #c9cdd4);
 }
 </style>

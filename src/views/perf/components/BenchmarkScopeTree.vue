@@ -240,7 +240,8 @@ onUnmounted(() => {
 <template>
   <div class="benchmark-scope-tree">
     <div class="tree-toolbar">
-      <a-select v-model="mode" size="small" @change="handleModeChange">
+      <span class="toolbar-label">维度</span>
+      <a-select v-model="mode" class="dimension-select" size="mini" @change="handleModeChange">
         <a-option value="menu">
           菜单
         </a-option>
@@ -254,14 +255,14 @@ onUnmounted(() => {
           产品领域
         </a-option>
       </a-select>
+      <a-switch v-model="showCode" size="small" />
+      <span class="toolbar-label">编码</span>
+    </div>
+    <div class="tree-search">
+      <a-input-search v-model="keyword" size="mini" placeholder="搜索范围/应用/菜单" allow-clear />
     </div>
     <div class="scope-tip">
       当前：{{ selectedNode?.title || '全部' }}
-    </div>
-    <div class="tree-search">
-      <a-input-search v-model="keyword" size="small" placeholder="搜索范围/应用/菜单" allow-clear />
-      <a-switch v-model="showCode" size="small" />
-      <span>编码</span>
     </div>
     <div class="tree-content">
       <a-spin :loading="loading" style="width: 100%">
@@ -293,11 +294,14 @@ onUnmounted(() => {
 
 <style scoped>
 .benchmark-scope-tree { height: 100%; display: flex; flex-direction: column; min-height: 0; }
-.tree-toolbar { display: flex; gap: 8px; margin-bottom: 6px; }
-.tree-toolbar :deep(.arco-select-view) { width: 100%; }
-.scope-tip { margin-bottom: 6px; color: var(--color-text-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tree-search { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; color: var(--color-text-3); font-size: 12px; }
-.tree-search :deep(.arco-input-wrapper) { flex: 1; }
+.tree-toolbar { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; }
+.tree-toolbar :deep(.arco-select-view) { height: 24px; font-size: 12px; }
+.tree-toolbar .dimension-select { flex: 1; min-width: 0; }
+.toolbar-label { color: var(--color-text-3); font-size: 12px; line-height: 24px; white-space: nowrap; }
+.tree-toolbar :deep(.arco-switch) { flex-shrink: 0; }
+.scope-tip { margin-bottom: 4px; color: var(--color-text-3); font-size: 11px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tree-search { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; color: var(--color-text-3); font-size: 12px; }
+.tree-search :deep(.arco-input-wrapper) { flex: 1; height: 24px; font-size: 12px; }
 .tree-content { flex: 1; min-height: 0; overflow: auto; }
 .tree-content :deep(.arco-tree-node-title-text) { flex: 1; min-width: 0; }
 .tree-node-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; min-width: 0; }
