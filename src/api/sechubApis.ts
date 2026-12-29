@@ -381,6 +381,7 @@ export enum ApiSecDecompile {
   sourceDelete = '/sechub/decompile/source/delete',
   sourcePackageOptions = '/sechub/decompile/source/package-options',
   sync = '/sechub/decompile/sync',
+  updatePreview = '/sechub/decompile/update-preview',
   runList = '/sechub/decompile/run/list',
   runGet = '/sechub/decompile/run/get',
   runCancel = '/sechub/decompile/run/cancel',

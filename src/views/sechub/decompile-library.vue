@@ -11,7 +11,7 @@
       <a-alert style="margin-bottom: 16px">
         公有云标品代码没有 git 仓库，唯一可查的源码是包仓库 jar 的 CFR 反编译产物。这里配置包索引地址并一键更新，
         产物落在扫描工作根的 local-repositories 下；公有云性能分析按 className 反查源码，代码扫描可把包登记成 local-test 仓库直接扫。
-        更新为串行执行（单个 cfr 进程峰值约 2 核），避免抢占同机服务。
+        更新为串行执行（单个 cfr 进程峰值约 2 核），避免抢占同机服务；一键更新会按 zip 内 jar 内容指纹跳过未变化的包，也可先点「预览更新」查看变化明细。
       </a-alert>
 
       <a-empty v-if="!sources.length && !sourcesLoading" description="还没有配置反编译源" />
@@ -54,6 +54,7 @@
         <template #actions>
           <a-space wrap>
             <a-button type="primary" :disabled="!!runningRun(item)" @click="startSync(item, false)">一键更新</a-button>
+            <a-button :disabled="!!runningRun(item)" @click="openUpdatePreview(item)">预览更新</a-button>
             <a-button :disabled="!!runningRun(item)" @click="openPackageSelect(item)">选择更新</a-button>
             <a-button :disabled="!!runningRun(item)" @click="startSync(item, true)">强制重做</a-button>
             <a-button :disabled="!!runningRun(item)" @click="importExisting(item)">导入已有产物</a-button>
@@ -198,6 +199,7 @@
     </a-card>
 
     <DecompilePackageSelectModal ref="packageSelectModal" @updated="fetchSources" />
+    <DecompileUpdatePreviewModal ref="updatePreviewModal" @updated="onPreviewSyncTriggered" />
 
     <!-- 源编辑 -->
     <a-modal v-model:visible="sourceModalVisible" :title="sourceForm.id ? '编辑源' : '新增源'" @ok="saveSource" @cancel="sourceModalVisible = false">
@@ -237,6 +239,7 @@
         <a-descriptions-item label="jar 目录"><pre class="mono">{{ (currentPackage.jar_dirs || []).join('\n') || '—' }}</pre></a-descriptions-item>
         <a-descriptions-item label="class 前缀"><pre class="mono">{{ (currentPackage.class_prefixes || []).join('\n') || '—' }}</pre></a-descriptions-item>
         <a-descriptions-item label="源包大小">{{ currentPackage.zip_bytes }} 字节 · {{ currentPackage.zip_modified || '—' }}</a-descriptions-item>
+        <a-descriptions-item label="内容指纹">{{ currentPackage.zip_fingerprint || '—' }}</a-descriptions-item>
         <a-descriptions-item label="备注">{{ currentPackage.message || '—' }}</a-descriptions-item>
       </a-descriptions>
     </a-drawer>
@@ -261,6 +264,7 @@ import { ApiSecDecompile } from '@/api/sechubApis'
 import { postAction, useGet, usePost, useTableAutoHeight, useToken } from '@/hooks'
 import DecompileModulePackageMap from './components/DecompileModulePackageMap.vue'
 import DecompilePackageSelectModal from './components/DecompilePackageSelectModal.vue'
+import DecompileUpdatePreviewModal from './components/DecompileUpdatePreviewModal.vue'
 
 defineOptions({ name: 'decompile-library' })
 
@@ -289,6 +293,15 @@ const syncStatusColor = (status: string) => (({ success: 'green', failed: 'red',
 const packageSelectModal = ref<InstanceType<typeof DecompilePackageSelectModal>>()
 const openPackageSelect = (item: { source: { id: string, name: string } }) => {
   packageSelectModal.value?.open({ id: String(item.source.id).trim(), name: item.source.name })
+}
+
+const updatePreviewModal = ref<InstanceType<typeof DecompileUpdatePreviewModal>>()
+const openUpdatePreview = (item: { source: { id: string, name: string } }) => {
+  updatePreviewModal.value?.open({ id: String(item.source.id).trim(), name: item.source.name })
+}
+const onPreviewSyncTriggered = () => {
+  fetchSources()
+  fetchPackages()
 }
 
 // ── 一键更新 ──────────────────────────────────────

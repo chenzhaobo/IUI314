@@ -29,3 +29,39 @@ export interface ModulePackageMapRow {
   created_at?: string | null
   updated_at?: string | null
 }
+
+export type DecompileUpdateChange = 'added' | 'updated' | 'unchanged' | 'placeholder' | 'error'
+
+export interface DecompileUpdatePreviewRow {
+  package_name: string
+  change: DecompileUpdateChange
+  previous_status?: string | null
+  previous_message?: string | null
+  decompiled_at?: string | null
+  remote_bytes?: number | null
+  remote_modified?: string | null
+  jar_entries?: number | null
+  inner_generate_time?: string | null
+  commit_id?: string | null
+  zip_id?: string | null
+  message?: string | null
+}
+
+export interface DecompileUpdatePreviewSummary {
+  total: number
+  added: number
+  updated: number
+  changed: number
+  unchanged: number
+  placeholder: number
+  error: number
+}
+
+export interface DecompileUpdatePreviewResult {
+  source_id: string
+  source_name?: string | null
+  index_url?: string | null
+  generated_at: string
+  summary: DecompileUpdatePreviewSummary
+  packages: DecompileUpdatePreviewRow[]
+}
