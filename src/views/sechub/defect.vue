@@ -773,20 +773,21 @@ const columns = computed(() => withTableDefaults([
             {{ detailData.defect_title || '--' }}
           </a-descriptions-item>
         </a-descriptions>
-        <a-tabs v-model:active-key="detailContentTab">
-          <a-tab-pane key="report" title="缺陷报告">
+        <a-tabs v-if="detailReports.length || reportsLoading" v-model:active-key="detailContentTab">
+          <a-tab-pane key="report" title="AI 缺陷报告">
             <div class="defect-content-scroll">
               <a-spin :loading="reportsLoading" style="display:block">
-                <template v-if="currentReport">
+                <template v-if="currentReport?.report_md">
                   <a-tag v-if="currentReport.status === 'pending'" color="blue" class="m-b-8px">
                     报告生成中…
                   </a-tag>
                   <a-tag v-else-if="currentReport.status === 'fallback'" color="orange" class="m-b-8px">
                     兜底模板（AI 未就绪）
                   </a-tag>
-                  <MdPreview :editor-id="`defect-report-${currentReport.id}`" :model-value="currentReport.report_md || ''" />
+                  <MdPreview :editor-id="`defect-report-${currentReport.id}`" :model-value="currentReport.report_md" />
                 </template>
-                <a-empty v-else description="暂无缺陷报告" />
+                <a-spin v-else-if="currentReport?.status === 'pending'" :loading="true" tip="AI 报告生成中…" />
+                <a-empty v-else description="报告内容为空" />
               </a-spin>
             </div>
           </a-tab-pane>
@@ -797,6 +798,15 @@ const columns = computed(() => withTableDefaults([
             </div>
           </a-tab-pane>
         </a-tabs>
+        <template v-else>
+          <a-alert type="info" class="m-b-8px">
+            该缺陷暂无 AI 缺陷报告（手工/历史缺陷未生成报告），以下展示缺陷内容。
+          </a-alert>
+          <div class="defect-content-scroll">
+            <MdPreview v-if="defectContentMd" :editor-id="`defect-content-${detailData.id || 'current'}`" :model-value="defectContentMd" />
+            <a-empty v-else description="暂无缺陷内容" />
+          </div>
+        </template>
       </a-spin>
     </a-modal>
     <!-- 标记不处理弹窗 -->
