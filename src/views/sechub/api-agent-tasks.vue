@@ -17,8 +17,8 @@ import type { ReleaseScopeTreeResponse, ReleaseTreeScope } from '@/types/sechub-
  */
 import { Message, Modal } from '@arco-design/web-vue'
 import { IconDown } from '@arco-design/web-vue/es/icon'
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
 import ColumnFilterPanel from '@/components/common/ColumnFilterPanel.vue'
 import ListPage from '@/components/common/ListPage.vue'
@@ -34,6 +34,7 @@ import { toTaskRuns } from './composables/secNavigation'
 defineOptions({ name: 'api-agent-tasks' })
 
 const router = useRouter()
+const route = useRoute()
 
 // ── 派发历史 ─────────────────────────────────────────────
 const runs = ref<AgentRunListItem[]>([])
@@ -291,10 +292,24 @@ async function loadRuns() {
 // ── 详情 ───────────────────────────────────────────────
 const detailVisible = ref(false)
 const detailRunId = ref('')
+const initialDetailTab = ref<string | undefined>(undefined)
+const focusDefectId = ref<string | undefined>(undefined)
 
-function openDetail(runId: string) {
+function openDetail(runId: string, options?: { tab?: string, defectId?: string }) {
   detailRunId.value = runId
+  initialDetailTab.value = options?.tab || undefined
+  focusDefectId.value = options?.defectId || undefined
   detailVisible.value = true
+}
+
+function openDeepLinkedRun() {
+  const runId = typeof route.query.run_id === 'string' ? route.query.run_id.trim() : ''
+  if (!runId)
+    return
+  openDetail(runId, {
+    tab: typeof route.query.tab === 'string' ? route.query.tab : undefined,
+    defectId: typeof route.query.defect_id === 'string' ? route.query.defect_id : undefined,
+  })
 }
 
 // ── 新建派发 / 每日任务 ──────────────────────────────────
@@ -611,6 +626,7 @@ function moreRowActions(record: AgentRunListItem): RowAction[] {
 let timer: ReturnType<typeof setInterval> | null = null
 onMounted(async () => {
   await loadRuns()
+  openDeepLinkedRun()
   timer = setInterval(() => {
     if (runs.value.some(r => r.status === 'queued' || r.status === 'running'))
       void loadRuns()
@@ -619,6 +635,10 @@ onMounted(async () => {
 onUnmounted(() => {
   if (timer)
     clearInterval(timer)
+})
+watch(() => route.query.run_id, (value, oldValue) => {
+  if (value && value !== oldValue)
+    openDeepLinkedRun()
 })
 </script>
 
@@ -950,7 +970,12 @@ onUnmounted(() => {
 
     <ApiAgentDispatchModal ref="dispatchModal" @started="onStarted" />
     <ApiAgentDailyDrawer ref="dailyDrawer" />
-    <ApiAgentRunDetailModal v-model:visible="detailVisible" :run-id="detailRunId" />
+    <ApiAgentRunDetailModal
+      v-model:visible="detailVisible"
+      :run-id="detailRunId"
+      :initial-tab="initialDetailTab"
+      :focus-defect-id="focusDefectId"
+    />
   </div>
 </template>
 

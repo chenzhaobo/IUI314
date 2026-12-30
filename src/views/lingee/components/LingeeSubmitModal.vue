@@ -1,120 +1,42 @@
 <script setup lang="ts">
-import type { LingeeSubmitPayload, LingeeSubmitResult } from '@/api/lingeeApis'
-import { Message } from '@arco-design/web-vue'
-import { computed, ref } from 'vue'
-import { ApiLingee } from '@/api/lingeeApis'
-import { isRequestFailed, usePost } from '@/hooks'
-
-interface SubmitTarget {
-  defectId: string
-  reportId?: string
-  code?: string
-  title?: string
-}
+import type { LingeeSubmitResult } from '@/api/lingeeApis'
+import { useLingeeSubmitModal } from '../composables/useLingeeSubmitModal'
 
 const emit = defineEmits<{
   submitted: [result: LingeeSubmitResult]
 }>()
 
-const visible = ref(false)
-const loading = ref(false)
-const submitting = ref(false)
-const failed = ref(false)
-const previewError = ref('')
-const submitError = ref('')
-const current = ref<SubmitTarget | null>(null)
-const preview = ref<LingeeSubmitResult | null>(null)
-const assigneeNo = ref('')
-const payload = ref<LingeeSubmitPayload>({ source_id: '' })
-const { data: submitData, error: submitRequestError, execute: executeSubmit } = usePost<LingeeSubmitResult>(
-  ApiLingee.bugSubmit,
-  payload,
-  { immediate: false },
-)
-
-const modalTitle = computed(() => {
-  const target = current.value
-  if (!target)
-    return '提交灵基'
-  return `提交灵基${target.code ? ` · ${target.code}` : ''}${target.title ? ` ${target.title}` : ''}`
-})
-
-function errorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message)
-    return error.message
-  return fallback
-}
-
-function buildPayload(target: SubmitTarget, dryRun: boolean, assignee?: string): LingeeSubmitPayload {
-  return {
-    source_type: 'sec_defect',
-    source_id: target.defectId,
-    report_id: target.reportId || undefined,
-    assignee_no: assignee?.trim() || undefined,
-    dry_run: dryRun,
-  }
-}
-
-async function open(target: SubmitTarget) {
-  current.value = target
-  preview.value = null
-  failed.value = false
-  previewError.value = ''
-  submitError.value = ''
-  assigneeNo.value = ''
-  visible.value = true
-  loading.value = true
-  try {
-    payload.value = buildPayload(target, true)
-    await executeSubmit()
-    if (isRequestFailed(submitData.value)) {
-      failed.value = true
-      previewError.value = errorMessage(submitRequestError.value, '预检失败，请检查灵基对接配置（凭证、项目组工作区映射、人员工号映射）')
-      return
-    }
-    preview.value = submitData.value as LingeeSubmitResult
-    assigneeNo.value = preview.value?.assignee_no || ''
-  }
-  finally {
-    loading.value = false
-  }
-}
-
-async function confirmSubmit() {
-  const target = current.value
-  if (!target || !preview.value || preview.value.status === 'already_submitted')
-    return
-  submitting.value = true
-  try {
-    payload.value = buildPayload(target, false, assigneeNo.value)
-    await executeSubmit()
-    if (isRequestFailed(submitData.value)) {
-      submitError.value = errorMessage(submitRequestError.value, '提交灵基失败')
-      return
-    }
-    const result = submitData.value as LingeeSubmitResult
-    Message.success(result.dmp_number ? `已提交灵基：${result.dmp_number}` : '已提交灵基')
-    visible.value = false
-    emit('submitted', result)
-  }
-  finally {
-    submitting.value = false
-  }
-}
-
-function fieldText(key: string): string {
-  const fields = preview.value?.mapped_fields
-  if (!fields)
-    return ''
-  const value = fields[key]
-  return value === null || value === undefined ? '' : String(value)
-}
+const {
+  visible,
+  loading,
+  submitting,
+  searchingModules,
+  failed,
+  previewError,
+  submitError,
+  preview,
+  moduleKeyword,
+  moduleOptions,
+  form,
+  modalTitle,
+  open,
+  searchModules,
+  onModuleChange,
+  confirmSubmit,
+} = useLingeeSubmitModal(result => emit('submitted', result))
 
 defineExpose({ open })
 </script>
 
 <template>
-  <a-modal v-model:visible="visible" :title="modalTitle" :width="720" :footer="false" unmount-on-close>
+  <a-modal
+    v-model:visible="visible"
+    :title="modalTitle"
+    :width="920"
+    :footer="false"
+    :body-style="{ maxHeight: '72vh', overflowY: 'auto' }"
+    unmount-on-close
+  >
     <a-spin :loading="loading" style="display: block">
       <a-alert v-if="failed" type="error" class="m-b-12px">
         {{ previewError || '预检失败' }}
@@ -137,6 +59,9 @@ defineExpose({ open })
           <a-alert v-for="(warning, index) in preview.warnings" :key="index" type="warning" class="m-b-8px">
             {{ warning }}
           </a-alert>
+          <a-alert type="info" class="m-b-12px">
+            以下字段已按缺陷内容和映射配置预填，可按需修改后再提交。
+          </a-alert>
           <a-descriptions :column="2" bordered size="small" class="m-b-12px">
             <a-descriptions-item label="目标环境">
               {{ preview.env_code }}
@@ -144,32 +69,80 @@ defineExpose({ open })
             <a-descriptions-item label="灵基工作区">
               {{ preview.workspace_name || preview.workspace_id }}
             </a-descriptions-item>
-            <a-descriptions-item label="模块">
-              {{ preview.module_name || '--' }}（ID {{ preview.module_id }}）
-            </a-descriptions-item>
-            <a-descriptions-item label="测试环境">
-              {{ fieldText('dataenv') || '--' }}
-            </a-descriptions-item>
-            <a-descriptions-item label="标题" :span="2">
-              {{ fieldText('name') }}
-            </a-descriptions-item>
-            <a-descriptions-item label="创建人">
-              {{ fieldText('creator') }}
-            </a-descriptions-item>
-            <a-descriptions-item label="修改人">
-              {{ fieldText('modifier') }}
-            </a-descriptions-item>
-            <a-descriptions-item label="处理人">
-              {{ assigneeNo || fieldText('assignee') }}
-            </a-descriptions-item>
-            <a-descriptions-item label="发现阶段">
-              {{ fieldText('discoverystage') || '--' }}
-            </a-descriptions-item>
           </a-descriptions>
-          <a-form :model="{}" layout="vertical">
-            <a-form-item label="处理人工号（可选，留空使用上方默认处理人）">
-              <a-input v-model="assigneeNo" placeholder="灵基工号（employee_number）" allow-clear />
-            </a-form-item>
+          <a-form :model="form" layout="vertical">
+            <a-row :gutter="12">
+              <a-col :span="24">
+                <a-form-item label="缺陷标题" required>
+                  <a-input v-model="form.title" placeholder="缺陷标题" />
+                </a-form-item>
+              </a-col>
+              <a-col :span="24">
+                <a-form-item label="模块" required>
+                  <div class="module-row">
+                    <a-input v-model="moduleKeyword" placeholder="输入应用/模块名称或编码关键字" allow-clear @press-enter="() => searchModules()" />
+                    <a-button :loading="searchingModules" @click="() => searchModules()">
+                      查询模块
+                    </a-button>
+                    <a-select :model-value="form.module_id" style="flex: 1; min-width: 260px" placeholder="选择灵基模块" @change="onModuleChange">
+                      <a-option v-for="option in moduleOptions" :key="option.id" :value="option.id">
+                        {{ option.name || '--' }}（ID {{ option.id }}{{ option.code ? ` / ${option.code}` : '' }}）
+                      </a-option>
+                    </a-select>
+                  </div>
+                </a-form-item>
+              </a-col>
+              <a-col :span="8">
+                <a-form-item label="处理人工号">
+                  <a-input v-model="form.assignee_no" placeholder="灵基工号" allow-clear />
+                </a-form-item>
+              </a-col>
+              <a-col :span="8">
+                <a-form-item label="创建人工号">
+                  <a-input v-model="form.creator_no" placeholder="灵基工号" allow-clear />
+                </a-form-item>
+              </a-col>
+              <a-col :span="8">
+                <a-form-item label="修改人工号">
+                  <a-input v-model="form.modifier_no" placeholder="灵基工号" allow-clear />
+                </a-form-item>
+              </a-col>
+              <a-col :span="12">
+                <a-form-item label="迭代阶段">
+                  <a-input v-model="form.iteration" placeholder="灵基迭代名称，留空则不传" allow-clear />
+                </a-form-item>
+              </a-col>
+              <a-col :span="12">
+                <a-form-item label="测试环境">
+                  <a-input v-model="form.dataenv" placeholder="如 测试环境 / SIT" allow-clear />
+                </a-form-item>
+              </a-col>
+              <a-col :span="12">
+                <a-form-item label="发现阶段">
+                  <a-input v-model="form.discoverystage" placeholder="灵基下拉中文名，如 主干测试" allow-clear />
+                </a-form-item>
+              </a-col>
+              <a-col :span="12">
+                <a-form-item label="缺陷来源">
+                  <a-input v-model="form.bugsource" placeholder="灵基下拉中文名" allow-clear />
+                </a-form-item>
+              </a-col>
+              <a-col :span="12">
+                <a-form-item label="缺陷类型">
+                  <a-input v-model="form.bugtype" placeholder="灵基下拉中文名" allow-clear />
+                </a-form-item>
+              </a-col>
+              <a-col :span="12">
+                <a-form-item label="优先级">
+                  <a-input v-model="form.priority" placeholder="灵基下拉中文名，如 高" allow-clear />
+                </a-form-item>
+              </a-col>
+              <a-col :span="24">
+                <a-form-item label="缺陷内容（Markdown，可修改）">
+                  <a-textarea v-model="form.description" :auto-size="{ minRows: 4, maxRows: 12 }" placeholder="缺陷内容" />
+                </a-form-item>
+              </a-col>
+            </a-row>
           </a-form>
           <div class="modal-actions">
             <a-button @click="visible = false">
@@ -191,6 +164,12 @@ defineExpose({ open })
 </template>
 
 <style scoped>
+.module-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 .modal-actions {
   display: flex;
   justify-content: flex-end;

@@ -3,12 +3,15 @@ import type { LingeeListResult, LingeeSubmissionRow, LingeeSubmitResult } from '
 import type { RemoteTableChange } from '@/hooks'
 import { Message } from '@arco-design/web-vue'
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ApiLingee } from '@/api/lingeeApis'
 import { formatTime, mergeServerFilters, postAction, remoteTableQueryPatch, useGet, useTableAutoHeight } from '@/hooks'
+import SubmissionDetailModal from './components/SubmissionDetailModal.vue'
 
 // eslint-disable-next-line vue/component-definition-name-casing
 defineOptions({ name: 'lingee-submissions' })
 
+const router = useRouter()
 const tableWrap = ref<HTMLElement>()
 const { tableHeight } = useTableAutoHeight(tableWrap)
 
@@ -17,6 +20,8 @@ const statusFilter = ref('')
 const pageNum = ref(1)
 const pageSize = ref(20)
 const tableQuery = ref<{ filters?: string, sort_by?: string, sort_order?: string }>({})
+/** 来自请求 JSON/来源缺陷的派生列不参与后端列筛选/排序 */
+const derivedColumns = ['title', 'assignee_name', 'creator_name', 'iteration_name']
 
 const statusFilters = computed(() => {
   if (!statusFilter.value)
@@ -98,15 +103,15 @@ function openDetail(row: LingeeSubmissionRow) {
   detailVisible.value = true
 }
 
-function prettyJson(value: unknown): string {
-  if (value === null || value === undefined)
-    return '--'
-  try {
-    return JSON.stringify(value, null, 2)
+function openSource(row: LingeeSubmissionRow) {
+  if (row.origin_type === 'agent_run' && row.origin_run_id) {
+    void router.push({
+      path: '/sechub/api-test/api-agent-tasks',
+      query: { run_id: row.origin_run_id, tab: 'audit-defect', defect_id: row.source_id },
+    })
+    return
   }
-  catch {
-    return String(value)
-  }
+  void router.push({ name: 'defect', query: { defect_id: row.source_id } })
 }
 
 async function retry(row: LingeeSubmissionRow) {
@@ -129,7 +134,7 @@ async function retry(row: LingeeSubmissionRow) {
     <a-card :bordered="false" class="m-b-8px">
       <a-row :gutter="16" align="center">
         <a-col :span="6">
-          <a-input v-model="keyword" placeholder="来源编码 / 灵基编码 / 工作区 / 操作人" allow-clear @press-enter="search" />
+          <a-input v-model="keyword" placeholder="缺陷编号 / 灵基编码 / 工作区 / 操作人" allow-clear @press-enter="search" />
         </a-col>
         <a-col :span="4">
           <a-select v-model="statusFilter" placeholder="全部状态" allow-clear @change="search">
@@ -169,15 +174,22 @@ async function retry(row: LingeeSubmissionRow) {
           row-key="id"
           column-resizable
           :scroll="{ y: tableHeight }"
+          :disabled-filter-columns="derivedColumns"
+          :disabled-sort-columns="derivedColumns"
           @remote-change="handleRemoteChange"
           @page-change="handlePageChange"
           @page-size-change="handlePageSizeChange"
         >
           <template #columns>
             <a-table-column data-index="source_code" title="缺陷编号" :width="150" ellipsis tooltip />
-            <a-table-column data-index="source_id" title="缺陷 ID" :width="190" ellipsis tooltip />
+            <a-table-column data-index="title" title="缺陷标题" :width="240" ellipsis tooltip />
             <a-table-column data-index="env_code" title="环境" :width="80" />
-            <a-table-column data-index="workspace_name" title="灵基工作区" :width="180" ellipsis tooltip />
+            <a-table-column data-index="workspace_name" title="灵基工作区" :width="160" ellipsis tooltip />
+            <a-table-column data-index="module_name" title="模块" :width="140" ellipsis tooltip>
+              <template #cell="{ record }">
+                {{ record.module_name || record.module_id || '--' }}
+              </template>
+            </a-table-column>
             <a-table-column data-index="status" title="状态" :width="90">
               <template #cell="{ record }">
                 <a-tag :color="statusMeta(record.status).color" size="small">
@@ -193,24 +205,34 @@ async function retry(row: LingeeSubmissionRow) {
                 <span v-else>--</span>
               </template>
             </a-table-column>
-            <a-table-column data-index="attempts" title="尝试次数" :width="90" align="right" />
-            <a-table-column data-index="operator_name" title="操作人" :width="110" ellipsis tooltip />
-            <a-table-column data-index="error_message" title="错误信息" :width="240" ellipsis tooltip />
+            <a-table-column data-index="assignee_name" title="处理人" :width="110" ellipsis tooltip>
+              <template #cell="{ record }">
+                {{ record.assignee_name || record.assignee_no || '--' }}
+              </template>
+            </a-table-column>
+            <a-table-column data-index="creator_name" title="创建人" :width="110" ellipsis tooltip>
+              <template #cell="{ record }">
+                {{ record.creator_name || record.creator_no || '--' }}
+              </template>
+            </a-table-column>
+            <a-table-column data-index="iteration_name" title="迭代阶段" :width="130" ellipsis tooltip>
+              <template #cell="{ record }">
+                {{ record.iteration_name || '--' }}
+              </template>
+            </a-table-column>
             <a-table-column data-index="created_at" title="创建时间" :width="170">
               <template #cell="{ record }">
                 {{ record.created_at ? formatTime(record.created_at) : '--' }}
               </template>
             </a-table-column>
-            <a-table-column data-index="finished_at" title="完成时间" :width="170">
-              <template #cell="{ record }">
-                {{ record.finished_at ? formatTime(record.finished_at) : '--' }}
-              </template>
-            </a-table-column>
-            <a-table-column title="操作" :width="140" fixed="right">
+            <a-table-column title="操作" :width="180" fixed="right">
               <template #cell="{ record }">
                 <a-space>
                   <a-link @click="openDetail(record)">
                     详情
+                  </a-link>
+                  <a-link v-if="record.source_available" @click="openSource(record)">
+                    {{ record.origin_type === 'agent_run' ? '查看任务' : '查看缺陷' }}
                   </a-link>
                   <a-link
                     v-if="record.status !== 'success'"
@@ -227,61 +249,6 @@ async function retry(row: LingeeSubmissionRow) {
       </a-card>
     </div>
 
-    <a-modal v-model:visible="detailVisible" title="灵基提交详情" :width="820" :footer="false">
-      <template v-if="detail">
-        <a-descriptions :column="2" bordered size="small" class="m-b-12px">
-          <a-descriptions-item label="缺陷编号">
-            {{ detail.source_code || '--' }}
-          </a-descriptions-item>
-          <a-descriptions-item label="状态">
-            {{ statusMeta(detail.status).label }}
-          </a-descriptions-item>
-          <a-descriptions-item label="环境">
-            {{ detail.env_code }}
-          </a-descriptions-item>
-          <a-descriptions-item label="灵基编码">
-            {{ detail.dmp_number || '--' }}
-          </a-descriptions-item>
-          <a-descriptions-item label="工作区">
-            {{ detail.workspace_name || detail.workspace_id }}
-          </a-descriptions-item>
-          <a-descriptions-item label="模块 ID">
-            {{ detail.module_id || '--' }}
-          </a-descriptions-item>
-          <a-descriptions-item label="尝试次数">
-            {{ detail.attempts }}
-          </a-descriptions-item>
-          <a-descriptions-item label="操作人">
-            {{ detail.operator_name || '--' }}
-          </a-descriptions-item>
-          <a-descriptions-item label="错误信息" :span="2">
-            {{ detail.error_message || '--' }}
-          </a-descriptions-item>
-        </a-descriptions>
-        <a-tabs>
-          <a-tab-pane key="request" title="请求体">
-            <pre class="json-block">{{ prettyJson(detail.request_json) }}</pre>
-          </a-tab-pane>
-          <a-tab-pane key="response" title="响应体">
-            <pre class="json-block">{{ prettyJson(detail.response_json) }}</pre>
-          </a-tab-pane>
-        </a-tabs>
-      </template>
-    </a-modal>
+    <SubmissionDetailModal v-model:visible="detailVisible" :detail="detail" @view-source="openSource" />
   </div>
 </template>
-
-<style scoped>
-.json-block {
-  margin: 0;
-  padding: 12px;
-  max-height: 360px;
-  overflow: auto;
-  background: var(--color-fill-2);
-  border-radius: 4px;
-  font-size: 12px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-</style>

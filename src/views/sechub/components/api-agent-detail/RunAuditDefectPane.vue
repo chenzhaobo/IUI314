@@ -6,7 +6,7 @@ import type {
   AgentRunDefect,
   AgentRunDefectRelated,
 } from '@/types/api-agent'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { auditVerdictMeta } from '../apiAgentShared'
 import RunAuditReportPane from './RunAuditReportPane.vue'
 import RunDefectReportPane from './RunDefectReportPane.vue'
@@ -21,6 +21,7 @@ const props = defineProps<{
   defects: AgentRunDefect[]
   defectsLoading: boolean
   defectRelated?: AgentRunDefectRelated | null
+  focusDefectId?: string
   findings: AgentFinding[]
   coverageGaps: AgentCoverageGap[]
 }>()
@@ -31,8 +32,13 @@ const emit = defineEmits<{
 }>()
 
 type Section = 'audit' | 'defects' | 'findings'
-const section = ref<Section>('audit')
+const section = ref<Section>(props.focusDefectId ? 'defects' : 'audit')
 const openFindings = computed(() => props.findings.filter(item => item.status === 'open').length)
+
+watch(() => props.focusDefectId, (value) => {
+  if (value)
+    section.value = 'defects'
+}, { immediate: true })
 </script>
 
 <template>
@@ -72,6 +78,7 @@ const openFindings = computed(() => props.findings.filter(item => item.status ==
       :defects="defects"
       :loading="defectsLoading"
       :related="defectRelated"
+      :focus-defect-id="focusDefectId"
       @reload="emit('reloadDefects')"
     />
     <RunFindingsPane

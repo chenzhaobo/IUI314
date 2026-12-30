@@ -135,8 +135,20 @@ export interface LingeeSubmitPayload {
   source_id: string
   report_id?: string
   env_code?: string
-  assignee_no?: string
   dry_run?: boolean
+  title?: string
+  description?: string
+  module_id?: string
+  module_name?: string
+  assignee_no?: string
+  creator_no?: string
+  modifier_no?: string
+  iteration?: string
+  dataenv?: string
+  discoverystage?: string
+  bugsource?: string
+  bugtype?: string
+  priority?: string
 }
 
 export interface LingeeSubmitResult {
@@ -165,9 +177,23 @@ export interface LingeeSubmissionRow {
   workspace_id: string
   workspace_name: string
   module_id: string
+  module_name: string
   status: string
   dmp_number: string | null
   dmp_issue_id: string | null
+  title: string
+  content: string
+  assignee_no: string
+  assignee_name: string
+  creator_no: string
+  creator_name: string
+  modifier_no: string
+  modifier_name: string
+  iteration_name: string
+  origin_type: string
+  origin_run_id: string
+  origin_defect_source: string
+  source_available: boolean
   request_json: Record<string, unknown>
   response_json: Record<string, unknown> | null
   error_message: string | null

@@ -2,7 +2,7 @@
 import type { LingeeSubmitResult } from '@/api/lingeeApis'
 import type { AgentRunDefect, AgentRunDefectRelated, DefectReport } from '@/types/api-agent'
 import { MdPreview } from 'md-editor-v3'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ApiLingee } from '@/api/lingeeApis'
 import { downloadText, hasPermission } from '@/hooks'
@@ -14,6 +14,7 @@ const props = defineProps<{
   defects: AgentRunDefect[]
   loading: boolean
   related?: AgentRunDefectRelated | null
+  focusDefectId?: string
 }>()
 const emit = defineEmits<{
   reload: []
@@ -29,6 +30,7 @@ function openLingeeSubmit(defect: AgentRunDefect, reportId?: string) {
     reportId: reportId || undefined,
     code: defect.defect_code || undefined,
     title: defect.defect_title || undefined,
+    appName: defect.app_name || undefined,
   })
 }
 
@@ -82,6 +84,18 @@ const emptyDescription = computed(() => {
 function openDefect(id: string) {
   void router.push({ name: 'defect', query: { defect_id: id } })
 }
+
+function defectCardId(id: string) {
+  return `agent-defect-${id.replace(/[^\w-]/g, '-')}`
+}
+
+watch([() => props.defects, () => props.focusDefectId], async ([, focusId]) => {
+  const id = focusId?.trim()
+  if (!id || !props.defects.some(item => item.id === id))
+    return
+  await nextTick()
+  document.getElementById(defectCardId(id))?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}, { immediate: true })
 
 function orderedReports(defect: AgentRunDefect): DefectReport[] {
   return [...(defect.reports || [])].sort((a, b) =>
@@ -166,7 +180,13 @@ function downloadSelectedReport(defect: AgentRunDefect) {
     </div>
     <a-spin :loading="loading" style="display: block">
       <a-empty v-if="!defects.length && !loading" :description="emptyDescription" />
-      <div v-for="defect in defects" :key="defect.id" class="defect-card">
+      <div
+        v-for="defect in defects"
+        :id="defectCardId(defect.id)"
+        :key="defect.id"
+        class="defect-card"
+        :class="{ 'defect-card-focus': focusDefectId === defect.id }"
+      >
         <div class="defect-head">
           <span class="defect-code">{{ defect.defect_code || defect.id.slice(-8) }}</span>
           <span class="defect-title">{{ defect.defect_title || '--' }}</span>
@@ -260,6 +280,7 @@ function downloadSelectedReport(defect: AgentRunDefect) {
 }
 .toolbar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 .defect-card { border: 1px solid var(--color-border-2); border-radius: 6px; padding: 12px; margin-bottom: 12px; }
+.defect-card-focus { border-color: rgb(var(--green-6)); box-shadow: 0 0 0 2px rgba(var(--green-6), 0.12); }
 .defect-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .defect-code { font-weight: 600; font-family: monospace; }
 .defect-title { flex: 1; min-width: 0; font-weight: 500; }

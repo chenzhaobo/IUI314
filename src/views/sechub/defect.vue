@@ -393,6 +393,7 @@ interface LingeeSubmitTarget {
   reportId?: string
   code?: string
   title?: string
+  appName?: string
 }
 
 function openLingeeSubmit(target: LingeeSubmitTarget) {
@@ -405,6 +406,7 @@ function submitDetailLingee() {
     reportId: currentReport.value?.id,
     code: detailData.value.defect_code,
     title: detailData.value.defect_title,
+    appName: detailData.value.app_name,
   })
 }
 
@@ -503,7 +505,7 @@ const columns = computed(() => withTableDefaults([
               <a-button type="text" size="small" @click="handleDetail(record)">
                 详情
               </a-button>
-              <a-button v-if="canSubmitLingee && !record.lingee_number" type="text" size="small" status="success" @click="openLingeeSubmit({ defectId: record.id, code: record.defect_code, title: record.defect_title })">
+              <a-button v-if="canSubmitLingee && !record.lingee_number" type="text" size="small" status="success" @click="openLingeeSubmit({ defectId: record.id, code: record.defect_code, title: record.defect_title, appName: record.app_name })">
                 提交灵基
               </a-button>
               <a-button v-if="canVerifyDefect(record)" type="text" size="small" status="success" @click="verifyDefect(record)">

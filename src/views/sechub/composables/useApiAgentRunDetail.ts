@@ -23,7 +23,7 @@ interface ResultsPayload {
 }
 
 /** Agent 任务详情弹窗的数据与动作：加载/轮询/页签/试跑轮次/报告下载。 */
-export function useApiAgentRunDetail(visible: Ref<boolean>, runId: Ref<string>) {
+export function useApiAgentRunDetail(visible: Ref<boolean>, runId: Ref<string>, initialTab?: () => string | undefined) {
   const detail = ref<AgentRunDetail | null>(null)
   const checklist = ref<AgentChecklist | null>(null)
   const loading = ref(false)
@@ -210,7 +210,7 @@ export function useApiAgentRunDetail(visible: Ref<boolean>, runId: Ref<string>) 
       checklist.value = null
       defectReports.value = []
       defectRelated.value = null
-      activeTab.value = 'overview'
+      activeTab.value = initialTab?.() || 'overview'
       selectedTrialRunId.value = undefined
       void load()
       void loadChecklist()

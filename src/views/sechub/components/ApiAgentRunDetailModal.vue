@@ -21,6 +21,8 @@ import { statusMeta } from './apiAgentShared'
 const props = defineProps<{
   visible: boolean
   runId: string
+  initialTab?: string
+  focusDefectId?: string
 }>()
 const emit = defineEmits<{
   'update:visible': [value: boolean]
@@ -47,7 +49,7 @@ const {
   fetchAuditMd,
   loadDefectReports,
   onTrialRunChange,
-} = useApiAgentRunDetail(toRef(props, 'visible'), toRef(props, 'runId'))
+} = useApiAgentRunDetail(toRef(props, 'visible'), toRef(props, 'runId'), () => props.initialTab)
 
 const overrideVisible = ref(false)
 const overrideReason = ref('')
@@ -271,6 +273,7 @@ function close() {
             :defects="defectReports"
             :defects-loading="defectReportsLoading"
             :defect-related="defectRelated"
+            :focus-defect-id="focusDefectId"
             :findings="detail.findings || []"
             :coverage-gaps="detail.coverage_gaps || []"
             @reload-defects="loadDefectReports"

@@ -151,6 +151,7 @@ function openLingeeSubmitFromReport() {
     reportId: defectReportId.value || undefined,
     code: defect.defect_code || undefined,
     title: defect.defect_title || undefined,
+    appName: defect.app_name || undefined,
   })
 }
 

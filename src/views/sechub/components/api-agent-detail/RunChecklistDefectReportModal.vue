@@ -40,6 +40,7 @@ function openLingeeSubmit() {
     reportId: currentReport.value?.id,
     code: props.defect.defect_code || undefined,
     title: props.defect.defect_title || undefined,
+    appName: props.defect.app_name || undefined,
   })
 }
 
