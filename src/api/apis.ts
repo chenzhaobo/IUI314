@@ -56,6 +56,7 @@ import type {
 import type {
   ApiDmp
 } from './dmpApis'
+import type { ApiLingee } from './lingeeApis'
 import type { ApiAiAgent, ApiAiSkill, ApiAiExecution, ApiAiInvoke } from './aiApis'
 import type { ApiMcArtifact, ApiMcAudit, ApiMcEnvironment } from './mcApis'
 
@@ -108,6 +109,7 @@ export type APIS =
   | ApiInfraService
   | ApiInfraEnvMapping
   | ApiDmp
+  | ApiLingee
   | ApiAiAgent
   | ApiAiSkill
   | ApiAiExecution
@@ -125,3 +127,4 @@ export * from './dmpApis'
 export * from './aiApis'
 export * from './mcApis'
 export * from './metadataApis'
+export * from './lingeeApis'

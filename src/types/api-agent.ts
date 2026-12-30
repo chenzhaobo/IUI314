@@ -397,6 +397,9 @@ export interface AgentRunDefect {
   source_no?: string | null
   module_path?: string | null
   app_name?: string | null
+  lingee_number?: string | null
+  lingee_issue_id?: string | null
+  lingee_submitted_at?: string | null
   reports: DefectReport[]
 }
 
@@ -478,6 +481,7 @@ export interface AgentChecklistDefectView {
   defect_code?: string | null
   defect_title?: string | null
   app_name?: string | null
+  lingee_number?: string | null
 }
 
 export interface AgentChecklistAuditView {

@@ -283,6 +283,7 @@ function openDefectFromDrawer(defect: AgentChecklistDefectView) {
     <RunChecklistDefectReportModal
       v-model:visible="defectReportVisible"
       :defect="defectReportDefect"
+      @submitted="emit('refresh')"
     />
     <RunChecklistBackfillModal
       v-model:visible="backfillVisible"

@@ -3,9 +3,11 @@ import type { AgentRunDefect } from '@/types/api-agent'
 import { Message } from '@arco-design/web-vue'
 import { MdPreview } from 'md-editor-v3'
 import { computed, ref, watch } from 'vue'
+import { ApiLingee } from '@/api/lingeeApis'
 import { ApiSecScan, resolveStaticScanApi } from '@/api/sechubApis'
-import { formatTime } from '@/hooks'
+import { formatTime, hasPermission } from '@/hooks'
 import { getAction, postAction } from '@/hooks/util/useRequest'
+import LingeeSubmitModal from '@/views/lingee/components/LingeeSubmitModal.vue'
 import { resultVerdictMeta } from './apiAgentShared'
 import 'md-editor-v3/lib/style.css'
 
@@ -124,6 +126,10 @@ const caseDefects = computed<AgentRunDefect[]>(() => {
 const defectReportVisible = ref(false)
 const defectReportTitle = ref('')
 const defectReportMd = ref('')
+const defectReportDefect = ref<AgentRunDefect | null>(null)
+const defectReportId = ref('')
+const lingeeModalRef = ref<InstanceType<typeof LingeeSubmitModal>>()
+const canSubmitLingee = computed(() => hasPermission(ApiLingee.bugSubmit))
 
 function openDefectReport(defect: AgentRunDefect) {
   const latest = [...(defect.reports || [])].sort((a, b) =>
@@ -131,7 +137,21 @@ function openDefectReport(defect: AgentRunDefect) {
     || String(b.created_at || '').localeCompare(String(a.created_at || '')))[0]
   defectReportTitle.value = defect.defect_code || defect.id
   defectReportMd.value = latest?.report_md || ''
+  defectReportDefect.value = defect
+  defectReportId.value = latest?.id || ''
   defectReportVisible.value = true
+}
+
+function openLingeeSubmitFromReport() {
+  const defect = defectReportDefect.value
+  if (!defect)
+    return
+  lingeeModalRef.value?.open({
+    defectId: defect.id,
+    reportId: defectReportId.value || undefined,
+    code: defect.defect_code || undefined,
+    title: defect.defect_title || undefined,
+  })
 }
 
 watch(() => props.resultId, () => {
@@ -594,11 +614,20 @@ function close() {
     </a-spin>
 
     <a-modal v-model:visible="defectReportVisible" :width="900" :footer="false" :title="`缺陷报告 · ${defectReportTitle}`" unmount-on-close>
+      <div v-if="defectReportDefect" class="defect-report-actions">
+        <a-tag v-if="defectReportDefect.lingee_number" color="green" size="small">
+          灵基 {{ defectReportDefect.lingee_number }}
+        </a-tag>
+        <a-button v-else-if="canSubmitLingee" size="small" type="primary" @click="openLingeeSubmitFromReport">
+          提交灵基
+        </a-button>
+      </div>
       <div v-if="defectReportMd" class="defect-report">
         <MdPreview :editor-id="`evidence-defect-${defectReportTitle}`" :model-value="defectReportMd" />
       </div>
       <a-empty v-else description="该缺陷暂无报告" />
     </a-modal>
+    <LingeeSubmitModal ref="lingeeModalRef" />
   </a-drawer>
 </template>
 
@@ -636,6 +665,11 @@ function close() {
   font-size: 12px;
   white-space: pre-wrap;
   word-break: break-all;
+}
+.defect-report-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
 }
 .defect-report {
   max-height: 70vh;

@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import type { DefectExportRow, LingjiDefaults } from './composables/lingjiExport'
+import type { LingeeSubmitResult } from '@/api/lingeeApis'
 import type { ColumnFilterState } from '@/hooks'
 import type { DefectReport } from '@/types/api-agent'
 import { Message, Modal } from '@arco-design/web-vue'
@@ -8,10 +9,12 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import * as XLSX from 'xlsx'
 import { ApiSecDefect } from '@/api/apis'
+import { ApiLingee } from '@/api/lingeeApis'
 import { ApiSecApproval, ApiSecDisposition } from '@/api/sechubApis'
 import ColumnFilterPanel from '@/components/common/ColumnFilterPanel.vue'
-import { deleteAction, downloadText, emptyFilter, getAction, isFilterActive, postAction, putAction, toServerFilters, useFilterPersistence, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { deleteAction, downloadText, emptyFilter, getAction, hasPermission, isFilterActive, postAction, putAction, toServerFilters, useFilterPersistence, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
 import { useUserStore } from '@/stores'
+import LingeeSubmitModal from '@/views/lingee/components/LingeeSubmitModal.vue'
 import { defectReportFileName } from './composables/defectReportFile'
 import { bugSourceLabel, lingjiSheet, validateLingjiDefaults } from './composables/lingjiExport'
 import 'md-editor-v3/lib/style.css'
@@ -381,9 +384,45 @@ async function submitNofix() {
   }
 }
 
+// ── 提交灵基（DMP）──────────────────────────────────
+const lingeeModalRef = ref<InstanceType<typeof LingeeSubmitModal>>()
+const canSubmitLingee = computed(() => hasPermission(ApiLingee.bugSubmit))
+
+interface LingeeSubmitTarget {
+  defectId: string
+  reportId?: string
+  code?: string
+  title?: string
+}
+
+function openLingeeSubmit(target: LingeeSubmitTarget) {
+  lingeeModalRef.value?.open(target)
+}
+
+function submitDetailLingee() {
+  openLingeeSubmit({
+    defectId: String(detailData.value.id || ''),
+    reportId: currentReport.value?.id,
+    code: detailData.value.defect_code,
+    title: detailData.value.defect_title,
+  })
+}
+
+function onLingeeSubmitted(result: LingeeSubmitResult) {
+  if (detailVisible.value && result.dmp_number) {
+    detailData.value = {
+      ...detailData.value,
+      lingee_number: result.dmp_number,
+      lingee_issue_id: result.dmp_issue_id,
+    }
+  }
+  getList()
+}
+
 const columns = computed(() => withTableDefaults([
   { title: '缺陷代码', dataIndex: 'defect_code', width: 120, filterable: filterableOf('defect_code') },
   { title: '缺陷标题', dataIndex: 'defect_title', width: 200, filterable: filterableOf('defect_title') },
+  { title: '灵基编码', dataIndex: 'lingee_number', width: 140, slotName: 'lingee_number' },
   { title: '状态', dataIndex: 'defect_status', width: 80 },
   { title: '优先级', dataIndex: 'priority', width: 80 },
   { title: '项目组', dataIndex: 'project_group_name', width: 120 },
@@ -453,10 +492,19 @@ const columns = computed(() => withTableDefaults([
             </a-tag>
             <span v-else>--</span>
           </template>
+          <template #lingee_number="{ record }">
+            <a-typography-text v-if="record.lingee_number" copyable :copy-text="record.lingee_number">
+              {{ record.lingee_number }}
+            </a-typography-text>
+            <span v-else>--</span>
+          </template>
           <template #operations="{ record }">
             <a-space>
               <a-button type="text" size="small" @click="handleDetail(record)">
                 详情
+              </a-button>
+              <a-button v-if="canSubmitLingee && !record.lingee_number" type="text" size="small" status="success" @click="openLingeeSubmit({ defectId: record.id, code: record.defect_code, title: record.defect_title })">
+                提交灵基
               </a-button>
               <a-button v-if="canVerifyDefect(record)" type="text" size="small" status="success" @click="verifyDefect(record)">
                 验证
@@ -601,6 +649,12 @@ const columns = computed(() => withTableDefaults([
           <a-button v-if="canVerifyDefect(detailData)" size="small" type="primary" @click="verifyDefect(detailData)">
             验证缺陷
           </a-button>
+          <a-button v-if="canSubmitLingee && !detailData.lingee_number" size="small" type="outline" status="success" @click="submitDetailLingee">
+            提交灵基
+          </a-button>
+          <a-tag v-else-if="detailData.lingee_number" color="green" size="small">
+            灵基：{{ detailData.lingee_number }}
+          </a-tag>
         </div>
         <a-spin :loading="reportsLoading" style="width:100%">
           <template v-if="currentReport">
@@ -687,6 +741,7 @@ const columns = computed(() => withTableDefaults([
         </a-form-item>
       </a-form>
     </a-modal>
+    <LingeeSubmitModal ref="lingeeModalRef" @submitted="onLingeeSubmitted" />
   </div>
 </template>
 

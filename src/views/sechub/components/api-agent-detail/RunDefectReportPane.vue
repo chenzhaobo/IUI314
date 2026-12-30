@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import type { LingeeSubmitResult } from '@/api/lingeeApis'
 import type { AgentRunDefect, AgentRunDefectRelated, DefectReport } from '@/types/api-agent'
 import { MdPreview } from 'md-editor-v3'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { downloadText } from '@/hooks'
+import { ApiLingee } from '@/api/lingeeApis'
+import { downloadText, hasPermission } from '@/hooks'
+import LingeeSubmitModal from '@/views/lingee/components/LingeeSubmitModal.vue'
 import { defectReportFileName } from '../../composables/defectReportFile'
 import 'md-editor-v3/lib/style.css'
 
@@ -17,6 +20,21 @@ const emit = defineEmits<{
 }>()
 
 const router = useRouter()
+const lingeeModalRef = ref<InstanceType<typeof LingeeSubmitModal>>()
+const canSubmitLingee = computed(() => hasPermission(ApiLingee.bugSubmit))
+
+function openLingeeSubmit(defect: AgentRunDefect, reportId?: string) {
+  lingeeModalRef.value?.open({
+    defectId: defect.id,
+    reportId: reportId || undefined,
+    code: defect.defect_code || undefined,
+    title: defect.defect_title || undefined,
+  })
+}
+
+function onLingeeSubmitted(_result: LingeeSubmitResult) {
+  emit('reload')
+}
 
 const PRIORITY_META: Record<string, { label: string, color: string }> = {
   critical: { label: '严重', color: 'magenta' },
@@ -164,6 +182,18 @@ function downloadSelectedReport(defect: AgentRunDefect) {
               <icon-link />
             </template>
           </a-button>
+          <a-tag v-if="defect.lingee_number" color="green" size="small">
+            灵基 {{ defect.lingee_number }}
+          </a-tag>
+          <a-button
+            v-else-if="canSubmitLingee"
+            size="mini"
+            type="outline"
+            status="success"
+            @click="openLingeeSubmit(defect, selectedReportId(defect))"
+          >
+            提交灵基
+          </a-button>
         </div>
         <template v-if="defect.reports.length">
           <div class="report-head">
@@ -215,6 +245,7 @@ function downloadSelectedReport(defect: AgentRunDefect) {
         <a-empty v-else description="该缺陷暂无轮次报告" />
       </div>
     </a-spin>
+    <LingeeSubmitModal ref="lingeeModalRef" @submitted="onLingeeSubmitted" />
   </div>
 </template>
 
