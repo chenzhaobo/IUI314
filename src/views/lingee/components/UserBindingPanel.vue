@@ -155,7 +155,7 @@ async function remove(record: LingeeUserBinding) {
 <template>
   <div>
     <div class="panel-toolbar">
-      <span class="panel-hint">提交灵基时创建人/修改人/处理人需要传工号；这里把平台用户映射到灵基工号（employee_number）。</span>
+      <span class="panel-hint">提交灵基时创建人/修改人/处理人需要传工号；这里把平台用户映射到灵基工号（employee_number），查询校验来自已配置的灵基工作区成员。</span>
       <a-button type="primary" @click="openCreate">
         新增人员映射
       </a-button>
