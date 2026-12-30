@@ -6,6 +6,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ApiLingee } from '@/api/lingeeApis'
 import { formatTime, mergeServerFilters, postAction, remoteTableQueryPatch, useGet, useTableAutoHeight } from '@/hooks'
+import ApiAgentRunDetailModal from '@/views/sechub/components/ApiAgentRunDetailModal.vue'
 import SubmissionDetailModal from './components/SubmissionDetailModal.vue'
 
 // eslint-disable-next-line vue/component-definition-name-casing
@@ -97,18 +98,22 @@ function statusMeta(status: string) {
 const detailVisible = ref(false)
 const detail = ref<LingeeSubmissionRow | null>(null)
 const retryingId = ref('')
+const agentDetailVisible = ref(false)
+const agentRunId = ref('')
+const agentFocusDefectId = ref('')
 
 function openDetail(row: LingeeSubmissionRow) {
   detail.value = row
   detailVisible.value = true
 }
 
-function openSource(row: LingeeSubmissionRow) {
+function openSource(row: LingeeSubmissionRow, closeDetail = false) {
   if (row.origin_type === 'agent_run' && row.origin_run_id) {
-    void router.push({
-      path: '/sechub/api-test/api-agent-tasks',
-      query: { run_id: row.origin_run_id, tab: 'audit-defect', defect_id: row.source_id },
-    })
+    if (closeDetail)
+      detailVisible.value = false
+    agentRunId.value = row.origin_run_id
+    agentFocusDefectId.value = row.source_id
+    agentDetailVisible.value = true
     return
   }
   void router.push({ name: 'defect', query: { defect_id: row.source_id } })
@@ -249,6 +254,12 @@ async function retry(row: LingeeSubmissionRow) {
       </a-card>
     </div>
 
-    <SubmissionDetailModal v-model:visible="detailVisible" :detail="detail" @view-source="openSource" />
+    <SubmissionDetailModal v-model:visible="detailVisible" :detail="detail" @view-source="row => openSource(row, true)" />
+    <ApiAgentRunDetailModal
+      v-model:visible="agentDetailVisible"
+      :run-id="agentRunId"
+      initial-tab="audit-defect"
+      :focus-defect-id="agentFocusDefectId"
+    />
   </div>
 </template>

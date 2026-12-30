@@ -12,7 +12,7 @@ import { ApiSecDefect } from '@/api/apis'
 import { ApiLingee } from '@/api/lingeeApis'
 import { ApiSecApproval, ApiSecDisposition } from '@/api/sechubApis'
 import ColumnFilterPanel from '@/components/common/ColumnFilterPanel.vue'
-import { deleteAction, downloadText, emptyFilter, getAction, hasPermission, isFilterActive, postAction, putAction, toServerFilters, useFilterPersistence, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
+import { deleteAction, downloadText, emptyFilter, formatTime, getAction, hasPermission, isFilterActive, postAction, putAction, toServerFilters, useFilterPersistence, useGet, useTableAutoHeight, withTableDefaults } from '@/hooks'
 import { useUserStore } from '@/stores'
 import LingeeSubmitModal from '@/views/lingee/components/LingeeSubmitModal.vue'
 import { defectReportFileName } from './composables/defectReportFile'
@@ -246,6 +246,77 @@ const reportOptions = computed(() => detailReports.value.map(r => ({
   label: `${r.is_final ? '最终报告' : '历史轮次'} · ${r.round_label || r.round_key}`,
   value: r.id,
 })))
+const detailContentTab = ref('content')
+const detailPriority = computed(() => {
+  const value = String(detailData.value.priority || detailData.value.raw_json?.priority || detailData.value.raw_json?.severity || '').trim()
+  const labels: Record<string, string> = { critical: '严重', urgent: '紧急', high: '高', medium: '中', low: '低' }
+  return value ? (labels[value.toLowerCase()] || value) : '--'
+})
+const detailModulePath = computed(() => {
+  const value = String(detailData.value.module_path || detailData.value.raw_json?.api_path || '').trim()
+  return value || '--'
+})
+const detailStatus = computed(() => defectStatusMeta(detailData.value.defect_status))
+const defectContentMd = computed(() => {
+  const data = detailData.value || {}
+  const text = (key: string) => typeof data[key] === 'string' ? data[key].trim() : ''
+  const description = text('description')
+  const extras = ['description_repro', 'description_expect', 'description_actual', 'description_root_cause', 'description_suggestion']
+    .map(text)
+    .filter(Boolean)
+  if (description && !extras.length)
+    return description
+  const sections: string[] = []
+  const add = (label: string, value: string) => {
+    if (value)
+      sections.push(`## ${label}\n\n${value}`)
+  }
+  add('缺陷描述', description)
+  add('复现步骤', text('description_repro'))
+  add('预期结果', text('description_expect'))
+  add('实际结果', text('description_actual'))
+  add('根因分析', text('description_root_cause'))
+  add('修复建议', text('description_suggestion'))
+  if (!sections.length && data.raw_json && typeof data.raw_json === 'object') {
+    const evidence = (data.raw_json as Record<string, unknown>).evidence
+    if (evidence) {
+      try {
+        return `\`\`\`json\n${JSON.stringify(evidence, null, 2)}\n\`\`\``
+      }
+      catch {
+        return ''
+      }
+    }
+  }
+  return sections.join('\n\n')
+})
+
+function defectStatusMeta(status?: string) {
+  switch (String(status || '').trim()) {
+    case 'open':
+      return { label: '待处理', color: 'arcoblue' }
+    case 'draft':
+      return { label: '草稿', color: 'gray' }
+    case 'submitted':
+      return { label: '已提交', color: 'arcoblue' }
+    case 'processing':
+      return { label: '处理中', color: 'blue' }
+    case 'fixed':
+      return { label: '已修复', color: 'green' }
+    case 'verified':
+      return { label: '已验证', color: 'green' }
+    case 'closed':
+      return { label: '已关闭', color: 'gray' }
+    case 'rejected':
+      return { label: '已驳回', color: 'gray' }
+    case 'deferred':
+      return { label: '已延期', color: 'orange' }
+    case 'wont_fix':
+      return { label: '不处理', color: 'gray' }
+    default:
+      return { label: String(status || '--'), color: 'gray' }
+  }
+}
 
 function downloadCurrentReport() {
   if (!currentReport.value?.report_md)
@@ -265,6 +336,7 @@ async function loadReports(defectId: string) {
     const data = await getAction<{ reports?: DefectReport[] }>(ApiSecDefect.reports, { defect_id: defectId })
     detailReports.value = data?.reports ?? []
     selectedReportId.value = detailReports.value.find(r => r.is_final)?.id ?? detailReports.value[0]?.id ?? ''
+    detailContentTab.value = selectedReportId.value ? 'report' : 'content'
   }
   finally {
     reportsLoading.value = false
@@ -299,6 +371,7 @@ async function handleDetail(record: any) {
   detailData.value = { ...record }
   detailReports.value = []
   selectedReportId.value = ''
+  detailContentTab.value = 'content'
   const detail = await getAction<any>(ApiSecDefect.getById, { id: record.id })
   if (detail && typeof detail === 'object')
     detailData.value = detail
@@ -630,20 +703,27 @@ const columns = computed(() => withTableDefaults([
         </a-form-item>
       </a-form>
     </a-modal>
-    <!-- 缺陷详情弹窗（五要素） -->
-    <a-modal v-model:visible="detailVisible" title="缺陷详情" :width="860" :footer="false">
+    <!-- 缺陷详情弹窗 -->
+    <a-modal v-model:visible="detailVisible" title="缺陷详情" :width="920" :footer="false">
       <a-spin :loading="detailLoading" style="width:100%">
-        <div class="report-head">
-          <a-typography-title :heading="6" style="margin:0">
-            缺陷报告（AI 生成）
-          </a-typography-title>
+        <div class="detail-toolbar">
+          <a-tag :color="detailStatus.color" size="small">
+            {{ detailStatus.label }}
+          </a-tag>
+          <a-tag v-if="detailPriority !== '--'" color="orange" size="small">
+            优先级：{{ detailPriority }}
+          </a-tag>
+          <a-tag v-if="detailData.lingee_number" color="green" size="small">
+            灵基：{{ detailData.lingee_number }}
+          </a-tag>
+          <div class="spacer" />
           <a-select
+            v-if="detailReports.length"
             v-model="selectedReportId"
             size="small"
-            style="width:240px"
+            style="width:220px"
             placeholder="选择轮次"
             :options="reportOptions"
-            :disabled="!detailReports.length"
           />
           <a-button size="small" type="outline" status="success" :disabled="!currentReport?.report_md" @click="downloadCurrentReport">
             下载 md
@@ -654,65 +734,69 @@ const columns = computed(() => withTableDefaults([
           <a-button v-if="canSubmitLingee && !detailData.lingee_number" size="small" type="outline" status="success" @click="submitDetailLingee">
             提交灵基
           </a-button>
-          <a-tag v-else-if="detailData.lingee_number" color="green" size="small">
-            灵基：{{ detailData.lingee_number }}
-          </a-tag>
         </div>
-        <a-spin :loading="reportsLoading" style="width:100%">
-          <template v-if="currentReport">
-            <a-tag v-if="currentReport.status === 'pending'" color="blue" class="m-b-8px">
-              报告生成中…
-            </a-tag>
-            <a-tag v-else-if="currentReport.status === 'fallback'" color="orange" class="m-b-8px">
-              兜底模板（AI 未就绪）
-            </a-tag>
-            <MdPreview :model-value="currentReport.report_md || ''" class="defect-report-md" />
-          </template>
-          <a-empty v-else description="暂无缺陷报告" />
-        </a-spin>
-        <a-divider style="margin:12px 0" />
         <a-descriptions :column="2" bordered size="small" class="m-b-12px">
           <a-descriptions-item label="缺陷代码">
-            {{ detailData.defect_code }}
-          </a-descriptions-item>
-          <a-descriptions-item label="状态">
-            {{ detailData.defect_status }}
+            {{ detailData.defect_code || '--' }}
           </a-descriptions-item>
           <a-descriptions-item label="优先级">
-            {{ detailData.priority }}
+            {{ detailPriority }}
           </a-descriptions-item>
           <a-descriptions-item label="负责人">
             {{ detailData.assignee_names || '未认领' }}
           </a-descriptions-item>
+          <a-descriptions-item label="发现人">
+            {{ detailData.discoverer_names || '--' }}
+          </a-descriptions-item>
+          <a-descriptions-item label="项目组">
+            {{ detailData.project_group_name || '--' }}
+          </a-descriptions-item>
+          <a-descriptions-item label="迭代阶段">
+            {{ detailData.iteration_phase || '--' }}
+          </a-descriptions-item>
           <a-descriptions-item label="模块路径" :span="2">
-            {{ detailData.module_path }}
+            {{ detailModulePath }}
+          </a-descriptions-item>
+          <a-descriptions-item label="来源">
+            {{ bugSourceLabel(detailData.defect_source) || '--' }}
+          </a-descriptions-item>
+          <a-descriptions-item label="应用">
+            {{ detailData.app_name || '--' }}
+          </a-descriptions-item>
+          <a-descriptions-item label="云平台">
+            {{ detailData.cloud_name || '--' }}
+          </a-descriptions-item>
+          <a-descriptions-item label="创建时间">
+            {{ detailData.created_at ? formatTime(detailData.created_at) : '--' }}
+          </a-descriptions-item>
+          <a-descriptions-item label="缺陷标题" :span="2">
+            {{ detailData.defect_title || '--' }}
           </a-descriptions-item>
         </a-descriptions>
-        <a-typography-title :heading="6">
-          缺陷标题
-        </a-typography-title>
-        <a-typography-paragraph>{{ detailData.defect_title }}</a-typography-paragraph>
-        <a-divider style="margin:8px 0" />
-        <a-typography-title :heading="6">
-          ① 描述
-        </a-typography-title>
-        <a-typography-paragraph>{{ detailData.description || '暂无' }}</a-typography-paragraph>
-        <a-typography-title :heading="6">
-          ② 复现步骤
-        </a-typography-title>
-        <a-typography-paragraph>{{ detailData.description_repro || '暂无' }}</a-typography-paragraph>
-        <a-typography-title :heading="6">
-          ③ 预期结果
-        </a-typography-title>
-        <a-typography-paragraph>{{ detailData.description_expect || '暂无' }}</a-typography-paragraph>
-        <a-typography-title :heading="6">
-          ④ 根因
-        </a-typography-title>
-        <a-typography-paragraph>{{ detailData.description_root_cause || '暂无' }}</a-typography-paragraph>
-        <a-typography-title :heading="6">
-          ⑤ 修复建议
-        </a-typography-title>
-        <a-typography-paragraph>{{ detailData.description_suggestion || '暂无' }}</a-typography-paragraph>
+        <a-tabs v-model:active-key="detailContentTab">
+          <a-tab-pane key="report" title="缺陷报告">
+            <div class="defect-content-scroll">
+              <a-spin :loading="reportsLoading" style="display:block">
+                <template v-if="currentReport">
+                  <a-tag v-if="currentReport.status === 'pending'" color="blue" class="m-b-8px">
+                    报告生成中…
+                  </a-tag>
+                  <a-tag v-else-if="currentReport.status === 'fallback'" color="orange" class="m-b-8px">
+                    兜底模板（AI 未就绪）
+                  </a-tag>
+                  <MdPreview :editor-id="`defect-report-${currentReport.id}`" :model-value="currentReport.report_md || ''" />
+                </template>
+                <a-empty v-else description="暂无缺陷报告" />
+              </a-spin>
+            </div>
+          </a-tab-pane>
+          <a-tab-pane key="content" title="缺陷内容">
+            <div class="defect-content-scroll">
+              <MdPreview v-if="defectContentMd" :editor-id="`defect-content-${detailData.id || 'current'}`" :model-value="defectContentMd" />
+              <a-empty v-else description="暂无缺陷内容" />
+            </div>
+          </a-tab-pane>
+        </a-tabs>
       </a-spin>
     </a-modal>
     <!-- 标记不处理弹窗 -->
@@ -748,6 +832,7 @@ const columns = computed(() => withTableDefaults([
 </template>
 
 <style scoped>
-.report-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-.defect-report-md { max-height: 360px; overflow-y: auto; overflow-x: hidden; }
+.detail-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.spacer { flex: 1; }
+.defect-content-scroll { max-height: 420px; overflow: auto; padding-right: 4px; }
 </style>
