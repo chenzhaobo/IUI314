@@ -101,8 +101,14 @@ function copyTitle() {
         <a-descriptions-item label="外部编号">
           {{ current.external_no || '-' }}
         </a-descriptions-item>
+        <a-descriptions-item label="灵基编号">
+          {{ current.lingee_number || '-' }}
+        </a-descriptions-item>
         <a-descriptions-item label="发现时间">
           {{ formatTime(current.discovered_at) }}
+        </a-descriptions-item>
+        <a-descriptions-item label="备注" :span="3">
+          {{ current.remark || '-' }}
         </a-descriptions-item>
       </a-descriptions>
 

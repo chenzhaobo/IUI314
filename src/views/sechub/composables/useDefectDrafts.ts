@@ -9,8 +9,10 @@ import type { DefectAction } from './defectDraftRules'
 import type {
   DefectFilters,
   DefectListResponse,
+  DefectPriority,
   DefectQuery,
   DefectStatusPayload,
+  DefectUpdatePayload,
   ReleaseDefect,
 } from '@/types/sechub-release'
 import { Message } from '@arco-design/web-vue'
@@ -18,22 +20,31 @@ import { computed, reactive, ref, watch } from 'vue'
 
 import { ApiSecRelease } from '@/api/sechubApis'
 import { useDownload } from '@/hooks'
-import { fetchDefects, updateDefectStatus } from '../services/defectDraftService'
+import { fetchDefects, updateDefect, updateDefectStatus } from '../services/defectDraftService'
 import { defectExportPath, defectQueryOf } from './defectDraftRules'
 import { useDefectVerifyScript } from './useDefectVerifyScript'
 import { useReleaseScope } from './useReleaseScope'
 
 /** 表格上方的明细筛选（范围由 ReleaseScopeBar 提供） */
-type DefectTableFilters = Pick<DefectFilters, 'status' | 'source' | 'domain' | 'keyword'>
+type DefectTableFilters = Pick<DefectFilters, 'status' | 'source' | 'domain' | 'keyword'> & {
+  priority: '' | DefectPriority
+}
 
 export function useDefectDrafts() {
   const scope = useReleaseScope()
   const loading = ref(false)
   const exporting = ref(false)
-  const filters = reactive<DefectTableFilters>({ status: '', source: '', domain: '', keyword: '' })
+  const filters = reactive<DefectTableFilters>({
+    status: '',
+    source: '',
+    domain: '',
+    priority: '',
+    keyword: '',
+  })
   const pageNum = ref(1)
   const pageSize = ref(20)
   const data = ref<DefectListResponse | null>(null)
+  const selectedKeys = ref<string[]>([])
   const { downloadWithTip } = useDownload()
   const { scriptDownloading, downloadVerifyScript } = useDefectVerifyScript()
 
@@ -90,6 +101,8 @@ export function useDefectDrafts() {
   const listQuery = computed<DefectQuery>(buildQuery)
 
   async function loadDefects() {
+    // 筛选 / 翻页 / 刷新 / 动作后重新取数，清空勾选
+    selectedKeys.value = []
     if (envUnavailable.value) {
       data.value = null
       return
@@ -121,11 +134,17 @@ export function useDefectDrafts() {
     void loadDefects()
   }
 
-  function handleReset() {
+  async function handleReset() {
     filters.status = ''
     filters.source = ''
     filters.domain = ''
+    filters.priority = ''
     filters.keyword = ''
+    // 处理人属于范围筛选：清空后由 scopeVersion watcher 回到第 1 页并重查
+    if (handler.value) {
+      await handleScopeChange('handler', '')
+      return
+    }
     handleSearch()
   }
 
@@ -150,6 +169,16 @@ export function useDefectDrafts() {
     if (!result)
       return false
     Message.success('状态已更新')
+    await loadDefects()
+    return true
+  }
+
+  /** 编辑单条缺陷；成功后重载列表（左树由页面顺手 reload） */
+  async function saveDefect(id: string, payload: DefectUpdatePayload): Promise<boolean> {
+    const ok = await updateDefect(id, payload)
+    if (!ok)
+      return false
+    Message.success('缺陷已更新')
     await loadDefects()
     return true
   }
@@ -189,6 +218,7 @@ export function useDefectDrafts() {
     applyTreeScope,
     listQuery,
     filters,
+    selectedKeys,
     pageNum,
     pageSize,
     data,
@@ -207,6 +237,7 @@ export function useDefectDrafts() {
     handlePageChange,
     handlePageSizeChange,
     applyAction,
+    saveDefect,
     exportMarkdown,
     scriptDownloading,
     downloadVerifyScript,

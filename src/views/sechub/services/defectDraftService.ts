@@ -6,15 +6,19 @@
 import type {
   ConfirmDefectPayload,
   ConfirmDefectResult,
+  DefectBatchNofixPayload,
+  DefectBatchPayload,
+  DefectBatchResult,
   DefectListResponse,
   DefectQuery,
   DefectStatusPayload,
   DefectStatusResult,
+  DefectUpdatePayload,
   ReleaseDefectDetail,
   ReleaseScopeTreeResponse,
 } from '@/types/sechub-release'
 import { ApiSecRelease, resolveStaticScanApi } from '@/api/sechubApis'
-import { getAction, postAction } from '@/hooks'
+import { getAction, postAction, putAction } from '@/hooks'
 
 /** 缺陷列表（分页 + 筛选）；失败返回 null */
 export function fetchDefects(query: DefectQuery): Promise<DefectListResponse | null> {
@@ -41,6 +45,39 @@ export function verifyScriptPath(id: string): string {
 /** 状态流转（标记已提交 / 已修复 / 退回草稿 / 关闭）；失败返回 null */
 export function updateDefectStatus(id: string, payload: DefectStatusPayload): Promise<DefectStatusResult | null> {
   return postAction<DefectStatusResult>(resolveStaticScanApi(ApiSecRelease.defectStatus, { id }), payload)
+}
+
+/** 编辑单条缺陷（标题 / 内容 / 优先级 / 项目组 / 处理人 / 备注）；失败返回 false */
+export async function updateDefect(id: string, payload: DefectUpdatePayload): Promise<boolean> {
+  const result = await putAction<unknown>(resolveStaticScanApi(ApiSecRelease.defectDetail, { id }), payload)
+  return result !== null
+}
+
+/** 批量提交灵基；单条失败体现在 items 中，整体失败返回 null */
+export function batchSubmitLingee(ids: string[], envCode?: string): Promise<DefectBatchResult | null> {
+  const body: DefectBatchPayload = { ids }
+  const trimmed = envCode?.trim()
+  if (trimmed)
+    body.env_code = trimmed
+  return postAction<DefectBatchResult>(ApiSecRelease.defectBatchSubmitLingee, body)
+}
+
+/** 批量验证；单条失败体现在 items 中，整体失败返回 null */
+export function batchVerifyDefects(ids: string[]): Promise<DefectBatchResult | null> {
+  const body: DefectBatchPayload = { ids }
+  return postAction<DefectBatchResult>(ApiSecRelease.defectBatchVerify, body)
+}
+
+/** 批量认领；单条失败体现在 items 中，整体失败返回 null */
+export function batchClaimDefects(ids: string[]): Promise<DefectBatchResult | null> {
+  const body: DefectBatchPayload = { ids }
+  return postAction<DefectBatchResult>(ApiSecRelease.defectBatchClaim, body)
+}
+
+/** 批量标记不处理；单条失败体现在 items 中，整体失败返回 null */
+export function batchNofixDefects(ids: string[], reason: string): Promise<DefectBatchResult | null> {
+  const body: DefectBatchNofixPayload = { ids, reason: reason.trim() }
+  return postAction<DefectBatchResult>(ApiSecRelease.defectBatchNofix, body)
 }
 
 /** 运行结果确认缺陷：复核置 true_positive 并生成 / 更新草稿；失败返回 null */

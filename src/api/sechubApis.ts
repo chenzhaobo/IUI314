@@ -691,6 +691,10 @@ export enum ApiSecRelease {
   defectDetail = '/sechub/release/defects/{id}',
   defectStatus = '/sechub/release/defects/{id}/status',
   defectVerifyScript = '/sechub/release/defects/{id}/verify-script',
+  defectBatchSubmitLingee = '/sechub/release/defects/batch/submit-lingee',
+  defectBatchVerify = '/sechub/release/defects/batch/verify',
+  defectBatchClaim = '/sechub/release/defects/batch/claim',
+  defectBatchNofix = '/sechub/release/defects/batch/nofix',
   defectsExport = '/sechub/release/defects/export.md',
   confirmDefect = '/sechub/release/results/{result_id}/confirm-defect',
   // 配置检查：汇总 / 明细 / 变更记录 / 字段说明 / 手动执行 / 生成缺陷（单个 / 批量）

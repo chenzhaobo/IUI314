@@ -140,10 +140,19 @@ export interface secProjectGroup extends operateInfo {
   name?: string
   code?: string
   product_group_name?: string
+  product_domain_id?: string
+  product_line?: string
+  product_line_id?: string
   scrum_team_name?: string
   cloud_name?: string
   business_area?: string
+  business_area_id?: string
   security_se?: string
+  product_director?: string
+  dev_director?: string
+  domain_architect?: string
+  security_default_handler?: string
+  perf_default_handler?: string
   yzj_group_id?: string
   contact_emails?: string
   order_num?: number

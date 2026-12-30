@@ -1611,7 +1611,7 @@ const groupOptions = computed(() => {
   if (!Array.isArray(list)) return []
   return list
     .filter((g: any) => g.status === '1' || g.status === 1 || g.status === undefined)
-    .map((g: any) => ({ value: g.code, label: g.name ? `${g.name}（${g.code}）` : g.code, area: g.business_area }))
+    .map((g: any) => ({ value: g.code, label: g.name ? `${g.name}（${g.code}）` : g.code, area: g.business_area, perfHandler: g.perf_default_handler || '' }))
 })
 
 // 业务领域由项目组带出，不让人单独填 ——

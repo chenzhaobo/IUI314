@@ -25,6 +25,7 @@ export interface CreateIssueChoice {
 interface GroupOption {
   value: string
   label: string
+  perfHandler?: string
 }
 
 const props = withDefaults(defineProps<{
@@ -61,8 +62,17 @@ watch(visible, (open) => {
   today.value = businessToday()
   planDate.value = ''
   projectGroupCode.value = props.defaultGroup
-  processOwner.value = props.defaultOwner || userStore.user?.nickname || userStore.user?.name || ''
+  const group = props.groupOptions.find(item => item.value === props.defaultGroup)
+  processOwner.value = props.defaultOwner || group?.perfHandler || userStore.user?.nickname || userStore.user?.name || ''
 })
+
+function onGroupChange(value: unknown) {
+  const code = typeof value === 'string' ? value : ''
+  projectGroupCode.value = code
+  const group = props.groupOptions.find(item => item.value === code)
+  if (group?.perfHandler)
+    processOwner.value = group.perfHandler
+}
 
 const shortcuts = computed(() => [
   { label: '1 周后', value: addDays(today.value, 7) },
@@ -107,7 +117,7 @@ async function handleBeforeOk(): Promise<boolean> {
     </div>
     <a-form layout="vertical" :model="{ planDate }">
       <a-form-item label="项目组">
-        <a-select v-model="projectGroupCode" placeholder="各自沿用台账的项目组" allow-clear allow-search>
+        <a-select v-model="projectGroupCode" placeholder="各自沿用台账的项目组" allow-clear allow-search @change="onGroupChange">
           <a-option v-for="g in groupOptions" :key="g.value" :value="g.value">
             {{ g.label }}
           </a-option>

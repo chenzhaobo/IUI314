@@ -106,6 +106,42 @@ export function projectGroupOptionsOf(
   return (area?.project_groups ?? []).map(item => ({ value: item.code, label: item.name }))
 }
 
+/**
+ * 项目组平铺下拉：优先用后端新增的 `project_groups`（带 id/code/name，全产品线），
+ * 缺失时回退到领域树里去重后的项目组。
+ */
+export function projectGroupFilterOptionsOf(options: ReleaseScopeOptions | null): ScopeOptionItem[] {
+  const direct = options?.project_groups ?? []
+  if (direct.length) {
+    const seen = new Set<string>()
+    const result: ScopeOptionItem[] = []
+    for (const group of direct) {
+      const value = (group.code || group.id || '').trim()
+      if (!value || seen.has(value))
+        continue
+      seen.add(value)
+      const name = (group.name || value).trim()
+      result.push({ value, label: name === value ? name : `${name}（${value}）` })
+    }
+    return result
+  }
+  const seen = new Set<string>()
+  const result: ScopeOptionItem[] = []
+  for (const domain of options?.domains ?? []) {
+    for (const area of domain.business_areas) {
+      for (const group of area.project_groups) {
+        const value = group.code.trim()
+        if (!value || seen.has(value))
+          continue
+        seen.add(value)
+        const name = group.name.trim() || value
+        result.push({ value, label: name === value ? name : `${name}（${value}）` })
+      }
+    }
+  }
+  return result
+}
+
 /** 缺省迭代：当前进行中，没有则首项 */
 export function defaultIterationIdOf(options: ReleaseScopeOptions | null): string {
   return options?.current_id ?? options?.iterations[0]?.id ?? ''

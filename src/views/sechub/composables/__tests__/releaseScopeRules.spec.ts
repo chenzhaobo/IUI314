@@ -21,6 +21,7 @@ import {
   locateProjectGroup,
   normalizeScopeSelection,
   productLineOptionsOf,
+  projectGroupFilterOptionsOf,
   projectGroupOptionsOf,
   resetOnFieldChange,
   scopeSummaryText,
@@ -41,6 +42,11 @@ function fixture(): ReleaseScopeOptions {
       { id: 'it-1', code: '2609', name: '2026年9月', start_date: '2026-09-01', end_date: '2026-09-30', is_current: false },
     ],
     current_id: 'it-2',
+    project_groups: [
+      { id: 'pg-1', code: 'PM013', name: '财务共享项目组' },
+      { id: 'pg-2', code: 'PM1111', name: '集团财务技术测试组' },
+    ],
+    handlers: ['张三', '李四'],
     domains: [
       {
         name: '集团财务',
@@ -101,6 +107,20 @@ test('领域级联：产品领域 → 业务领域 → 项目组只列上级子�
   assert.deepEqual(businessAreaOptionsOf(options, ''), [], '未选产品领域时业务领域为空')
   assert.deepEqual(projectGroupOptionsOf(options, '集团财务', ''), [], '未选业务领域时项目组为空')
   assert.deepEqual(projectGroupOptionsOf(options, '未知', '共享'), [])
+})
+
+test('项目组平铺下拉：优先 project_groups，缺失时回退领域树去重', () => {
+  const options = fixture()
+  assert.deepEqual(projectGroupFilterOptionsOf(options), [
+    { value: 'PM013', label: '财务共享项目组（PM013）' },
+    { value: 'PM1111', label: '集团财务技术测试组（PM1111）' },
+  ])
+  assert.deepEqual(projectGroupFilterOptionsOf({ ...options, project_groups: [] }), [
+    { value: 'PM013', label: '财务共享项目组（PM013）' },
+    { value: 'PM1111', label: '集团财务技术测试组（PM1111）' },
+    { value: 'SRM', label: 'SRM项目组（SRM）' },
+  ])
+  assert.deepEqual(projectGroupFilterOptionsOf(null), [])
 })
 
 test('级联领域：显式选择优先；唯一默认领域视为已选；多个默认领域或未知领域返回空', () => {

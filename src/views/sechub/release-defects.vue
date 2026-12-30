@@ -2,28 +2,29 @@
 /**
  * 发版质量 → 缺陷草稿（菜单 sys_menu.component = 'sechub/release-defects'）。
  *
- * 页面只做组装：范围筛选（ReleaseScopeBar）+ 状态 / 来源 / 关键字 + 表格 +
- * 详情抽屉 + 状态流转弹窗。取数、分页、状态变更、导出在 `useDefectDrafts`。
+ * 页面只做组装：范围筛选（ReleaseScopeBar）+ 工具栏（DefectToolbar，含全部筛选与批量动作）
+ * + 表格 + 详情抽屉 + 编辑弹窗 + 批量结果 / 不处理弹窗 + 状态流转弹窗。
+ * 取数、分页、勾选、编辑保存在 `useDefectDrafts`，批量动作在 `useDefectBatchActions`。
  */
-import type { DefectAction } from './composables/defectDraftRules'
 import type { TreeModeOption } from './composables/useReleaseScopeTree'
-import type { ReleaseDefect, ReleaseTreeScope } from '@/types/sechub-release'
-import { onMounted, ref } from 'vue'
+import type { ReleaseTreeScope } from '@/types/sechub-release'
+import { computed, onMounted, ref } from 'vue'
 
+import { ApiLingee } from '@/api/lingeeApis'
+import { hasPermission } from '@/hooks'
+import DefectBatchSummaryModal from './components/release/defect/DefectBatchSummaryModal.vue'
 import DefectDetailDrawer from './components/release/defect/DefectDetailDrawer.vue'
+import DefectEditModal from './components/release/defect/DefectEditModal.vue'
+import DefectNofixModal from './components/release/defect/DefectNofixModal.vue'
 import DefectStatusModal from './components/release/defect/DefectStatusModal.vue'
 import DefectTable from './components/release/defect/DefectTable.vue'
+import DefectToolbar from './components/release/defect/DefectToolbar.vue'
 import ReleaseScopeBar from './components/release/ReleaseScopeBar.vue'
 import ReleaseScopeTree from './components/release/ReleaseScopeTree.vue'
-import { copyDefectText } from './composables/defectClipboard'
-import {
-  DEFECT_DOMAIN_OPTIONS,
-  DEFECT_SOURCE_OPTIONS,
-  DEFECT_STATUS_OPTIONS,
-  defectContentText,
-  defectTitleText,
-} from './composables/defectDraftRules'
+import { defectHandlerOptions } from './composables/defectDraftRules'
+import { useDefectBatchActions } from './composables/useDefectBatchActions'
 import { useDefectDrafts } from './composables/useDefectDrafts'
+import { useDefectInteractions } from './composables/useDefectInteractions'
 import { fetchDefectScopeTree } from './services/defectDraftService'
 
 // 组件名必须与路由 name（= sys_menu.path）一致，keep-alive :include 按它对上缓存
@@ -37,6 +38,12 @@ const TREE_MODES: TreeModeOption[] = [
   { value: 'handler', label: '处理人' },
 ]
 
+const scopeTreeRef = ref<InstanceType<typeof ReleaseScopeTree>>()
+
+function reloadTree() {
+  scopeTreeRef.value?.reload()
+}
+
 const {
   loading,
   exporting,
@@ -44,6 +51,10 @@ const {
   scopeOptions,
   productLine,
   iterationId,
+  roundId,
+  rounds,
+  roundLoading,
+  setRound,
   productDomain,
   businessArea,
   projectGroup,
@@ -60,75 +71,78 @@ const {
   applyTreeScope,
   listQuery,
   filters,
+  selectedKeys,
   list,
   pagination,
   init,
+  loadDefects,
   handleScopeChange,
   handleSearch,
   handleReset,
   handlePageChange,
   handlePageSizeChange,
   applyAction,
+  saveDefect,
   exportMarkdown,
   scriptDownloading,
   downloadVerifyScript,
 } = useDefectDrafts()
 
-const scopeTreeRef = ref<InstanceType<typeof ReleaseScopeTree>>()
-const detailVisible = ref(false)
-const detailDefect = ref<ReleaseDefect | null>(null)
-const statusVisible = ref(false)
-const statusDefect = ref<ReleaseDefect | null>(null)
-const statusAction = ref<DefectAction | null>(null)
-const statusLoading = ref(false)
+const {
+  detailVisible,
+  detailDefect,
+  statusVisible,
+  statusDefect,
+  statusAction,
+  statusLoading,
+  editVisible,
+  editDefect,
+  editLoading,
+  openDetail,
+  copyTitle,
+  copyContent,
+  downloadScript,
+  downloadDetailScript,
+  openAction,
+  confirmAction,
+  openEdit,
+  confirmEdit,
+} = useDefectInteractions({
+  applyAction,
+  saveDefect,
+  downloadVerifyScript,
+  reloadTree,
+})
 
-/** 点树写回范围；scopeVersion 自增后由 composable 重载列表 */
+const handlerOptions = computed(() => defectHandlerOptions(scopeOptions.value?.handlers ?? []))
+const projectGroups = computed(() => scopeOptions.value?.project_groups ?? [])
+const canSubmitLingee = computed(() => hasPermission(ApiLingee.bugSubmit))
+
+const {
+  actionLoading,
+  summaryVisible,
+  summary,
+  summaryTitle,
+  nofixVisible,
+  nofixCount,
+  submitLingee: runSubmitLingee,
+  verify: runVerify,
+  claim: runClaim,
+  openNofix,
+  confirmNofix,
+} = useDefectBatchActions({
+  reload: async () => {
+    await loadDefects()
+    reloadTree()
+  },
+})
+
 function onTreeSelect(scope: ReleaseTreeScope) {
   applyTreeScope(scope)
 }
 
-function openDetail(defect: ReleaseDefect) {
-  detailDefect.value = defect
-  detailVisible.value = true
-}
-
-function copyTitle(defect: ReleaseDefect) {
-  void copyDefectText(defectTitleText(defect), '标题')
-}
-
-function copyContent(defect: ReleaseDefect) {
-  void copyDefectText(defectContentText(defect), '内容')
-}
-
-function downloadScript(defect: ReleaseDefect) {
-  void downloadVerifyScript(defect)
-}
-
-function downloadDetailScript() {
-  if (detailDefect.value)
-    void downloadVerifyScript(detailDefect.value)
-}
-
-function openAction(defect: ReleaseDefect, action: DefectAction) {
-  statusDefect.value = defect
-  statusAction.value = action
-  statusVisible.value = true
-}
-
-async function confirmAction(externalNo: string) {
-  if (!statusDefect.value || !statusAction.value)
-    return
-  statusLoading.value = true
-  try {
-    const ok = await applyAction(statusDefect.value, statusAction.value, externalNo)
-    if (ok) {
-      statusVisible.value = false
-      scopeTreeRef.value?.reload()
-    }
-  }
-  finally {
-    statusLoading.value = false
-  }
+function onHandlerChange(value: string) {
+  void handleScopeChange('handler', value)
 }
 
 onMounted(() => {
@@ -152,8 +166,12 @@ onMounted(() => {
       :product-line="productLine"
       :project-group="projectGroup"
       :project-group-label="projectGroupLabel"
+      :round-id="roundId"
+      :round-loading="roundLoading"
+      :round-options="rounds"
       :summary-text="summaryText"
       @change="handleScopeChange"
+      @round-change="setRound"
       @toggle-mine="toggleMine"
     />
 
@@ -174,63 +192,46 @@ onMounted(() => {
       />
 
       <a-card class="release-main" :bordered="false">
-        <div class="toolbar">
-          <div>
-            <div class="section-title">
-              缺陷草稿
-            </div>
-            <span class="hint">共 {{ pagination.total }} 条；复制标题 / 内容可直接粘贴到外部缺陷系统</span>
-          </div>
-          <a-space wrap :size="8">
-            <a-select
-              v-model="filters.status"
-              :options="DEFECT_STATUS_OPTIONS"
-              allow-clear
-              placeholder="状态"
-              style="width: 140px"
-              @change="handleSearch"
-            />
-            <a-select
-              v-model="filters.domain"
-              :options="DEFECT_DOMAIN_OPTIONS"
-              allow-clear
-              placeholder="域"
-              style="width: 110px"
-              @change="handleSearch"
-            />
-            <a-select
-              v-model="filters.source"
-              :options="DEFECT_SOURCE_OPTIONS"
-              allow-clear
-              placeholder="来源"
-              style="width: 150px"
-              @change="handleSearch"
-            />
-            <a-input-search
-              v-model="filters.keyword"
-              allow-clear
-              placeholder="编号 / 标题"
-              style="width: 220px"
-              @search="handleSearch"
-            />
-            <a-button @click="handleReset">
-              重置
-            </a-button>
-            <a-button :loading="exporting" @click="exportMarkdown">
-              导出 Markdown
-            </a-button>
-          </a-space>
-        </div>
+        <DefectToolbar
+          v-model:status="filters.status"
+          v-model:domain="filters.domain"
+          v-model:priority="filters.priority"
+          v-model:source="filters.source"
+          v-model:keyword="filters.keyword"
+          :action-loading="actionLoading"
+          :can-submit-lingee="canSubmitLingee"
+          :exporting="exporting"
+          :handler="handler"
+          :handler-options="handlerOptions"
+          :selected-count="selectedKeys.length"
+          :total="pagination.total"
+          @batch-claim="runClaim([...selectedKeys], true)"
+          @batch-nofix="openNofix([...selectedKeys])"
+          @batch-submit-lingee="runSubmitLingee([...selectedKeys], true)"
+          @batch-verify="runVerify([...selectedKeys], true)"
+          @change="handleSearch"
+          @export="exportMarkdown"
+          @handler-change="onHandlerChange"
+          @reset="handleReset"
+          @search="handleSearch"
+        />
         <DefectTable
+          v-model:selected-keys="selectedKeys"
+          :can-submit-lingee="canSubmitLingee"
           :loading="loading"
           :list="list"
           :pagination="pagination"
           @action="openAction"
+          @claim="(defect) => runClaim([defect.id], false)"
           @copy-content="copyContent"
           @copy-title="copyTitle"
           @download-script="downloadScript"
+          @edit="openEdit"
+          @nofix="(defect) => openNofix([defect.id])"
           @page-change="handlePageChange"
           @page-size-change="handlePageSizeChange"
+          @submit-lingee="(defect) => runSubmitLingee([defect.id], false)"
+          @verify="(defect) => runVerify([defect.id], false)"
           @view="openDetail"
         />
       </a-card>
@@ -241,6 +242,24 @@ onMounted(() => {
       :defect="detailDefect"
       :script-downloading="scriptDownloading"
       @download-script="downloadDetailScript"
+    />
+    <DefectEditModal
+      v-model:visible="editVisible"
+      :defect="editDefect"
+      :loading="editLoading"
+      :project-groups="projectGroups"
+      @submit="confirmEdit"
+    />
+    <DefectNofixModal
+      v-model:visible="nofixVisible"
+      :count="nofixCount"
+      :loading="actionLoading"
+      @confirm="confirmNofix"
+    />
+    <DefectBatchSummaryModal
+      v-model:visible="summaryVisible"
+      :summary="summary"
+      :title="summaryTitle"
     />
     <DefectStatusModal
       v-model:visible="statusVisible"
@@ -273,22 +292,5 @@ onMounted(() => {
   flex: 1;
   flex-direction: column;
   min-width: 0;
-}
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.section-title {
-  color: var(--color-text-1);
-  font-size: 14px;
-  font-weight: 600;
-}
-.hint {
-  color: var(--color-text-3);
-  font-size: 12px;
 }
 </style>

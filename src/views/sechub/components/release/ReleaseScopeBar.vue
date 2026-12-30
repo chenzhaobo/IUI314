@@ -15,6 +15,7 @@ import {
   domainOptionsOf,
   iterationOptionsOf,
   productLineOptionsOf,
+  projectGroupFilterOptionsOf,
   projectGroupOptionsOf,
   SCOPE_NONE,
 } from '../../composables/releaseScopeRules'
@@ -83,13 +84,20 @@ const cascadeDomain = computed(() => {
 const businessAreaOptions = computed(() => businessAreaOptionsOf(props.options, cascadeDomain.value))
 /** 当前项目组不在级联选项里（如从左树选中、未选领域）时补一项，避免下拉只显示编码 */
 const projectGroupOptions = computed(() => {
-  const items = withNoneOption(projectGroupOptionsOf(props.options, cascadeDomain.value, props.businessArea))
+  const cascaded = projectGroupOptionsOf(props.options, cascadeDomain.value, props.businessArea)
+  const flat = projectGroupFilterOptionsOf(props.options)
+  // 后端返回 project_groups 时优先用全量项目组，避免未选上级时下拉被禁用/为空
+  const items = withNoneOption(flat.length ? flat : cascaded)
   const current = props.projectGroup ?? ''
   if (!current || items.some(item => item.value === current))
     return items
   return [{ value: current, label: props.projectGroupLabel || current }, ...items]
 })
-const projectGroupDisabled = computed(() => !cascadeDomain.value && !props.projectGroup)
+const projectGroupDisabled = computed(() => {
+  if (projectGroupFilterOptionsOf(props.options).length)
+    return false
+  return !cascadeDomain.value && !props.projectGroup
+})
 
 const appText = computed(() => props.appNumber === SCOPE_NONE ? '未关联应用' : (props.appLabel || props.appNumber || ''))
 const handlerText = computed(() => props.handler === SCOPE_NONE ? '未指定处理人' : (props.handler ?? ''))
@@ -170,6 +178,7 @@ function onToggleMine(value: string | number | boolean) {
         :model-value="projectGroup"
         :options="projectGroupOptions"
         allow-clear
+        allow-search
         placeholder="项目组"
         style="width: 210px"
         @change="onChange('projectGroup', $event)"

@@ -251,6 +251,13 @@ export interface ReleaseScopeDomain {
   business_areas: ReleaseScopeBusinessArea[]
 }
 
+/** 范围选项里的项目组（带 id，供缺陷编辑等按 id 保存） */
+export interface ReleaseScopeProjectGroupOption {
+  id: string
+  code: string
+  name: string
+}
+
 /** `GET /sechub/release/scope-options` */
 export interface ReleaseScopeOptions {
   product_lines: ReleaseScopeProductLine[]
@@ -265,6 +272,10 @@ export interface ReleaseScopeOptions {
   /** 当前进行中的迭代；没有则为 null */
   current_id: string | null
   domains: ReleaseScopeDomain[]
+  /** 当前产品线的全部项目组（真实下拉 / 编辑弹窗按 id 保存） */
+  project_groups: ReleaseScopeProjectGroupOption[]
+  /** 处理人下拉选项（产品线负责人等） */
+  handlers: string[]
 }
 
 /** 范围筛选查询参数（空值不下发） */
@@ -374,13 +385,23 @@ export interface AgentRunResult {
 }
 
 /** 发版缺陷状态（sec_defect.defect_status） */
-export type DefectStatus = 'draft' | 'submitted' | 'fixed' | 'closed'
+export type DefectStatus = 'open' | 'draft' | 'submitted' | 'fixed' | 'closed'
 
-/** 发版缺陷来源（defect_draft.rs 的 SOURCE_API / SOURCE_CONFIG） */
-export type DefectSource = 'release_api' | 'release_config' | 'api_agent_trial' | 'custom_api_scan' | 'form_scan' | 'security_finding'
+/** 发版缺陷来源（defect_draft.rs 的 SOURCE_API / SOURCE_CONFIG 等） */
+export type DefectSource
+  = | 'release_api'
+    | 'release_config'
+    | 'api_agent_trial'
+    | 'custom_api_scan'
+    | 'form_scan'
+    | 'security_finding'
+    | 'static_scan_agent'
 
 /** 缺陷域筛选 */
 export type DefectDomain = 'api' | 'form' | 'config' | 'other'
+
+/** 缺陷优先级 */
+export type DefectPriority = 'critical' | 'high' | 'medium' | 'low' | 'info'
 
 /** `GET /sechub/release/defects` 的列表项（defect_view 出参） */
 export interface ReleaseDefect {
@@ -389,6 +410,8 @@ export interface ReleaseDefect {
   title: string
   status: DefectStatus
   priority: string | null
+  /** 项目组 id（编辑按此保存） */
+  project_group_id?: string | null
   project_group_name: string | null
   app_name: string | null
   /** 处理人 */
@@ -400,6 +423,10 @@ export interface ReleaseDefect {
   /** RFC3339 */
   updated_at: string | null
   external_no: string | null
+  /** 灵基（DMP）编号 */
+  lingee_number?: string | null
+  /** 备注 */
+  remark?: string | null
   /** Markdown 原文 */
   content: string | null
 }
@@ -433,6 +460,7 @@ export interface DefectQuery {
   /** 产品线（字典 perf_product_line） */
   product_line?: string
   iteration_id?: string
+  round_id?: string
   project_group?: string
   /** 产品领域，逗号分隔（`__none__` 表示未归属） */
   product_domains?: string
@@ -447,6 +475,7 @@ export interface DefectQuery {
   status?: DefectStatus
   source?: DefectSource
   domain?: DefectDomain
+  priority?: DefectPriority
   keyword?: string
   page_num?: number
   page_size?: number
@@ -458,11 +487,24 @@ export interface DefectFilters {
   iterationId?: string
   /** 产品线（字典 perf_product_line） */
   productLine?: string
+  /** 执行轮次 */
+  roundId?: string
   /** 项目组编码；由范围筛选传入，后端同时兼容名称 / ID */
   projectGroup?: string
+  /** 产品领域，逗号分隔（`__none__` 表示未归属） */
+  productDomains?: string
+  /** 业务领域，逗号分隔 */
+  businessArea?: string
+  /** 应用编码，逗号分隔（`__none__` 表示未关联应用） */
+  appNumber?: string
+  /** 处理人（`__none__` 表示未指定） */
+  handler?: string
+  /** 只看处理人是我 */
+  mine?: boolean
   status: '' | DefectStatus
   source: '' | DefectSource
   domain: '' | DefectDomain
+  priority?: '' | DefectPriority
   keyword: string
 }
 
@@ -485,6 +527,47 @@ export interface DefectStatusResult {
   id: string
   status: DefectStatus
   external_no: string | null
+}
+
+/** `PUT /sechub/release/defects/{id}` 请求体（编辑单条） */
+export interface DefectUpdatePayload {
+  defect_title?: string
+  description?: string
+  priority?: string
+  project_group_id?: string
+  assignee_names?: string
+  remark?: string
+}
+
+/** 批量操作请求体（验证 / 认领 / 提交灵基） */
+export interface DefectBatchPayload {
+  ids: string[]
+  env_code?: string
+}
+
+/** 批量不处理请求体 */
+export interface DefectBatchNofixPayload {
+  ids: string[]
+  reason: string
+}
+
+/** 批量操作单条结果 */
+export interface DefectBatchResultItem {
+  id: string
+  defect_code?: string | null
+  ok: boolean
+  message?: string | null
+  dpm_number?: string | null
+  run_id?: string | null
+  assignee_names?: string | null
+}
+
+/** 批量操作响应（submit-lingee / verify / claim / nofix 共用） */
+export interface DefectBatchResult {
+  total: number
+  success: number
+  failed: number
+  items: DefectBatchResultItem[]
 }
 
 /** `POST /sechub/release/results/{result_id}/confirm-defect` 请求体 */

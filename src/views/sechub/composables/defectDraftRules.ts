@@ -5,7 +5,9 @@
  * 状态流转矩阵必须与后端 `defect_draft::can_transition` 保持一致。
  */
 import type {
+  DefectBatchResult,
   DefectFilters,
+  DefectPriority,
   DefectQuery,
   DefectSource,
   DefectStatus,
@@ -18,8 +20,9 @@ export interface DefectStatusMeta {
   color: string
 }
 
-/** 状态中文名与 Arco Tag 颜色（draft → submitted → fixed → closed） */
+/** 状态中文名与 Arco Tag 颜色（open / draft → submitted → fixed → closed） */
 export const DEFECT_STATUS_META: Record<DefectStatus, DefectStatusMeta> = {
+  open: { label: '待处理', color: 'orange' },
   draft: { label: '草稿', color: 'gray' },
   submitted: { label: '已提交', color: 'arcoblue' },
   fixed: { label: '已修复', color: 'green' },
@@ -27,6 +30,7 @@ export const DEFECT_STATUS_META: Record<DefectStatus, DefectStatusMeta> = {
 }
 
 export const DEFECT_STATUS_OPTIONS: Array<{ value: DefectStatus, label: string }> = [
+  { value: 'open', label: '待处理' },
   { value: 'draft', label: '草稿' },
   { value: 'submitted', label: '已提交' },
   { value: 'fixed', label: '已修复' },
@@ -40,6 +44,7 @@ const DEFECT_SOURCE_META: Record<DefectSource, string> = {
   custom_api_scan: 'API 静态扫描',
   form_scan: '表单回归',
   security_finding: '安全 finding',
+  static_scan_agent: '自主审计 Agent',
 }
 
 export const DEFECT_SOURCE_OPTIONS: Array<{ value: DefectSource, label: string }> = [
@@ -49,6 +54,7 @@ export const DEFECT_SOURCE_OPTIONS: Array<{ value: DefectSource, label: string }
   { value: 'form_scan', label: '表单回归' },
   { value: 'release_config', label: '配置检查' },
   { value: 'security_finding', label: '安全 finding' },
+  { value: 'static_scan_agent', label: '自主审计 Agent' },
 ]
 
 export const DEFECT_DOMAIN_OPTIONS: Array<{ value: string, label: string }> = [
@@ -64,6 +70,39 @@ const DEFECT_PRIORITY_META: Record<string, DefectStatusMeta> = {
   medium: { label: '中', color: 'orange' },
   low: { label: '低', color: 'blue' },
   info: { label: '提示', color: 'gray' },
+}
+
+/** 编辑弹窗 / 筛选共用的优先级选项（不含全部） */
+export const DEFECT_PRIORITY_EDIT_OPTIONS: Array<{ value: DefectPriority, label: string }> = [
+  { value: 'critical', label: '严重' },
+  { value: 'high', label: '高' },
+  { value: 'medium', label: '中' },
+  { value: 'low', label: '低' },
+  { value: 'info', label: '提示' },
+]
+
+/** 筛选下拉优先级选项（首项「全部」映射空串） */
+export const DEFECT_PRIORITY_FILTER_OPTIONS: Array<{ value: '' | DefectPriority, label: string }> = [
+  { value: '', label: '全部优先级' },
+  ...DEFECT_PRIORITY_EDIT_OPTIONS,
+]
+
+/** 处理人筛选的「未指定」哨兵（与后端 handler=`__none__` 一致） */
+export const DEFECT_HANDLER_NONE = '__none__'
+
+/** 处理人下拉：scopeOptions.handlers + 未指定 */
+export function defectHandlerOptions(handlers: string[]): Array<{ value: string, label: string }> {
+  const seen = new Set<string>()
+  const options: Array<{ value: string, label: string }> = []
+  for (const raw of handlers) {
+    const name = raw.trim()
+    if (!name || name === DEFECT_HANDLER_NONE || seen.has(name))
+      continue
+    seen.add(name)
+    options.push({ value: name, label: name })
+  }
+  options.push({ value: DEFECT_HANDLER_NONE, label: '未指定处理人' })
+  return options
 }
 
 export function defectStatusLabel(status: string): string {
@@ -95,6 +134,7 @@ export function canTransition(from: DefectStatus, to: DefectStatus): boolean {
   return (from === 'draft' && to === 'submitted')
     || (from === 'submitted' && to === 'draft')
     || (from === 'submitted' && to === 'fixed')
+    || (from === 'open' && to === 'submitted')
     || to === 'closed'
 }
 
@@ -116,6 +156,8 @@ const BACK_TO_DRAFT_ACTION: DefectAction = { key: 'draft', label: '退回草稿'
 /** 当前状态允许的操作（不含到自身的流转） */
 export function defectActions(status: DefectStatus): DefectAction[] {
   switch (status) {
+    case 'open':
+      return [SUBMIT_ACTION, CLOSE_ACTION]
     case 'draft':
       return [SUBMIT_ACTION, CLOSE_ACTION]
     case 'submitted':
@@ -131,7 +173,7 @@ export function defectActions(status: DefectStatus): DefectAction[] {
  * 页面筛选 → 查询参数：空值不下发，项目组与关键词 trim。
  *
  * `scopeQuery` 是 `buildScopeQuery` 的产物（产品领域 / 业务领域 / 应用 / 处理人 / 只看我的），
- * 直接并入查询；同名项目组以页面筛选条为准（trim 后非空才覆盖）。
+ * 直接并入查询；同名筛选字段以页面显式传入的非空值为准（trim 后非空才覆盖）。
  */
 export function defectQueryOf(
   filters: DefectFilters,
@@ -144,38 +186,91 @@ export function defectQueryOf(
     query.product_line = filters.productLine
   if (filters.iterationId)
     query.iteration_id = filters.iterationId
+  if (filters.roundId?.trim())
+    query.round_id = filters.roundId.trim()
+  if (filters.productDomains?.trim())
+    query.product_domains = filters.productDomains.trim()
+  if (filters.businessArea?.trim())
+    query.business_area = filters.businessArea.trim()
   const projectGroup = filters.projectGroup?.trim() ?? ''
   if (projectGroup)
     query.project_group = projectGroup
+  if (filters.appNumber?.trim())
+    query.app_number = filters.appNumber.trim()
+  if (filters.handler?.trim())
+    query.handler = filters.handler.trim()
+  if (filters.mine !== undefined)
+    query.mine = filters.mine
   if (filters.status)
     query.status = filters.status
   if (filters.source)
     query.source = filters.source
   if (filters.domain)
     query.domain = filters.domain
+  if (filters.priority)
+    query.priority = filters.priority
   const keyword = filters.keyword.trim()
   if (keyword)
     query.keyword = keyword
   return query
 }
 
-/** 导出路径：只带筛选条件，翻页参数不下发 */
+/** 导出路径：只带筛选条件，翻页参数不下发；覆盖全部筛选字段 */
 export function defectExportPath(base: string, query: DefectQuery): string {
   const params = new URLSearchParams()
-  if (query.product_line)
-    params.set('product_line', query.product_line)
-  if (query.iteration_id)
-    params.set('iteration_id', query.iteration_id)
-  if (query.project_group)
-    params.set('project_group', query.project_group)
-  if (query.status)
-    params.set('status', query.status)
-  if (query.source)
-    params.set('source', query.source)
-  if (query.keyword)
-    params.set('keyword', query.keyword)
+  function setText(key: string, value: string | undefined) {
+    const trimmed = value?.trim()
+    if (trimmed)
+      params.set(key, trimmed)
+  }
+  setText('product_line', query.product_line)
+  setText('iteration_id', query.iteration_id)
+  setText('round_id', query.round_id)
+  setText('product_domains', query.product_domains)
+  setText('business_area', query.business_area)
+  setText('project_group', query.project_group)
+  setText('app_number', query.app_number)
+  setText('handler', query.handler)
+  if (query.mine === true)
+    params.set('mine', 'true')
+  setText('priority', query.priority)
+  setText('status', query.status)
+  setText('source', query.source)
+  setText('domain', query.domain)
+  setText('keyword', query.keyword)
   const search = params.toString()
   return search ? `${base}?${search}` : base
+}
+
+/** 批量操作汇总里的失败项 */
+export interface DefectBatchFailureRow {
+  id: string
+  defectCode: string
+  message: string
+}
+
+/** 批量操作结果汇总（成功数 + 失败项 defect_code/id 与原因） */
+export interface DefectBatchSummary {
+  total: number
+  success: number
+  failed: number
+  failures: DefectBatchFailureRow[]
+}
+
+export function defectBatchSummary(result: DefectBatchResult): DefectBatchSummary {
+  const failures = result.items
+    .filter(item => !item.ok)
+    .map<DefectBatchFailureRow>(item => ({
+      id: item.id,
+      defectCode: item.defect_code?.trim() || item.id,
+      message: item.message?.trim() || '未知原因',
+    }))
+  return {
+    total: result.total,
+    success: result.success,
+    failed: result.failed,
+    failures,
+  }
 }
 
 /** 复制标题：去掉首尾空白 */

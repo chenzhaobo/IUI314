@@ -140,6 +140,12 @@ const columns = withTableDefaults([
   { title: 'Scrum团队', dataIndex: 'scrum_team_name', width: 120 },
   { title: '云名称', dataIndex: 'cloud_name', width: 100 },
   { title: '业务领域', dataIndex: 'business_area_label', width: 100 },
+  { title: '安全SE', dataIndex: 'security_se', width: 100 },
+  { title: '开发负责人', dataIndex: 'dev_director', width: 100 },
+  { title: '产品总监', dataIndex: 'product_director', width: 100 },
+  { title: '领域架构师', dataIndex: 'domain_architect', width: 100 },
+  { title: '安全缺陷默认处理人', dataIndex: 'security_default_handler', width: 140 },
+  { title: '性能缺陷默认处理人', dataIndex: 'perf_default_handler', width: 140 },
   { title: '排序', dataIndex: 'order_num', width: 60 },
   { title: '状态', dataIndex: 'status', width: 60 },
   { title: '操作', dataIndex: 'operations', slotName: 'operations', width: 120, fixed: 'right' as const },
@@ -159,6 +165,12 @@ const fields = computed(() => [
   { label: 'Scrum团队', field: 'scrum_team_name' },
   { label: '云名称', field: 'cloud_name' },
   { label: '业务领域', field: 'business_area_id', type: 'select' as const, options: areaOptions.value },
+  { label: '安全SE', field: 'security_se' },
+  { label: '开发负责人', field: 'dev_director' },
+  { label: '产品总监', field: 'product_director' },
+  { label: '领域架构师', field: 'domain_architect' },
+  { label: '安全缺陷默认处理人', field: 'security_default_handler' },
+  { label: '性能缺陷默认处理人', field: 'perf_default_handler' },
   { label: '云之家群ID', field: 'yzj_group_id' },
   { label: '联系邮箱', field: 'contact_emails', span: 24 },
   { label: '排序', field: 'order_num', type: 'number' as const },
@@ -186,8 +198,8 @@ const importResult = ref<any>(null)
 const importResultVisible = ref(false)
 const importFile = ref<File | null>(null)
 
-const TEMPLATE_HEADERS = ['编码', '名称', '产品线', '产品领域', 'Scrum团队', '云名称', '业务领域', '云之家群ID', '联系邮箱', '排序', '状态', '备注']
-const TEMPLATE_KEYS = ['code', 'name', 'product_line', 'product_group_name', 'scrum_team_name', 'cloud_name', 'business_area', 'yzj_group_id', 'contact_emails', 'order_num', 'status', 'remark']
+const TEMPLATE_HEADERS = ['编码', '名称', '产品线', '产品领域', 'Scrum团队', '云名称', '业务领域', '安全SE', '开发负责人', '产品总监', '领域架构师', '安全缺陷默认处理人', '性能缺陷默认处理人', '云之家群ID', '联系邮箱', '排序', '状态', '备注']
+const TEMPLATE_KEYS = ['code', 'name', 'product_line', 'product_group_name', 'scrum_team_name', 'cloud_name', 'business_area', 'security_se', 'dev_director', 'product_director', 'domain_architect', 'security_default_handler', 'perf_default_handler', 'yzj_group_id', 'contact_emails', 'order_num', 'status', 'remark']
 
 function handleDownloadTemplate() {
   const header = TEMPLATE_HEADERS.join(',')
