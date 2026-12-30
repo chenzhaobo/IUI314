@@ -41,7 +41,6 @@ const workspaceKeyword = ref('')
 const moduleKeyword = ref('')
 const workspaceOptions = ref<BindingOption[]>([])
 const moduleOptions = ref<BindingOption[]>([])
-const form = ref<BindingForm>(emptyForm())
 
 const { data: groupRaw } = useGet<LingeeProjectGroupOption[]>(ApiLingee.projectGroups, undefined, { immediate: true })
 const groups = computed(() => groupRaw.value || [])
@@ -52,6 +51,7 @@ const envOptions = computed(() => {
   return Array.from(set)
 })
 const defaultEnv = computed(() => props.credentials.find(item => item.is_default)?.env_code || envOptions.value[0] || 'patch')
+const form = ref<BindingForm>(emptyForm())
 
 watch(defaultEnv, (value) => {
   if (!visible.value && form.value.env_code === 'patch')
