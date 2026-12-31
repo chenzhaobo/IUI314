@@ -1291,7 +1291,7 @@ async function loadLinkIssueOptions(keyword = '') {
   linkIssueLoading.value = true
   try {
     const { data, execute } = useGet<any>(
-      ApiPerfIssue.getList,
+      ApiPerfIssue.options,
       { page_num: 1, page_size: 20, keyword },
       { immediate: false },
     )
@@ -1627,7 +1627,7 @@ const areaOptions = computed(() => {
 // 应用目录接口按产品线查询；页面首次刷新时范围树尚未 emit，必须显式带默认值，
 // 否则请求会在 Axum Query 反序列化阶段因缺少 product_line 直接失败。
 const appQuery = ref({ product_line: '星瀚' })
-const { data: allAppsRes, execute: fetchApps } = useGet<any>(ApiPerfApp.getList, appQuery, { immediate: true })
+const { data: allAppsRes, execute: fetchApps } = useGet<any>(ApiPerfApp.options, appQuery, { immediate: true })
 const appOptions = computed(() => {
   const list = allAppsRes.value?.list || allAppsRes.value || []
   if (!Array.isArray(list)) return []

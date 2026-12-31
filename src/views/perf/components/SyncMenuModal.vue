@@ -45,7 +45,7 @@ const progressStatus = computed(() => {
 })
 
 const { data: syncMenuEnvData, execute: fetchSyncMenuEnvList } = useGet<any>(
-  ApiPerfEnv.getList,
+  ApiPerfEnv.options,
   computed(() => ({ page_num: 1, page_size: 100, product_line: syncMenuProductLine.value })),
   { immediate: false },
 )

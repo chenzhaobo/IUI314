@@ -35,7 +35,7 @@ const submitting = ref(false)
 const result = ref<RerunResult | null>(null)
 
 const envPayload = ref<Record<string, unknown>>({ page_num: 1, page_size: 100, status: '1' })
-const envRequest = useGet<{ list?: EnvRow[] }>(ApiPerfEnv.getList, envPayload, { immediate: false })
+const envRequest = useGet<{ list?: EnvRow[] }>(ApiPerfEnv.options, envPayload, { immediate: false })
 const nodePayload = ref<Record<string, unknown>>({ page_num: 1, page_size: 100 })
 const nodeRequest = useGet<{ list?: LoadNodeRow[] }>(ApiPerfLoadNode.getList, nodePayload, { immediate: false })
 

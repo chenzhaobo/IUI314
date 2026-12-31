@@ -67,7 +67,7 @@ async function load() {
   loading.value = true
   try {
     const [perf, sec] = await Promise.all([
-      getAction<any>(ApiPerfEnv.getList, { page_num: 1, page_size: 200 }),
+      getAction<any>(ApiPerfEnv.options, { page_num: 1, page_size: 200 }),
       getAction<any>(ApiSecTestEnv.getList, { page_num: 1, page_size: 200 }),
     ])
     perfEnvs.value = Array.isArray(perf?.list) ? perf.list : []

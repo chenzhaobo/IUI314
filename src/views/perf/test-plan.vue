@@ -180,7 +180,7 @@ const filteredScripts = computed(() => {
 })
 
 // ── 环境列表 ──────────────────────────────────
-const { data: envData } = useGet<any>(ApiPerfEnv.getList, { page_num: 1, page_size: 100 }, { immediate: true })
+const { data: envData } = useGet<any>(ApiPerfEnv.options, { page_num: 1, page_size: 100 }, { immediate: true })
 const envOptions = computed(() => (envData.value?.list || []).map((e: any) => ({ label: e.env_name, value: e.id })))
 watch(envOptions, (opts) => {
   if (viewMode.value === 'edit' && !isEdit.value && !editForm.value.env_id && opts.length)

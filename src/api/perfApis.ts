@@ -5,6 +5,8 @@
 // ── 环境管理 ──────────────────────────────────────
 export enum ApiPerfEnv {
   getList = '/perf/env/list',
+  /** 业务页面下拉：只返回选择字段（不暴露连接配置）；不登记菜单权限 */
+  options = '/perf/env/options',
   getById = '/perf/env/get_by_id',
   add = '/perf/env/add',
   edit = '/perf/env/edit',
@@ -31,6 +33,8 @@ export enum ApiPerfCloud {
 // ── 应用目录 ──────────────────────────────────────
 export enum ApiPerfApp {
   getList = '/perf/app/list',
+  /** 业务页面下拉：只返回 app_number/app_name 等选择字段；不登记菜单权限 */
+  options = '/perf/app/options',
   bindDomain = '/perf/app/bind_domain',
 }
 
@@ -133,6 +137,8 @@ export enum ApiPerfTask {
 export enum ApiPerfModule {
   // 字段语义: product_group=产品领域(domain_name), parent_cloud=所属云名称(cloud_name)
   getList = '/perf/module/list',
+  /** 业务页面下拉：只返回 id/name/code/module_code 等选择字段；不登记菜单权限 */
+  options = '/perf/module/options',
   getById = '/perf/module/get_by_id',
   add = '/perf/module/add',
   edit = '/perf/module/edit',
@@ -403,6 +409,8 @@ export enum ApiPerfDiagnosis {
 // ── 性能问题追踪 ──────────────────────────────────────
 export enum ApiPerfIssue {
   getList = '/perf/issue/list',
+  /** 业务页面下拉：只返回 id/issue_no/title；不登记菜单权限 */
+  options = '/perf/issue/options',
   scopeCounts = '/perf/issue/scope-counts',
   // 左树（与问题台账同一套建树）：结构 + 问题数 + 当月 3 秒达标率一次取回；
   // 表单级懒加载按 perf_issue.form_id 聚合。

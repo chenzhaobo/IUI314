@@ -46,7 +46,7 @@ export function fetchConformance(scriptId: string): Promise<ConformanceReport | 
 /** 性能环境下拉 */
 export async function fetchEnvOptions(): Promise<SelectOption[] | null> {
   const page = await getAction<{ list?: { id: string, env_name?: string | null, env_code?: string | null }[] }>(
-    ApiPerfEnv.getList,
+    ApiPerfEnv.options,
     { page_num: 1, page_size: 200 },
   )
   if (!page)

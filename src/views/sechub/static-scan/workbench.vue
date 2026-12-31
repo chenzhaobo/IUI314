@@ -93,7 +93,7 @@ async function loadModules() {
 
   while (loaded.size < total) {
     const page = await getAction<PageResult<ModuleSummary> | ModuleSummary[]>(
-      ApiPerfModule.getList,
+      ApiPerfModule.options,
       { page_num: pageNum, page_size: modulePageSize, status: '可用', product_line: '星瀚' },
     )
     if (!page)

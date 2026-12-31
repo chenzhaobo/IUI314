@@ -110,7 +110,7 @@ interface PerfEnvOption {
 }
 
 const { data: envRes } = useGet<{ list?: PerfEnvOption[] }>(
-  ApiPerfEnv.getList,
+  ApiPerfEnv.options,
   { page_num: 1, page_size: 200, status: '1' },
   { immediate: true },
 )

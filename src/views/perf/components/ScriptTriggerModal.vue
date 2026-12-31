@@ -52,7 +52,7 @@ const envPayload = ref<Record<string, unknown>>({ page_num: 1, page_size: 100, s
 const iterPayload = ref<Record<string, unknown>>({ page_num: 1, page_size: 100, status: '1' })
 const nodePayload = ref<Record<string, unknown>>({ page_num: 1, page_size: 100 })
 
-const envRequest = useGet<{ list?: EnvRow[] }>(ApiPerfEnv.getList, envPayload, { immediate: false })
+const envRequest = useGet<{ list?: EnvRow[] }>(ApiPerfEnv.options, envPayload, { immediate: false })
 const iterRequest = useGet<{ list?: IterRow[] }>(ApiPerfIteration.getList, iterPayload, { immediate: false })
 const nodeRequest = useGet<{ list?: LoadNodeRow[] }>(ApiPerfLoadNode.getList, nodePayload, { immediate: false })
 

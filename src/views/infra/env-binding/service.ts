@@ -20,7 +20,7 @@ function rowsOf<T>(page: { list?: T[] } | null): T[] {
 
 /** 性能环境列表（左栏；只用到 id/名称/编码/状态） */
 export async function fetchPerfEnvs(): Promise<PerfEnvRow[] | null> {
-  const page = await getAction<{ list?: PerfEnvRow[] }>(ApiPerfEnv.getList, { page_num: 1, page_size: 200 })
+  const page = await getAction<{ list?: PerfEnvRow[] }>(ApiPerfEnv.options, { page_num: 1, page_size: 200 })
   if (!page)
     return null
   return rowsOf(page)

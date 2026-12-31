@@ -89,7 +89,7 @@ async function loadModuleOptions(keyword = '') {
   moduleLoading.value = true
   try {
     const { data, execute } = useGet<any>(
-      ApiPerfModule.getList,
+      ApiPerfModule.options,
       { page_num: 1, page_size: MODULE_PAGE_SIZE, keyword, product_line: '星瀚' },
       { immediate: false },
     )

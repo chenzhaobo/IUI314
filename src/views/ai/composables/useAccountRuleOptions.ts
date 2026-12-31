@@ -119,7 +119,7 @@ export function useAccountRuleOptions(params: AccountRuleOptionInput) {
     const ticket = ++appSeq
     appLoading.value = true
     try {
-      const data = await getAction<Array<Record<string, string>>>(ApiPerfApp.getList, { product_line: productLine })
+      const data = await getAction<Array<Record<string, string>>>(ApiPerfApp.options, { product_line: productLine })
       if (ticket === appSeq) {
         appOptions.value = (Array.isArray(data) ? data : [])
           .filter(row => row.app_number)

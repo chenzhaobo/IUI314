@@ -27,7 +27,7 @@ const { data: cloudRaw } = useGet<string[]>(ApiPerfModule.cloudOptions, {}, { im
 const cloudOptions = computed(() => (Array.isArray(cloudRaw.value) ? cloudRaw.value : []).map((c: string) => ({ label: c, value: c })))
 
 // ── 应用列表 ──────────────────────────────────
-const { data: appRaw } = useGet<any>(ApiPerfApp.getList, {}, { immediate: true })
+const { data: appRaw } = useGet<any>(ApiPerfApp.options, {}, { immediate: true })
 const appOptions = computed(() => {
   const list = Array.isArray(appRaw.value) ? appRaw.value : []
   return list.map((a: any) => ({ label: a.app_name, value: a.app_number }))

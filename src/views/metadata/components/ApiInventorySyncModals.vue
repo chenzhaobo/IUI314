@@ -39,7 +39,7 @@ const envOptions = ref<any[]>([])
 
 // 注意：`execute()` 不返回数据，必须读 hook 暴露的 data（其它写法会拿到 undefined → 下拉为空）
 const { data: envRaw, execute: fetchEnvs } = useGet<any>(
-  ApiPerfEnv.getList,
+  ApiPerfEnv.options,
   computed(() => ({ page_num: 1, page_size: 100, product_line: props.productLine || undefined })),
   { immediate: false },
 )

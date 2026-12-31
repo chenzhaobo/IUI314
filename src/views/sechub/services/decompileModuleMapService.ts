@@ -60,7 +60,7 @@ export async function deleteModulePackageMap(id: string): Promise<boolean> {
 }
 
 export async function searchModuleOptions(keyword: string): Promise<ModuleOption[]> {
-  const data = await getAction<{ list?: ModuleOption[] } | ModuleOption[]>(ApiPerfModule.getList, {
+  const data = await getAction<{ list?: ModuleOption[] } | ModuleOption[]>(ApiPerfModule.options, {
     page_num: 1,
     page_size: 100,
     keyword: keyword || undefined,

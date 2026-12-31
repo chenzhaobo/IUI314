@@ -30,7 +30,7 @@ watch(dictRaw, (val) => {
 
 // ── 环境选择（按产品线过滤）──────────────────────────
 const sourceEnvId = ref('')
-const { data: envData, execute: fetchEnvList } = useGet<any>(ApiPerfEnv.getList, computed(() => ({ page_num: 1, page_size: 100, product_line: productLine.value })), { immediate: false })
+const { data: envData, execute: fetchEnvList } = useGet<any>(ApiPerfEnv.options, computed(() => ({ page_num: 1, page_size: 100, product_line: productLine.value })), { immediate: false })
 const envOptions = computed(() => (envData.value?.list || []).map((e: any) => ({ label: e.env_name, value: e.id })))
 
 // ── 领域选项（产品领域字典 sec_pg_product_domain）──────────────────────────
