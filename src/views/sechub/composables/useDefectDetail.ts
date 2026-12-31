@@ -3,29 +3,42 @@
  *
  * 请求失败返回 null（拦截器已提示），抽屉继续展示列表行原有字段。
  */
+import type { DefectReport } from '@/types/api-agent'
 import type { ReleaseDefectDetail } from '@/types/sechub-release'
 import { ref } from 'vue'
 
-import { fetchDefectDetail } from '../services/defectDraftService'
+import { fetchDefectDetail, fetchDefectReports } from '../services/defectDraftService'
 
 export function useDefectDetail() {
   const loading = ref(false)
   const detail = ref<ReleaseDefectDetail | null>(null)
+  const reportsLoading = ref(false)
+  const reports = ref<DefectReport[]>([])
 
   async function load(id: string) {
     detail.value = null
+    reports.value = []
     loading.value = true
+    reportsLoading.value = true
     try {
-      detail.value = await fetchDefectDetail(id)
+      const [detailResult, reportResult] = await Promise.all([
+        fetchDefectDetail(id),
+        fetchDefectReports(id),
+      ])
+      detail.value = detailResult
+      reports.value = reportResult
     }
     finally {
       loading.value = false
+      reportsLoading.value = false
     }
   }
 
   function reset() {
     detail.value = null
+    reports.value = []
+    reportsLoading.value = false
   }
 
-  return { loading, detail, load, reset }
+  return { loading, detail, reportsLoading, reports, load, reset }
 }

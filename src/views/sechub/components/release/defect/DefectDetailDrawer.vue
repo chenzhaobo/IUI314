@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
- * 缺陷草稿详情抽屉：缺陷内容 / 请求与响应 / 自测脚本三个 Tab。
+ * 缺陷草稿详情抽屉：AI 缺陷报告 / 缺陷内容 / 请求与响应 / 自测脚本。
  *
  * 列表行先展示；打开后按 id 拉详情，补齐实际请求证据、完整地址与 curl。
  */
 import type { ReleaseDefect } from '@/types/sechub-release'
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { formatTime } from '@/hooks'
 
 import { copyDefectText } from '../../../composables/defectClipboard'
@@ -22,6 +22,7 @@ import { evidenceUrl } from '../../../composables/defectEvidenceRules'
 import { useDefectDetail } from '../../../composables/useDefectDetail'
 
 import DefectContentTab from './DefectContentTab.vue'
+import DefectReportTab from './DefectReportTab.vue'
 import DefectRequestTab from './DefectRequestTab.vue'
 import DefectVerifyScriptTab from './DefectVerifyScriptTab.vue'
 
@@ -32,7 +33,8 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: 'downloadScript'): void }>()
 const visible = defineModel<boolean>('visible', { default: false })
 
-const { loading, detail, load, reset } = useDefectDetail()
+const { loading, detail, reportsLoading, reports, load, reset } = useDefectDetail()
+const activeTab = ref('content')
 
 const current = computed<ReleaseDefect | null>(() => detail.value ?? props.defect)
 const title = computed(() => (current.value ? defectTitleText(current.value) : ''))
@@ -44,12 +46,20 @@ const curl = computed(() => detail.value?.curl ?? '')
 watch(
   () => [visible.value, props.defect?.id] as const,
   ([open, id]) => {
-    if (open && id)
+    if (open && id) {
+      activeTab.value = 'content'
       void load(id)
-    else
+    }
+    else {
       reset()
+    }
   },
 )
+
+watch(reports, (list) => {
+  if (list.length)
+    activeTab.value = 'report'
+})
 
 function copyTitle() {
   void copyDefectText(title.value, '标题')
@@ -113,7 +123,10 @@ function copyTitle() {
       </a-descriptions>
 
       <a-spin :loading="loading" style="width: 100%">
-        <a-tabs default-active-key="content">
+        <a-tabs v-model:active-key="activeTab">
+          <a-tab-pane key="report" title="AI 缺陷报告">
+            <DefectReportTab :loading="reportsLoading" :reports="reports" />
+          </a-tab-pane>
           <a-tab-pane key="content" title="缺陷内容">
             <DefectContentTab :content="content" />
           </a-tab-pane>

@@ -3,6 +3,7 @@
  *
  * 查询 / 操作失败统一返回 null（拦截器已提示），由 composable 决定是否保留旧数据。
  */
+import type { DefectReport } from '@/types/api-agent'
 import type {
   ConfirmDefectPayload,
   ConfirmDefectResult,
@@ -17,7 +18,7 @@ import type {
   ReleaseDefectDetail,
   ReleaseScopeTreeResponse,
 } from '@/types/sechub-release'
-import { ApiSecRelease, resolveStaticScanApi } from '@/api/sechubApis'
+import { ApiSecDefect, ApiSecRelease, resolveStaticScanApi } from '@/api/sechubApis'
 import { getAction, postAction, putAction } from '@/hooks'
 
 /** 缺陷列表（分页 + 筛选）；失败返回 null */
@@ -35,6 +36,12 @@ export function fetchDefectScopeTree(
 /** 缺陷详情（列表字段 + 请求证据 / 完整地址 / curl）；失败返回 null */
 export function fetchDefectDetail(id: string): Promise<ReleaseDefectDetail | null> {
   return getAction<ReleaseDefectDetail>(resolveStaticScanApi(ApiSecRelease.defectDetail, { id }))
+}
+
+/** 缺陷 AI 报告轮次列表（含 Markdown 正文） */
+export async function fetchDefectReports(defectId: string): Promise<DefectReport[]> {
+  const data = await getAction<{ reports?: DefectReport[] }>(ApiSecDefect.reports, { defect_id: defectId })
+  return data?.reports ?? []
 }
 
 /** 一键验证脚本下载路径（鉴权下载，返回 Python 文件） */
