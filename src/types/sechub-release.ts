@@ -429,6 +429,12 @@ export interface ReleaseDefect {
   remark?: string | null
   /** Markdown 原文 */
   content: string | null
+  /** 自动分诊：focus（需关注）/ ignored（无需关注） */
+  triage_status?: 'focus' | 'ignored' | string | null
+  /** 无需关注原因：submitted/closed/excluded/static_covered/duplicate/needs_evidence */
+  triage_reason?: string | null
+  /** 重复/覆盖时关联的主缺陷 id */
+  triage_ref?: string | null
 }
 
 /** 缺陷详情里的实际请求证据（后端 defect_evidence::RequestEvidence） */
@@ -476,6 +482,10 @@ export interface DefectQuery {
   source?: DefectSource
   domain?: DefectDomain
   priority?: DefectPriority
+  /** 自动分诊状态：focus / ignored */
+  triage_status?: string
+  /** 自动分诊原因 */
+  triage_reason?: string
   keyword?: string
   page_num?: number
   page_size?: number
@@ -505,6 +515,8 @@ export interface DefectFilters {
   source: '' | DefectSource
   domain: '' | DefectDomain
   priority?: '' | DefectPriority
+  /** 关注状态筛选：'' / focus / ignored / ignored:<reason> */
+  triage?: string
   keyword: string
 }
 

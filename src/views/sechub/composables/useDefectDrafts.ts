@@ -26,7 +26,7 @@ import { useDefectVerifyScript } from './useDefectVerifyScript'
 import { useReleaseScope } from './useReleaseScope'
 
 /** 表格上方的明细筛选（范围由 ReleaseScopeBar 提供） */
-type DefectTableFilters = Pick<DefectFilters, 'status' | 'source' | 'domain' | 'keyword'> & {
+type DefectTableFilters = Pick<DefectFilters, 'status' | 'source' | 'domain' | 'keyword' | 'triage'> & {
   priority: '' | DefectPriority
 }
 
@@ -39,6 +39,7 @@ export function useDefectDrafts() {
     source: '',
     domain: '',
     priority: '',
+    triage: '',
     keyword: '',
   })
   const pageNum = ref(1)
@@ -139,6 +140,7 @@ export function useDefectDrafts() {
     filters.source = ''
     filters.domain = ''
     filters.priority = ''
+    filters.triage = ''
     filters.keyword = ''
     // 处理人属于范围筛选：清空后由 scopeVersion watcher 回到第 1 页并重查
     if (handler.value) {

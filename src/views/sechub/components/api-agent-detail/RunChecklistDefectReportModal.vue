@@ -24,13 +24,16 @@ const selectedReportId = ref('')
 
 const orderedReports = computed(() => [...reports.value].sort((a, b) =>
   Number(Boolean(b.is_final)) - Number(Boolean(a.is_final))
+  || Number(Boolean(b.is_current)) - Number(Boolean(a.is_current))
+  || (b.version ?? 1) - (a.version ?? 1)
   || String(b.created_at || '').localeCompare(String(a.created_at || ''))))
 const currentReport = computed(() =>
   orderedReports.value.find(r => r.id === selectedReportId.value) || orderedReports.value[0] || null)
-const reportOptions = computed(() => orderedReports.value.map(r => ({
-  label: `${r.is_final ? '最终报告' : '历史轮次'} · ${r.round_label || r.round_key}`,
-  value: r.id,
-})))
+const reportOptions = computed(() => orderedReports.value.map((r) => {
+  const version = `v${r.version ?? 1}`
+  const state = r.is_final ? '定稿报告' : r.is_current ? '当前草稿' : '历史快照'
+  return { label: `${state} · ${version}`, value: r.id }
+}))
 
 function openLingeeSubmit() {
   if (!props.defect)
@@ -97,10 +100,13 @@ function download() {
           <div class="report-toolbar">
             <a-select v-model="selectedReportId" size="small" style="width: 260px" :options="reportOptions" />
             <a-tag v-if="currentReport?.is_final" color="green">
-              最终报告
+              已定稿
+            </a-tag>
+            <a-tag v-else-if="currentReport?.is_current" color="arcoblue">
+              当前草稿
             </a-tag>
             <a-tag v-else color="gray">
-              历史轮次
+              历史快照
             </a-tag>
             <div class="spacer" />
             <a-button v-if="canSubmitLingee" size="small" type="outline" status="success" @click="openLingeeSubmit">

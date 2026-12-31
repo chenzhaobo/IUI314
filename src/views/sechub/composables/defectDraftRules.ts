@@ -87,6 +87,46 @@ export const DEFECT_PRIORITY_FILTER_OPTIONS: Array<{ value: '' | DefectPriority,
   ...DEFECT_PRIORITY_EDIT_OPTIONS,
 ]
 
+/** 自动分诊原因展示与筛选（focus=需关注，其余=无需关注原因） */
+export const DEFECT_TRIAGE_REASON_META: Record<string, DefectStatusMeta> = {
+  submitted: { label: '已提交灵基', color: 'green' },
+  closed: { label: '已关闭/已处理', color: 'gray' },
+  excluded: { label: '已排除/结论不成立', color: 'gray' },
+  static_covered: { label: '静态已被动态覆盖', color: 'arcoblue' },
+  duplicate: { label: '同接口同类型重复', color: 'orange' },
+  needs_evidence: { label: '证据/报告未就绪', color: 'gold' },
+}
+
+export const DEFECT_TRIAGE_FILTER_OPTIONS: Array<{ value: string, label: string }> = [
+  { value: '', label: '全部关注状态' },
+  { value: 'focus', label: '需关注' },
+  { value: 'ignored', label: '无需关注（全部）' },
+  { value: 'ignored:submitted', label: '无需关注 · 已提交灵基' },
+  { value: 'ignored:closed', label: '无需关注 · 已关闭/已处理' },
+  { value: 'ignored:excluded', label: '无需关注 · 已排除' },
+  { value: 'ignored:static_covered', label: '无需关注 · 静态已被动态覆盖' },
+  { value: 'ignored:duplicate', label: '无需关注 · 同接口同类型重复' },
+  { value: 'ignored:needs_evidence', label: '无需关注 · 证据/报告未就绪' },
+]
+
+export interface DefectTriageMeta {
+  label: string
+  color: string
+  ignored: boolean
+}
+
+export function defectTriageMeta(row: { triage_status?: string | null, triage_reason?: string | null }): DefectTriageMeta {
+  if ((row.triage_status || 'focus') === 'focus')
+    return { label: '需关注', color: 'orange', ignored: false }
+  const reason = row.triage_reason || ''
+  const meta = DEFECT_TRIAGE_REASON_META[reason]
+  return {
+    label: meta?.label ?? '无需关注',
+    color: meta?.color ?? 'gray',
+    ignored: true,
+  }
+}
+
 /** 处理人筛选的「未指定」哨兵（与后端 handler=`__none__` 一致） */
 export const DEFECT_HANDLER_NONE = '__none__'
 
@@ -209,10 +249,25 @@ export function defectQueryOf(
     query.domain = filters.domain
   if (filters.priority)
     query.priority = filters.priority
+  applyTriageFilter(query, filters.triage)
   const keyword = filters.keyword.trim()
   if (keyword)
     query.keyword = keyword
   return query
+}
+
+function applyTriageFilter(query: DefectQuery, triage?: string) {
+  const value = triage?.trim()
+  if (!value)
+    return
+  if (value === 'focus' || value === 'ignored') {
+    query.triage_status = value
+    return
+  }
+  if (value.startsWith('ignored:')) {
+    query.triage_status = 'ignored'
+    query.triage_reason = value.slice('ignored:'.length)
+  }
 }
 
 /** 导出路径：只带筛选条件，翻页参数不下发；覆盖全部筛选字段 */
@@ -237,6 +292,8 @@ export function defectExportPath(base: string, query: DefectQuery): string {
   setText('status', query.status)
   setText('source', query.source)
   setText('domain', query.domain)
+  setText('triage_status', query.triage_status)
+  setText('triage_reason', query.triage_reason)
   setText('keyword', query.keyword)
   const search = params.toString()
   return search ? `${base}?${search}` : base

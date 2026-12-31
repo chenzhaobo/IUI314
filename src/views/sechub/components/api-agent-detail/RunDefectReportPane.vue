@@ -7,6 +7,7 @@ import { useRouter } from 'vue-router'
 import { ApiLingee } from '@/api/lingeeApis'
 import { downloadText, hasPermission } from '@/hooks'
 import LingeeSubmitModal from '@/views/lingee/components/LingeeSubmitModal.vue'
+import DefectReportHistoryModal from './DefectReportHistoryModal.vue'
 import { defectReportFileName } from '../../composables/defectReportFile'
 import 'md-editor-v3/lib/style.css'
 
@@ -47,8 +48,9 @@ const PRIORITY_META: Record<string, { label: string, color: string }> = {
 }
 const REPORT_STATUS_META: Record<string, { label: string, color: string }> = {
   pending: { label: '生成中', color: 'blue' },
-  ai: { label: 'AI 报告', color: 'green' },
+  ai: { label: 'AI 草稿', color: 'arcoblue' },
   fallback: { label: '兜底模板', color: 'gray' },
+  final: { label: 'AI 定稿', color: 'green' },
 }
 
 function priorityMeta(s?: string | null) {
@@ -100,6 +102,8 @@ watch([() => props.defects, () => props.focusDefectId], async ([, focusId]) => {
 function orderedReports(defect: AgentRunDefect): DefectReport[] {
   return [...(defect.reports || [])].sort((a, b) =>
     Number(Boolean(b.is_final)) - Number(Boolean(a.is_final))
+    || Number(Boolean(b.is_current)) - Number(Boolean(a.is_current))
+    || (b.version ?? 1) - (a.version ?? 1)
     || String(b.created_at || '').localeCompare(String(a.created_at || '')))
 }
 
@@ -129,8 +133,12 @@ function selectedReport(defect: AgentRunDefect): DefectReport | null {
 }
 
 function reportOptionLabel(report: DefectReport) {
-  const round = report.round_label || report.round_key
-  return report.is_final ? `最终报告 · ${round}` : `历史轮次 · ${round}`
+  const version = `v${report.version ?? 1}`
+  if (report.is_final)
+    return `定稿报告 · ${version}`
+  if (report.is_current)
+    return `当前草稿 · ${version}`
+  return `历史快照 · ${version}`
 }
 
 function selectedReportMd(defect: AgentRunDefect) {
@@ -148,6 +156,18 @@ function selectedReportStatus(defect: AgentRunDefect) {
 
 function selectedIsFinal(defect: AgentRunDefect) {
   return Boolean(selectedReport(defect)?.is_final)
+}
+
+function selectedIsCurrent(defect: AgentRunDefect) {
+  return Boolean(selectedReport(defect)?.is_current)
+}
+
+const historyVisible = ref(false)
+const historyDefect = ref<AgentRunDefect | null>(null)
+
+function openHistory(defect: AgentRunDefect) {
+  historyDefect.value = defect
+  historyVisible.value = true
 }
 
 function downloadSelectedReport(defect: AgentRunDefect) {
@@ -168,7 +188,7 @@ function downloadSelectedReport(defect: AgentRunDefect) {
   <div>
     <div class="pane-hint">
       <icon-info-circle />
-      <span>本派发自动创建的缺陷及每轮 AI 缺陷报告；默认展示「最终报告」最新轮次，历史轮次可切换；缺陷本体与同步在「缺陷追踪」管理。</span>
+      <span>本派发自动创建的缺陷及当前 AI 缺陷报告；Agent 认为完成后自动定稿，旧版快照保留在「报告历史」；缺陷本体与同步在「缺陷追踪」管理。</span>
     </div>
     <div class="toolbar">
       <a-button size="small" type="outline" :loading="loading" @click="emit('reload')">
@@ -232,15 +252,21 @@ function downloadSelectedReport(defect: AgentRunDefect) {
               {{ selectedRoundLabel(defect) }}
             </a-tag>
             <a-tag v-if="selectedIsFinal(defect)" color="green">
-              最终报告
+              已定稿
+            </a-tag>
+            <a-tag v-else-if="selectedIsCurrent(defect)" color="arcoblue">
+              当前草稿
             </a-tag>
             <a-tag v-else color="gray">
-              历史轮次
+              历史快照
             </a-tag>
             <a-tag :color="reportStatusMeta(selectedReportStatus(defect)).color">
               {{ reportStatusMeta(selectedReportStatus(defect)).label }}
             </a-tag>
             <div class="spacer" />
+            <a-button size="mini" type="outline" @click="openHistory(defect)">
+              报告历史
+            </a-button>
             <a-button
               size="mini"
               type="outline"
@@ -262,10 +288,16 @@ function downloadSelectedReport(defect: AgentRunDefect) {
           <a-spin v-else-if="selectedReportStatus(defect) === 'pending'" :loading="true" class="pending-spin" tip="AI 报告生成中…" />
           <a-empty v-else description="暂无报告内容" />
         </template>
-        <a-empty v-else description="该缺陷暂无轮次报告" />
+        <a-empty v-else description="该缺陷暂无报告" />
       </div>
     </a-spin>
     <LingeeSubmitModal ref="lingeeModalRef" @submitted="onLingeeSubmitted" />
+    <DefectReportHistoryModal
+      v-model:visible="historyVisible"
+      :defect-code="historyDefect?.defect_code"
+      :defect-title="historyDefect?.defect_title"
+      :reports="historyDefect?.reports || []"
+    />
   </div>
 </template>
 

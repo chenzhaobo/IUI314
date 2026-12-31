@@ -196,6 +196,7 @@ onMounted(() => {
           v-model:status="filters.status"
           v-model:domain="filters.domain"
           v-model:priority="filters.priority"
+          v-model:triage="filters.triage"
           v-model:source="filters.source"
           v-model:keyword="filters.keyword"
           :action-loading="actionLoading"

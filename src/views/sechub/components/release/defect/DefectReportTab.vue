@@ -13,14 +13,24 @@ const props = defineProps<{
   loading?: boolean
 }>()
 
+function versionOf(report: DefectReport) {
+  return report.version ?? 1
+}
+
 const orderedReports = computed(() => [...props.reports].sort((a, b) =>
-  Number(Boolean(b.is_final)) - Number(Boolean(a.is_final))
+  Number(Boolean(b.is_current)) - Number(Boolean(a.is_current))
+  || Number(Boolean(b.is_final)) - Number(Boolean(a.is_final))
+  || versionOf(b) - versionOf(a)
   || String(b.created_at || '').localeCompare(String(a.created_at || ''))))
 
-const reportOptions = computed(() => orderedReports.value.map(report => ({
-  label: `${report.is_final ? '最终报告' : '历史轮次'} · ${report.round_label || report.round_key}`,
-  value: report.id,
-})))
+const reportOptions = computed(() => orderedReports.value.map(report => {
+  const version = `v${versionOf(report)}`
+  const state = report.is_final ? '已定稿' : report.is_current ? '当前草稿' : '历史快照'
+  return {
+    label: `${state} · ${version} · ${report.round_label || report.round_key}`,
+    value: report.id,
+  }
+}))
 
 const selectedReportId = ref('')
 
@@ -50,10 +60,13 @@ const currentReport = computed(() =>
             :options="reportOptions"
           />
           <a-tag v-if="currentReport.is_final" color="green" size="small">
-            最终报告
+            已定稿
+          </a-tag>
+          <a-tag v-else-if="currentReport.is_current" color="arcoblue" size="small">
+            当前草稿
           </a-tag>
           <a-tag v-else color="gray" size="small">
-            历史轮次
+            历史快照
           </a-tag>
           <a-tag v-if="currentReport.status === 'pending'" color="blue" size="small">
             报告生成中…

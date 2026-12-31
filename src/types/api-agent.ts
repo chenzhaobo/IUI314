@@ -369,9 +369,15 @@ export interface DefectReport {
   round_key: string
   round_label?: string | null
   report_md?: string | null
-  status: 'pending' | 'ai' | 'fallback'
-  /** 是否该缺陷当前最终报告（最新轮次） */
+  status: 'pending' | 'ai' | 'fallback' | 'final'
+  /** 是否该缺陷当前最终报告（最新定稿） */
   is_final?: boolean
+  /** 缺陷内版本号（从 1 递增） */
+  version?: number
+  /** 是否该缺陷的当前版本（草稿或最新定稿） */
+  is_current?: boolean
+  /** 定稿时间 */
+  finalized_at?: string | null
   ai_task_id?: string | null
   created_at?: string | null
   updated_at?: string | null

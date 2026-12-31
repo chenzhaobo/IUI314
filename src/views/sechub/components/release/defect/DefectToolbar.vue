@@ -14,6 +14,7 @@ import {
   DEFECT_PRIORITY_FILTER_OPTIONS,
   DEFECT_SOURCE_OPTIONS,
   DEFECT_STATUS_OPTIONS,
+  DEFECT_TRIAGE_FILTER_OPTIONS,
 } from '../../../composables/defectDraftRules'
 
 const props = defineProps<{
@@ -42,6 +43,7 @@ const status = defineModel<'' | DefectStatus>('status', { default: '' })
 const source = defineModel<'' | DefectSource>('source', { default: '' })
 const domain = defineModel<'' | DefectDomain>('domain', { default: '' })
 const priority = defineModel<'' | DefectPriority>('priority', { default: '' })
+const triage = defineModel<string>('triage', { default: '' })
 const keyword = defineModel<string>('keyword', { default: '' })
 
 const handlerSelectOptions = computed(() => {
@@ -103,6 +105,14 @@ function onHandlerChange(value: unknown) {
           allow-clear
           placeholder="优先级"
           style="width: 140px"
+          @change="emit('change')"
+        />
+        <a-select
+          v-model="triage"
+          :options="DEFECT_TRIAGE_FILTER_OPTIONS"
+          allow-clear
+          placeholder="关注状态"
+          style="width: 190px"
           @change="emit('change')"
         />
         <a-select

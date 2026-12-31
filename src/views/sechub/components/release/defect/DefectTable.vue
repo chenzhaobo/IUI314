@@ -17,6 +17,7 @@ import {
   defectSourceLabel,
   defectStatusColor,
   defectStatusLabel,
+  defectTriageMeta,
 } from '../../../composables/defectDraftRules'
 
 interface TablePagination {
@@ -148,6 +149,13 @@ function onMoreSelect(defect: ReleaseDefect, value: unknown) {
         <template #cell="{ record }">
           <a-tag :color="defectStatusColor(record.status)" size="small">
             {{ defectStatusLabel(record.status) }}
+          </a-tag>
+        </template>
+      </a-table-column>
+      <a-table-column title="关注" :width="170" ellipsis tooltip>
+        <template #cell="{ record }">
+          <a-tag :color="defectTriageMeta(record).color" size="small">
+            {{ defectTriageMeta(record).label }}
           </a-tag>
         </template>
       </a-table-column>

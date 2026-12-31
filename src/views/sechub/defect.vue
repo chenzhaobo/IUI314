@@ -242,10 +242,11 @@ const selectedReportId = ref('')
 const currentReport = computed(() =>
   detailReports.value.find(r => r.id === selectedReportId.value) ?? detailReports.value[0] ?? null,
 )
-const reportOptions = computed(() => detailReports.value.map(r => ({
-  label: `${r.is_final ? '最终报告' : '历史轮次'} · ${r.round_label || r.round_key}`,
-  value: r.id,
-})))
+const reportOptions = computed(() => detailReports.value.map((r) => {
+  const version = `v${r.version ?? 1}`
+  const state = r.is_final ? '已定稿' : r.is_current ? '当前草稿' : '历史快照'
+  return { label: `${state} · ${version} · ${r.round_label || r.round_key}`, value: r.id }
+}))
 const detailContentTab = ref('content')
 const detailPriority = computed(() => {
   const value = String(detailData.value.priority || detailData.value.raw_json?.priority || detailData.value.raw_json?.severity || '').trim()
