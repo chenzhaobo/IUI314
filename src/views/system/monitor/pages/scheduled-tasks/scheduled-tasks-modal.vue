@@ -63,7 +63,7 @@ const modalFormItems = computed<IuFormField[]>(() => [
     tooltip: '调用方法:如test_a,就是唯一的定义好的方法代号',
     rule: [
       { required: true, message: '调用方法不能为空' },
-      { type: 'string', minLength: 2, maxLength: 20, message: '调用方法2~20个字符' },
+      { type: 'string', minLength: 2, maxLength: 500, message: '调用方法2~500个字符' },
     ],
     validateTrigger: 'blur',
   },
