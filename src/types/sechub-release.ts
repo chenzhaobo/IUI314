@@ -435,6 +435,14 @@ export interface ReleaseDefect {
   triage_reason?: string | null
   /** 重复/覆盖时关联的主缺陷 id */
   triage_ref?: string | null
+  /** 关联缺陷 id（后续更新 / 重复 / 静态覆盖） */
+  related_defect_id?: string | null
+  /** 关联缺陷编码（后端补全） */
+  related_defect_code?: string | null
+  /** 关联类型：follow_up / duplicate / static_covered */
+  relation_kind?: string | null
+  /** 关联状态：suggested（待确认）/ confirmed / dismissed */
+  relation_status?: string | null
 }
 
 /** 缺陷详情里的实际请求证据（后端 defect_evidence::RequestEvidence） */
@@ -549,6 +557,8 @@ export interface DefectUpdatePayload {
   project_group_id?: string
   assignee_names?: string
   remark?: string
+  /** 关联候选人工决策：confirm / dismiss */
+  relation_action?: 'confirm' | 'dismiss'
 }
 
 /** 批量操作请求体（验证 / 认领 / 提交灵基） */

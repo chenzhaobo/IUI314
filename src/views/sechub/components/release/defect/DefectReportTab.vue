@@ -23,11 +23,20 @@ const orderedReports = computed(() => [...props.reports].sort((a, b) =>
   || versionOf(b) - versionOf(a)
   || String(b.created_at || '').localeCompare(String(a.created_at || ''))))
 
+function reportState(report: DefectReport) {
+  if (report.status === 'superseded')
+    return '已失效'
+  if (report.is_final)
+    return '已定稿'
+  if (report.is_current)
+    return '当前草稿'
+  return '历史快照'
+}
+
 const reportOptions = computed(() => orderedReports.value.map(report => {
   const version = `v${versionOf(report)}`
-  const state = report.is_final ? '已定稿' : report.is_current ? '当前草稿' : '历史快照'
   return {
-    label: `${state} · ${version} · ${report.round_label || report.round_key}`,
+    label: `${reportState(report)} · ${version} · ${report.round_label || report.round_key}`,
     value: report.id,
   }
 }))
@@ -59,7 +68,10 @@ const currentReport = computed(() =>
             style="width: 260px"
             :options="reportOptions"
           />
-          <a-tag v-if="currentReport.is_final" color="green" size="small">
+          <a-tag v-if="currentReport.status === 'superseded'" color="red" size="small">
+            已失效
+          </a-tag>
+          <a-tag v-else-if="currentReport.is_final" color="green" size="small">
             已定稿
           </a-tag>
           <a-tag v-else-if="currentReport.is_current" color="arcoblue" size="small">

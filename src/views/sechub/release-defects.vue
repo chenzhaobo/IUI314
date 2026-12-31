@@ -243,6 +243,7 @@ onMounted(() => {
       :defect="detailDefect"
       :script-downloading="scriptDownloading"
       @download-script="downloadDetailScript"
+      @reload="loadDefects"
     />
     <DefectEditModal
       v-model:visible="editVisible"

@@ -55,6 +55,8 @@ const diffLines = computed(() => {
 
 function versionLabel(report: DefectReport) {
   const version = `v${versionOf(report)}`
+  if (report.status === 'superseded')
+    return `${version} · 已失效`
   if (report.is_final)
     return `${version} · 定稿`
   if (report.is_current)
@@ -63,6 +65,8 @@ function versionLabel(report: DefectReport) {
 }
 
 function statusText(report: DefectReport) {
+  if (report.status === 'superseded')
+    return '已失效'
   if (report.is_final)
     return '已定稿'
   if (report.status === 'pending')
@@ -90,7 +94,10 @@ function statusText(report: DefectReport) {
             {{ versionLabel(report) }}
           </a-option>
         </a-select>
-        <a-tag v-if="selected?.is_final" color="green" size="small">
+        <a-tag v-if="selected?.status === 'superseded'" color="red" size="small">
+          已失效
+        </a-tag>
+        <a-tag v-else-if="selected?.is_final" color="green" size="small">
           已定稿
         </a-tag>
         <a-tag v-else-if="selected?.is_current" color="arcoblue" size="small">

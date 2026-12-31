@@ -31,7 +31,7 @@ const currentReport = computed(() =>
   orderedReports.value.find(r => r.id === selectedReportId.value) || orderedReports.value[0] || null)
 const reportOptions = computed(() => orderedReports.value.map((r) => {
   const version = `v${r.version ?? 1}`
-  const state = r.is_final ? '定稿报告' : r.is_current ? '当前草稿' : '历史快照'
+  const state = r.status === 'superseded' ? '已失效' : r.is_final ? '定稿报告' : r.is_current ? '当前草稿' : '历史快照'
   return { label: `${state} · ${version}`, value: r.id }
 }))
 
@@ -99,7 +99,10 @@ function download() {
         <template v-if="orderedReports.length">
           <div class="report-toolbar">
             <a-select v-model="selectedReportId" size="small" style="width: 260px" :options="reportOptions" />
-            <a-tag v-if="currentReport?.is_final" color="green">
+            <a-tag v-if="currentReport?.status === 'superseded'" color="red">
+              已失效
+            </a-tag>
+            <a-tag v-else-if="currentReport?.is_final" color="green">
               已定稿
             </a-tag>
             <a-tag v-else-if="currentReport?.is_current" color="arcoblue">

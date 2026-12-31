@@ -16,6 +16,7 @@ import {
   defectPriorityLabel,
   defectSourceLabel,
   defectStatusColor,
+  defectRelationMeta,
   defectStatusLabel,
   defectTriageMeta,
 } from '../../../composables/defectDraftRules'
@@ -117,7 +118,12 @@ function onMoreSelect(defect: ReleaseDefect, value: unknown) {
       </a-table-column>
       <a-table-column title="标题" :width="320" ellipsis tooltip>
         <template #cell="{ record }">
-          {{ record.title }}
+          <div>{{ record.title }}</div>
+          <div v-if="defectRelationMeta(record)" class="sub-text">
+            <a-tag :color="defectRelationMeta(record)!.color" size="small">
+              {{ defectRelationMeta(record)!.label }}
+            </a-tag>
+          </div>
         </template>
       </a-table-column>
       <a-table-column title="项目组" :width="140" ellipsis tooltip>

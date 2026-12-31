@@ -369,7 +369,7 @@ export interface DefectReport {
   round_key: string
   round_label?: string | null
   report_md?: string | null
-  status: 'pending' | 'ai' | 'fallback' | 'final'
+  status: 'pending' | 'ai' | 'fallback' | 'final' | 'superseded'
   /** 是否该缺陷当前最终报告（最新定稿） */
   is_final?: boolean
   /** 缺陷内版本号（从 1 递增） */
@@ -407,6 +407,18 @@ export interface AgentRunDefect {
   lingee_issue_id?: string | null
   lingee_submitted_at?: string | null
   reports: DefectReport[]
+  /** 本任务绑定的报告版本（无变化沿用旧定稿 / 有更新绑定新版） */
+  linked_report_id?: string | null
+  /** 任务关联类型：created/updated/unchanged/follow_up/legacy */
+  change_kind?: string | null
+  /** 当前定稿报告 id/版本 */
+  latest_final_report_id?: string | null
+  latest_final_version?: number | null
+  /** 本任务绑定的版本是否已有更新（旧任务显示旧报告并标记有更新） */
+  has_update?: boolean
+  related_defect_id?: string | null
+  relation_kind?: string | null
+  relation_status?: string | null
 }
 
 export interface AgentRunListItem {

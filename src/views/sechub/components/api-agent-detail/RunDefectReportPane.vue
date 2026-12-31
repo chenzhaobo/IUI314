@@ -51,6 +51,7 @@ const REPORT_STATUS_META: Record<string, { label: string, color: string }> = {
   ai: { label: 'AI 草稿', color: 'arcoblue' },
   fallback: { label: '兜底模板', color: 'gray' },
   final: { label: 'AI 定稿', color: 'green' },
+  superseded: { label: '已失效', color: 'red' },
 }
 
 function priorityMeta(s?: string | null) {
@@ -109,12 +110,19 @@ function orderedReports(defect: AgentRunDefect): DefectReport[] {
 
 const selectedByDefect = ref<Record<string, string>>({})
 
+function defaultReportId(defect: AgentRunDefect) {
+  const reports = orderedReports(defect)
+  if (defect.linked_report_id && reports.some(r => r.id === defect.linked_report_id))
+    return defect.linked_report_id
+  return reports.find(r => r.is_final)?.id || reports[0]?.id || ''
+}
+
 watch(() => props.defects, (defects) => {
   const next: Record<string, string> = {}
   for (const defect of defects || []) {
     const reports = orderedReports(defect)
     const current = selectedByDefect.value[defect.id]
-    next[defect.id] = reports.some(r => r.id === current) ? current : (reports[0]?.id || '')
+    next[defect.id] = reports.some(r => r.id === current) ? current : defaultReportId(defect)
   }
   selectedByDefect.value = next
 }, { immediate: true, deep: true })
@@ -134,6 +142,8 @@ function selectedReport(defect: AgentRunDefect): DefectReport | null {
 
 function reportOptionLabel(report: DefectReport) {
   const version = `v${report.version ?? 1}`
+  if (report.status === 'superseded')
+    return `已失效 · ${version}`
   if (report.is_final)
     return `定稿报告 · ${version}`
   if (report.is_current)
@@ -162,6 +172,34 @@ function selectedIsCurrent(defect: AgentRunDefect) {
   return Boolean(selectedReport(defect)?.is_current)
 }
 
+function selectedIsSuperseded(defect: AgentRunDefect) {
+  return selectedReport(defect)?.status === 'superseded'
+}
+
+function selectedHasUpdate(defect: AgentRunDefect) {
+  return Boolean(defect.has_update) && selectedReportId(defect) === (defect.linked_report_id || '')
+}
+
+function changeKindMeta(defect: AgentRunDefect) {
+  switch (defect.change_kind || '') {
+    case 'unchanged':
+      return { label: '本轮复核无变化', color: 'gray' }
+    case 'created':
+      return { label: '本任务新建', color: 'green' }
+    case 'updated':
+      return { label: '本任务已更新', color: 'arcoblue' }
+    case 'follow_up':
+      return { label: '后续更新缺陷', color: 'arcoblue' }
+    default:
+      return null
+  }
+}
+
+function selectLatestFinal(defect: AgentRunDefect) {
+  if (defect.latest_final_report_id)
+    onSelectReport(defect.id, defect.latest_final_report_id)
+}
+
 const historyVisible = ref(false)
 const historyDefect = ref<AgentRunDefect | null>(null)
 
@@ -188,7 +226,7 @@ function downloadSelectedReport(defect: AgentRunDefect) {
   <div>
     <div class="pane-hint">
       <icon-info-circle />
-      <span>本派发自动创建的缺陷及当前 AI 缺陷报告；Agent 认为完成后自动定稿，旧版快照保留在「报告历史」；缺陷本体与同步在「缺陷追踪」管理。</span>
+      <span>本任务关联的缺陷及报告版本：无变化沿用原定稿，有更新时生成新定稿并标记旧版已失效；历史版本可在「报告历史」对比。缺陷本体与同步在「缺陷追踪」管理。</span>
     </div>
     <div class="toolbar">
       <a-button size="small" type="outline" :loading="loading" @click="emit('reload')">
@@ -215,6 +253,9 @@ function downloadSelectedReport(defect: AgentRunDefect) {
           </a-tag>
           <a-tag :color="defectStatusMeta(defect.defect_status || defect.status).color">
             {{ defectStatusMeta(defect.defect_status || defect.status).label }}
+          </a-tag>
+          <a-tag v-if="changeKindMeta(defect)" :color="changeKindMeta(defect)!.color" size="small">
+            {{ changeKindMeta(defect)!.label }}
           </a-tag>
           <a-button size="mini" type="text" status="success" @click="openDefect(defect.id)">
             缺陷追踪
@@ -251,7 +292,10 @@ function downloadSelectedReport(defect: AgentRunDefect) {
             <a-tag color="purple">
               {{ selectedRoundLabel(defect) }}
             </a-tag>
-            <a-tag v-if="selectedIsFinal(defect)" color="green">
+            <a-tag v-if="selectedIsSuperseded(defect)" color="red">
+              已失效
+            </a-tag>
+            <a-tag v-else-if="selectedIsFinal(defect)" color="green">
               已定稿
             </a-tag>
             <a-tag v-else-if="selectedIsCurrent(defect)" color="arcoblue">
@@ -263,6 +307,14 @@ function downloadSelectedReport(defect: AgentRunDefect) {
             <a-tag :color="reportStatusMeta(selectedReportStatus(defect)).color">
               {{ reportStatusMeta(selectedReportStatus(defect)).label }}
             </a-tag>
+            <template v-if="selectedHasUpdate(defect)">
+              <a-tag color="orange" size="small">
+                有更新 · 当前定稿 v{{ defect.latest_final_version ?? '' }}
+              </a-tag>
+              <a-link @click="selectLatestFinal(defect)">
+                查看最新
+              </a-link>
+            </template>
             <div class="spacer" />
             <a-button size="mini" type="outline" @click="openHistory(defect)">
               报告历史

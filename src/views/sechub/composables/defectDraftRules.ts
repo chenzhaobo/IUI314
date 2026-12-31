@@ -109,6 +109,41 @@ export const DEFECT_TRIAGE_FILTER_OPTIONS: Array<{ value: string, label: string 
   { value: 'ignored:needs_evidence', label: '无需关注 · 证据/报告未就绪' },
 ]
 
+export interface DefectRelationMeta {
+  label: string
+  color: string
+  kind: string
+  status: string
+  suggested: boolean
+}
+
+export function defectRelationMeta(row: {
+  relation_kind?: string | null
+  relation_status?: string | null
+  related_defect_id?: string | null
+  related_defect_code?: string | null
+}): DefectRelationMeta | null {
+  const kind = (row.relation_kind || '').trim()
+  const status = (row.relation_status || '').trim()
+  if (!kind || !status || status === 'dismissed')
+    return null
+  const target = row.related_defect_code || (row.related_defect_id ? row.related_defect_id.slice(-8) : '')
+  const suffix = target ? ` ${target}` : ''
+  if (kind === 'follow_up')
+    return { label: `后续更新自${suffix}`, color: 'arcoblue', kind, status, suggested: false }
+  if (kind === 'duplicate') {
+    return status === 'confirmed'
+      ? { label: `重复于${suffix}`, color: 'gray', kind, status, suggested: false }
+      : { label: `疑似重复于${suffix}`, color: 'orange', kind, status, suggested: true }
+  }
+  if (kind === 'static_covered') {
+    return status === 'confirmed'
+      ? { label: `已由动态验证覆盖${suffix}`, color: 'arcoblue', kind, status, suggested: false }
+      : { label: `疑似已被动态验证覆盖${suffix}`, color: 'gold', kind, status, suggested: true }
+  }
+  return null
+}
+
 export interface DefectTriageMeta {
   label: string
   color: string
